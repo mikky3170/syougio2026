@@ -1,5 +1,5 @@
 
-// [稼働Ver 作業版 Rev.2] Worker外出し＆audio_manager.js連携・責務スリム化とVOICEVOX受入基盤接続
+// [稼働Ver 作業版 Rev.3] AI思考 Worker/Direct統合非同期ディスパッチャー配備・環境非依存UI保護
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -449,12 +449,13 @@ let aiWorker = null;
 function initAiWorker() {
   if (aiWorker) {
     try { aiWorker.terminate(); } catch (e) {}
+    aiWorker = null;
   }
   try {
     aiWorker = new Worker('shogi_worker.js');
     aiWorker.onmessage = onWorkerMessage;
   } catch (err) {
-    console.warn('shogi_worker.js Worker creation failed, fallback logic ready', err);
+    aiWorker = null;
   }
 }
 initAiWorker();
@@ -463,6 +464,7 @@ let externalAiWorker = null;
 function initExternalAiWorker() {
   if (externalAiWorker) {
     try { externalAiWorker.terminate(); } catch (e) {}
+    externalAiWorker = null;
   }
   try {
     externalAiWorker = new Worker('external_ai.js');
@@ -2891,7 +2893,7 @@ function startBattleAfterFurigoma(firstTurn) {
 }
 
 /* =========================================================
-   AI思考エンジン連携制御（shogi_worker.js メッセージ処理）
+   AI思考エンジン連携制御（Worker優先 ＋ ダイレクト非同期統合ディスパッチ）
    ========================================================= */
 function scheduleAiMove() {
   if (isGameOver || turn !== 'AI') return;
@@ -2908,6 +2910,13 @@ function scheduleAiMove() {
 
   if (aiWorker) {
     aiWorker.postMessage(payload);
+  } else if (typeof window.thinkNormalAiDirect === 'function') {
+    // UIレンダリングフレーム（タイマー・高札）を確実に確保してから非同期実行
+    setTimeout(() => {
+      if (isGameOver || turn !== 'AI') return;
+      const res = window.thinkNormalAiDirect(payload);
+      onWorkerMessage({ data: res });
+    }, 16);
   }
 }
 
@@ -2960,6 +2969,12 @@ function showMasterHint() {
 
   if (aiWorker) {
     aiWorker.postMessage(payload);
+  } else if (typeof window.thinkNormalAiDirect === 'function') {
+    // 描画フレームを阻害しない非同期実行
+    setTimeout(() => {
+      const res = window.thinkNormalAiDirect(payload);
+      onWorkerMessage({ data: res });
+    }, 16);
   }
 }
 
@@ -3645,14 +3660,17 @@ function executeExhibitionStep() {
         timeLimit, speedMode: exhibitionSpeed
       });
     } else if (typeof window.thinkInstructorMoveDirect === 'function') {
-      const res = window.thinkInstructorMoveDirect({
-        board, hands, engineType: inst.engineType,
-        owner: turn,
-        history: getMoveObjectsList(),
-        hashHistory: getHashHistoryList(),
-        timeLimit, speedMode: exhibitionSpeed
-      });
-      handleExternalWorkerMessage({ data: res });
+      setTimeout(() => {
+        if (!isExhibitionActive || isGameOver) return;
+        const res = window.thinkInstructorMoveDirect({
+          board, hands, engineType: inst.engineType,
+          owner: turn,
+          history: getMoveObjectsList(),
+          hashHistory: getHashHistoryList(),
+          timeLimit, speedMode: exhibitionSpeed
+        });
+        handleExternalWorkerMessage({ data: res });
+      }, 16);
     }
   } else {
     let effectiveLevel = 5;
@@ -3662,15 +3680,23 @@ function executeExhibitionStep() {
       effectiveLevel = 10;
     }
 
+    const payload = {
+      board, hands, level: effectiveLevel,
+      isHintRequest: false, isAwakened: false,
+      history: getMoveObjectsList(),
+      hashHistory: getHashHistoryList(),
+      isExhibition: true, targetOwner: turn, timeLimit,
+      speedMode: exhibitionSpeed
+    };
+
     if (aiWorker) {
-      aiWorker.postMessage({
-        board, hands, level: effectiveLevel,
-        isHintRequest: false, isAwakened: false,
-        history: getMoveObjectsList(),
-        hashHistory: getHashHistoryList(),
-        isExhibition: true, targetOwner: turn, timeLimit,
-        speedMode: exhibitionSpeed
-      });
+      aiWorker.postMessage(payload);
+    } else if (typeof window.thinkNormalAiDirect === 'function') {
+      setTimeout(() => {
+        if (!isExhibitionActive || isGameOver) return;
+        const res = window.thinkNormalAiDirect(payload);
+        onWorkerMessage({ data: res });
+      }, 16);
     }
   }
 }
