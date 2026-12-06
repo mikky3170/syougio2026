@@ -1,613 +1,10 @@
-// [稼働Ver 作業版 Rev.1] version.js連携・起動時バージョン展開・重複初期化整理
+
+// [稼働Ver 作業版 Rev.2] Worker外出し＆audio_manager.js連携・責務スリム化とVOICEVOX受入基盤接続
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
-   メインスクリプト（前編）
-   【状態管理一元化 ＆ 動的指南称号 ＆ 高品位音声最適化】
+   メイン統括スクリプト (main.js)
+   【将棋コアルール ＆ 対局進行 ＆ 盤面UI ＆ モーダル統合制御】
    ========================================================= */
-
-// AI Web Workerコード（通常対局・軍師思考エンジン：深さ厳格維持＋早指し適正化＋気風ボーナス）
-const workerScriptContent = `
-const PIECE_CODES = ['OU','HI','KA','KI','GI','KE','KY','FU','RY','UM','NG','NK','NY','TO'];
-const VALUES = { OU: 30000, HI: 1050, KA: 880, KI: 580, GI: 480, KE: 380, KY: 280, FU: 100, RY: 1450, UM: 1250, NG: 570, NK: 490, NY: 430, TO: 430 };
-const UNPROMOTE_MAP = { RY: 'HI', UM: 'KA', NG: 'GI', NK: 'KE', NY: 'KY', TO: 'FU', HI: 'HI', KA: 'KA', KI: 'KI', GI: 'GI', KE: 'KE', KY: 'KY', FU: 'FU', OU: 'OU' };
-const PROMOTE_MAP = { HI: 'RY', KA: 'UM', GI: 'NG', KE: 'NK', KY: 'NY', FU: 'TO' };
-const MATE_SCORE = 100000;
-
-let board = [], hands = { PLAYER: {}, AI: {} };
-let searchStartTime = 0, searchTimeLimit = 5000, isSearchTimeout = false, nodeCount = 0;
-let moveHistory = [], pastHashes = [];
-
-const ttWorker = new Map();
-const TT_EXACT = 0, TT_ALPHA = 1, TT_BETA = 2;
-let workerKillerMoves = Array.from({ length: 60 }, () => [null, null]);
-
-const LEVEL_CFG = {
-  1:  { depth: 1, qDepth: 1 },
-  2:  { depth: 1, qDepth: 2 },
-  3:  { depth: 2, qDepth: 2 },
-  4:  { depth: 2, qDepth: 3 },
-  5:  { depth: 3, qDepth: 3 },
-  6:  { depth: 3, qDepth: 4 },
-  7:  { depth: 4, qDepth: 3 },
-  8:  { depth: 4, qDepth: 3 },
-  9:  { depth: 4, qDepth: 4 },
-  10: { depth: 5, qDepth: 4 }
-};
-
-function checkTimeout() {
-  if (isSearchTimeout) return true;
-  if ((Date.now() - searchStartTime) >= searchTimeLimit) {
-    isSearchTimeout = true;
-    return true;
-  }
-  return false;
-}
-
-function getBoardHash(b, h, t) {
-  let s = (t || 'EMPTY') + ':';
-  for(let r=0; r<9; r++) for(let c=0; c<9; c++) {
-    const p = b[r][c]; if (p) s += r + '' + c + p.code + p.owner[0] + '|';
-  }
-  for (const ow of ['PLAYER','AI']) for (const k in h[ow]) {
-    if (h[ow][k] > 0) s += ow[0] + k + h[ow][k];
-  }
-  return s;
-}
-
-function getValidBoardMoves(r, c, owner) {
-  const item = board[r][c]; if (!item) return [];
-  const dir = owner === 'AI' ? 1 : -1, moves = [];
-  const canT = (nr, nc) => !board[nr][nc] || board[nr][nc].owner !== owner;
-  const ray = dirs => dirs.forEach(([dr, dc]) => {
-    let nr = r + dr, nc = c + dc;
-    while (nr >= 0 && nr < 9 && nc >= 0 && nc < 9) {
-      if (!board[nr][nc]) moves.push({r: nr, c: nc});
-      else { if (canT(nr, nc)) moves.push({r: nr, c: nc}); break; }
-      nr += dr; nc += dc;
-    }
-  });
-  const step = offs => offs.forEach(([dr, dc]) => {
-    const nr = r + dr, nc = c + dc;
-    if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9 && canT(nr, nc)) moves.push({r: nr, c: nc});
-  });
-  const gold = [[dir, -1], [dir, 0], [dir, 1], [0, -1], [0, 1], [-dir, 0]];
-  switch(item.code) {
-    case 'FU': step([[dir, 0]]); break;
-    case 'KY': ray([[dir, 0]]); break;
-    case 'KE': step([[dir * 2, -1], [dir * 2, 1]]); break;
-    case 'GI': step([[dir, -1], [dir, 0], [dir, 1], [-dir, -1], [-dir, 1]]); break;
-    case 'KI': case 'TO': case 'NY': case 'NK': case 'NG': step(gold); break;
-    case 'OU': step([[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]]); break;
-    case 'HI': ray([[-1,0],[1,0],[0,-1],[0,1]]); break;
-    case 'KA': ray([[-1,-1],[-1,1],[1,-1],[1,1]]); break;
-    case 'RY': ray([[-1,0],[1,0],[0,-1],[0,1]]); step([[-1,-1],[-1,1],[1,-1],[1,1]]); break;
-    case 'UM': ray([[-1,-1],[-1,1],[1,-1],[1,1]]); step([[-1,0],[1,0],[0,-1],[0,1]]); break;
-  }
-  return moves;
-}
-
-function getControlSquares(r, c, owner) {
-  const item = board[r][c]; if (!item) return [];
-  const dir = owner === 'AI' ? 1 : -1, squares = [];
-  const ray = dirs => dirs.forEach(([dr, dc]) => {
-    let nr = r + dr, nc = c + dc;
-    while (nr >= 0 && nr < 9 && nc >= 0 && nc < 9) {
-      squares.push({r: nr, c: nc});
-      if (board[nr][nc]) break;
-      nr += dr; nc += dc;
-    }
-  });
-  const step = offs => offs.forEach(([dr, dc]) => {
-    const nr = r + dr, nc = c + dc;
-    if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9) squares.push({r: nr, c: nc});
-  });
-  const gold = [[dir, -1], [dir, 0], [dir, 1], [0, -1], [0, 1], [-dir, 0]];
-  switch(item.code) {
-    case 'FU': step([[dir, 0]]); break;
-    case 'KY': ray([[dir, 0]]); break;
-    case 'KE': step([[dir * 2, -1], [dir * 2, 1]]); break;
-    case 'GI': step([[dir, -1], [dir, 0], [dir, 1], [-dir, -1], [-dir, 1]]); break;
-    case 'KI': case 'TO': case 'NY': case 'NK': case 'NG': step(gold); break;
-    case 'OU': step([[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]]); break;
-    case 'HI': ray([[-1,0],[1,0],[0,-1],[0,1]]); break;
-    case 'KA': ray([[-1,-1],[-1,1],[1,-1],[1,1]]); break;
-    case 'RY': ray([[-1,0],[1,0],[0,-1],[0,1]]); step([[-1,-1],[-1,1],[1,-1],[1,1]]); break;
-    case 'UM': ray([[-1,-1],[-1,1],[1,-1],[1,1]]); step([[-1,0],[1,0],[0,-1],[0,1]]); break;
-  }
-  return squares;
-}
-
-function findKing(owner) {
-  for (let r=0; r<9; r++) for (let c=0; c<9; c++) if (board[r][c]?.owner === owner && board[r][c]?.code === 'OU') return {r, c};
-  return null;
-}
-
-function isCheckState(owner) {
-  const kp = findKing(owner);
-  if (!kp) return true;
-  const kr = kp.r, kc = kp.c, enemy = (owner === 'PLAYER') ? 'AI' : 'PLAYER';
-  for (let r=0; r<9; r++) {
-    for (let c=0; c<9; c++) {
-      if (board[r][c]?.owner === enemy) {
-        const moves = getValidBoardMoves(r, c, enemy);
-        if (moves.some(m => m.r === kr && m.c === kc)) return true;
-      }
-    }
-  }
-  return false;
-}
-
-function makeMove(move) {
-  const undo = { move };
-  const owner = move.owner;
-  if (move.type === 'drop') {
-    hands[owner][move.code]--;
-    board[move.to.r][move.to.c] = { code: move.code, owner };
-  } else {
-    const item = board[move.from.r][move.from.c], target = board[move.to.r][move.to.c];
-    undo.fromCode = item.code;
-    if (target) {
-      undo.capturedCode = target.code;
-      if (target.code !== 'OU') {
-        const raw = UNPROMOTE_MAP[target.code];
-        hands[owner][raw] = (hands[owner][raw] || 0) + 1;
-      }
-    }
-    if (move.promote) item.code = PROMOTE_MAP[item.code];
-    board[move.to.r][move.to.c] = item;
-    board[move.from.r][move.from.c] = null;
-  }
-  return undo;
-}
-
-function unmakeMove(undo) {
-  const move = undo.move, owner = move.owner;
-  if (move.type === 'drop') {
-    hands[owner][move.code]++;
-    board[move.to.r][move.to.c] = null;
-  } else {
-    const item = board[move.to.r][move.to.c];
-    item.code = undo.fromCode;
-    board[move.from.r][move.from.c] = item;
-    if (undo.capturedCode) {
-      board[move.to.r][move.to.c] = { code: undo.capturedCode, owner: owner === 'AI' ? 'PLAYER' : 'AI' };
-      if (undo.capturedCode !== 'OU') hands[owner][UNPROMOTE_MAP[undo.capturedCode]]--;
-    } else board[move.to.r][move.to.c] = null;
-  }
-}
-
-function isUchifuzume(move) {
-  if (move.type !== 'drop' || move.code !== 'FU') return false;
-  const enemy = move.owner === 'AI' ? 'PLAYER' : 'AI';
-  const enemyKing = findKing(enemy);
-  if (!enemyKing) return false;
-  const fwd = move.owner === 'AI' ? 1 : -1;
-  if (move.to.r !== enemyKing.r - fwd || move.to.c !== enemyKing.c) return false;
-
-  const undo = makeMove(move);
-  const kingInCheck = isCheckState(enemy);
-  if (!kingInCheck) { unmakeMove(undo); return false; }
-
-  const enemyLegals = genLegalMoves(enemy, false, false);
-  unmakeMove(undo);
-  return enemyLegals.length === 0;
-}
-
-function evaluatePosition(evalPerspective, evalLevel) {
-  let score = 0;
-  const oppOwner = (evalPerspective === 'PLAYER') ? 'AI' : 'PLAYER';
-  let myKing = null, oppKing = null;
-  const defenseCount = { PLAYER: Array.from({length:9}, () => Array(9).fill(0)), AI: Array.from({length:9}, () => Array(9).fill(0)) };
-
-  for (let r=0; r<9; r++) {
-    for (let c=0; c<9; c++) {
-      const p = board[r][c]; if (!p) continue;
-      const ctrl = getControlSquares(r, c, p.owner);
-      ctrl.forEach(m => { defenseCount[p.owner][m.r][m.c]++; });
-      if (p.code === 'OU') {
-        if (p.owner === evalPerspective) myKing = {r, c}; else oppKing = {r, c};
-      }
-    }
-  }
-
-  for (let r=0; r<9; r++) {
-    for (let c=0; c<9; c++) {
-      const p = board[r][c]; if (!p) continue;
-      let val = VALUES[p.code] || 0;
-      const sign = (p.owner === evalPerspective) ? 1 : -1;
-      const relativeRank = (p.owner === 'AI') ? r : (8 - r);
-      
-      if (p.owner === evalPerspective) {
-        if (evalLevel === 1) {
-          if (p.code === 'FU') { val += relativeRank * 24; if (relativeRank >= 5) val += 60; }
-          if (p.code === 'TO') val += 120;
-        }
-        if (evalLevel === 2) {
-          if (c === 4) val += 35;
-          if (p.code === 'GI' || p.code === 'FU') { val += relativeRank * 20; if (c >= 3 && c <= 5) val += 30; }
-          if (p.code === 'HI' || p.code === 'RY') val *= 1.20;
-        }
-        if (evalLevel === 3 && (p.code === 'GI' || p.code === 'FU')) val += relativeRank * 22;
-        if (evalLevel === 4 && p.code === 'HI' && c === 2) score += 45;
-        if (evalLevel === 5 && p.code === 'FU' && relativeRank >= 5) score += 25;
-        if (evalLevel === 6 && (p.code === 'KA' || p.code === 'UM')) val *= 1.25;
-        if (evalLevel === 7 && ['KI','GI'].includes(p.code) && relativeRank <= 2) score += 30;
-        if (evalLevel === 8 && ['RY','UM'].includes(p.code)) val *= 1.35;
-        if (evalLevel === 9 && ['KI','GI'].includes(p.code) && relativeRank >= 5) score += 35;
-        if (evalLevel >= 10 && ['RY','UM','KE'].includes(p.code)) val *= 1.35;
-      }
-
-      score += sign * val;
-
-      if (p.code !== 'OU') {
-        const myDefs = defenseCount[p.owner][r][c];
-        const otherSide = (p.owner === 'AI') ? 'PLAYER' : 'AI';
-        const oppAttacks = defenseCount[otherSide][r][c];
-        if (myDefs > 0) score += sign * 25;
-        if (oppAttacks > myDefs) {
-          const penaltyRate = (evalLevel === 1) ? 0.12 : ((evalLevel === 2) ? 0.22 : 0.42);
-          score -= sign * (val * penaltyRate);
-        }
-      }
-
-      if (p.code === 'FU' || p.code === 'GI') {
-        const advBonus = (evalLevel === 1) ? 14 : ((evalLevel === 2) ? 16 : 10);
-        score += sign * (relativeRank * advBonus);
-        if (c >= 2 && c <= 6) score += sign * 15;
-      }
-    }
-  }
-
-  if (oppKing && myKing) {
-    for (let r=0; r<9; r++) {
-      for (let c=0; c<9; c++) {
-        const p = board[r][c];
-        if (p && p.owner === evalPerspective && ['FU','GI','KE','HI','KA','RY','UM'].includes(p.code)) {
-          const distToOpp = Math.abs(r - oppKing.r) + Math.abs(c - oppKing.c);
-          if (distToOpp <= 3) score += 25;
-        }
-      }
-    }
-  }
-
-  const kingGuardBonus = (evalLevel >= 10) ? 85 : ((evalLevel === 7) ? 95 : 45);
-  if (myKing) {
-    let myG = 0;
-    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-      const nr = myKing.r + dr, nc = myKing.c + dc;
-      if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9) {
-        const occ = board[nr][nc];
-        if (occ?.owner === evalPerspective && ['KI','GI','NG','NK','NY','TO'].includes(occ.code)) myG++;
-      }
-    }
-    score += myG * kingGuardBonus;
-  }
-  if (oppKing) {
-    let oppG = 0;
-    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-      const nr = oppKing.r + dr, nc = oppKing.c + dc;
-      if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9) {
-        const occ = board[nr][nc];
-        if (occ?.owner === oppOwner && ['KI','GI','NG','NK','NY','TO'].includes(occ.code)) oppG++;
-      }
-    }
-    score -= oppG * kingGuardBonus;
-  }
-
-  const handMul = (evalLevel >= 9) ? 1.30 : 1.15;
-  for (const hCode in hands[evalPerspective]) score += (hands[evalPerspective][hCode] || 0) * (VALUES[hCode] || 0) * handMul;
-  for (const hCode in hands[oppOwner])        score -= (hands[oppOwner][hCode] || 0) * (VALUES[hCode] || 0) * 1.15;
-  return score;
-}
-
-function genLegalMoves(owner, capturesOnly = false, filterUchifuzume = true) {
-  const pseudo = [];
-  for (let r=0; r<9; r++) {
-    for (let c=0; c<9; c++) {
-      if (board[r][c]?.owner === owner) {
-        const item = board[r][c];
-        getValidBoardMoves(r, c, owner).forEach(m => {
-          const target = board[m.r][m.c], isCap = (target && target.owner !== owner);
-          const inCamp = (owner === 'AI' ? (r >= 6 || m.r >= 6) : (r <= 2 || m.r <= 2));
-          const canP = PROMOTE_MAP[item.code] && inCamp;
-          const mustP = owner === 'AI' ? ((item.code === 'FU' || item.code === 'KY') && m.r === 8 || (item.code === 'KE' && m.r >= 7))
-                                       : ((item.code === 'FU' || item.code === 'KY') && m.r === 0 || (item.code === 'KE' && m.r <= 1));
-          if (capturesOnly && !isCap && !canP && !mustP) return;
-
-          let capVal = isCap ? (VALUES[target.code] || 0) : 0;
-          let attackerVal = VALUES[item.code] || 0;
-
-          if (mustP) pseudo.push({ type: 'move', code: item.code, from: {r, c}, to: m, owner, promote: true, isCap, capVal, attackerVal });
-          else if (canP) {
-            pseudo.push({ type: 'move', code: item.code, from: {r, c}, to: m, owner, promote: true, isCap, capVal, attackerVal });
-            if (!capturesOnly) pseudo.push({ type: 'move', code: item.code, from: {r, c}, to: m, owner, promote: false, isCap, capVal, attackerVal });
-          } else pseudo.push({ type: 'move', code: item.code, from: {r, c}, to: m, owner, promote: false, isCap, capVal, attackerVal });
-        });
-      }
-    }
-  }
-
-  if (!capturesOnly) {
-    for (const code in hands[owner]) if (hands[owner][code] > 0) {
-      for (let r=0; r<9; r++) {
-        if ((code === 'FU' || code === 'KY') && ((owner === 'AI' && r === 8) || (owner === 'PLAYER' && r === 0))) continue;
-        if (code === 'KE' && ((owner === 'AI' && r >= 7) || (owner === 'PLAYER' && r <= 1))) continue;
-        for (let c=0; c<9; c++) {
-          if (!board[r][c]) {
-            if (code === 'FU') {
-              let nifu = false;
-              for(let kr=0; kr<9; kr++) if (board[kr][c]?.owner === owner && board[kr][c]?.code === 'FU') { nifu = true; break; }
-              if (nifu) continue;
-            }
-            pseudo.push({ type: 'drop', code, to: {r, c}, owner, isCap: false, capVal: 0, attackerVal: VALUES[code] || 0 });
-          }
-        }
-      }
-    }
-  }
-
-  const legals = [];
-  for (let i = 0; i < pseudo.length; i++) {
-    const m = pseudo[i];
-    if (filterUchifuzume && m.type === 'drop' && m.code === 'FU') {
-      if (isUchifuzume(m)) continue;
-    }
-    const undo = makeMove(m);
-    const safe = !isCheckState(owner);
-    unmakeMove(undo);
-    if (safe) legals.push(m);
-  }
-
-  legals.sort((a, b) => {
-    let sa = (a.isCap ? 20000 + a.capVal * 16 - a.attackerVal * 0.1 : 0) + (a.promote ? 6000 : 0);
-    let sb = (b.isCap ? 20000 + b.capVal * 16 - b.attackerVal * 0.1 : 0) + (b.promote ? 6000 : 0);
-    return sb - sa;
-  });
-
-  return legals;
-}
-
-function quiescence(alpha, beta, owner, qDepth, maxQ, rootPerspective, evalLevel) {
-  nodeCount++;
-  if ((nodeCount & 15) === 0 && checkTimeout()) return alpha;
-
-  const inCheck = isCheckState(owner);
-  if (!inCheck) {
-    const standPat = (owner === rootPerspective ? 1 : -1) * evaluatePosition(rootPerspective, evalLevel);
-    if (qDepth >= maxQ) return standPat;
-    if (standPat >= beta) return beta;
-    if (alpha < standPat) alpha = standPat;
-  }
-  const moves = inCheck ? genLegalMoves(owner, false, true) : genLegalMoves(owner, true, true);
-  if (inCheck && moves.length === 0) return -MATE_SCORE + qDepth;
-
-  const nextOwner = (owner === 'PLAYER') ? 'AI' : 'PLAYER';
-  for (let i = 0; i < moves.length; i++) {
-    const undo = makeMove(moves[i]);
-    const score = -quiescence(-beta, -alpha, nextOwner, qDepth + 1, maxQ, rootPerspective, evalLevel);
-    unmakeMove(undo);
-    if (isSearchTimeout) break;
-    if (score >= beta) return beta;
-    if (score > alpha) alpha = score;
-  }
-  return alpha;
-}
-
-function negamax(depth, alpha, beta, owner, ply, maxQ, rootPerspective, evalLevel) {
-  nodeCount++;
-  if ((nodeCount & 15) === 0 && checkTimeout()) return alpha;
-
-  const hashKey = getBoardHash(board, hands, owner);
-  const ttEntry = ttWorker.get(hashKey);
-  let ttMove = null;
-  if (ttEntry) {
-    ttMove = ttEntry.bestMove;
-    if (ttEntry.depth >= depth) {
-      if (ttEntry.flag === TT_EXACT) return ttEntry.score;
-      if (ttEntry.flag === TT_ALPHA && ttEntry.score <= alpha) return alpha;
-      if (ttEntry.flag === TT_BETA  && ttEntry.score >= beta)  return beta;
-    }
-  }
-
-  if (depth <= 0) return quiescence(alpha, beta, owner, 0, maxQ, rootPerspective, evalLevel);
-
-  const inCheck = isCheckState(owner);
-  const moves = genLegalMoves(owner, false, true);
-  if (moves.length === 0) return inCheck ? (-MATE_SCORE + ply) : 0;
-
-  const k1 = workerKillerMoves[ply] ? workerKillerMoves[ply][0] : null;
-  const k2 = workerKillerMoves[ply] ? workerKillerMoves[ply][1] : null;
-
-  moves.sort((a, b) => {
-    if (ttMove) {
-      const matchA = (a.type === ttMove.type && a.to.r === ttMove.to.r && a.to.c === ttMove.to.c);
-      const matchB = (b.type === ttMove.type && b.to.r === ttMove.to.r && b.to.c === ttMove.to.c);
-      if (matchA) return -1;
-      if (matchB) return 1;
-    }
-    let sa = (a.isCap ? 20000 + a.capVal * 16 - a.attackerVal * 0.1 : 0) + (a.promote ? 6000 : 0);
-    let sb = (b.isCap ? 20000 + b.capVal * 16 - b.attackerVal * 0.1 : 0) + (b.promote ? 6000 : 0);
-    if (k1 && a.type === k1.type && a.to.r === k1.to.r && a.to.c === k1.to.c) sa += 8000;
-    if (k1 && b.type === k1.type && b.to.r === k1.to.r && b.to.c === k1.to.c) sb += 8000;
-    if (k2 && a.type === k2.type && a.to.r === k2.to.r && a.to.c === k2.to.c) sa += 4000;
-    if (k2 && b.type === k2.type && b.to.r === k2.to.r && b.to.c === k2.to.c) sb += 4000;
-    return sb - sa;
-  });
-
-  let bestVal = -Infinity;
-  let bestM = null;
-  const origAlpha = alpha;
-  const nextOwner = (owner === 'PLAYER') ? 'AI' : 'PLAYER';
-
-  for (let i = 0; i < moves.length; i++) {
-    const m = moves[i];
-    const undo = makeMove(m);
-    let score = -negamax(depth - 1, -beta, -alpha, nextOwner, ply + 1, maxQ, rootPerspective, evalLevel);
-    unmakeMove(undo);
-    if (isSearchTimeout) break;
-
-    if (moveHistory.length >= 2) {
-      const last = moveHistory[moveHistory.length - 2];
-      if (m.type === 'move' && last.type === 'move' &&
-          m.to.r === last.from.r && m.to.c === last.from.c &&
-          m.from.r === last.to.r && m.from.c === last.to.c) {
-        score -= 900;
-      }
-    }
-
-    if (score > bestVal) {
-      bestVal = score;
-      bestM = m;
-    }
-    if (score > alpha) alpha = score;
-    if (alpha >= beta) {
-      if (!m.isCap && ply < 60) {
-        workerKillerMoves[ply][1] = workerKillerMoves[ply][0];
-        workerKillerMoves[ply][0] = m;
-      }
-      break;
-    }
-  }
-
-  let flag = TT_EXACT;
-  if (bestVal <= origAlpha) flag = TT_ALPHA;
-  else if (bestVal >= beta) flag = TT_BETA;
-  if (ttWorker.size > 25000) ttWorker.clear();
-  ttWorker.set(hashKey, { depth, score: bestVal, flag, bestMove: bestM });
-
-  return bestVal;
-}
-
-self.onmessage = function(e) {
-  const { board: bD, hands: hD, level = 1, isHintRequest = false, isAwakened = false, history = [], hashHistory = [], isExhibition = false, targetOwner = 'AI', timeLimit = 5000, speedMode = 'normal' } = e.data;
-  board = bD; hands = hD; moveHistory = history; pastHashes = hashHistory;
-  searchStartTime = Date.now(); isSearchTimeout = false; nodeCount = 0;
-  
-  searchTimeLimit = (typeof timeLimit === 'number' && timeLimit > 0) ? timeLimit : (isExhibition ? 8500 : 9000);
-  const isFastMode = (speedMode === 'fast' || searchTimeLimit <= 3000);
-
-  const searchOwner = isHintRequest ? 'PLAYER' : targetOwner;
-  const enemyOwner = (searchOwner === 'AI') ? 'PLAYER' : 'AI';
-  const effectiveLevel = isHintRequest ? (isAwakened ? 10 : 8) : level;
-  const curEval = evaluatePosition(searchOwner, effectiveLevel);
-
-  let cfg = isHintRequest ? (isAwakened ? { depth: 5, qDepth: 4 } : { depth: 4, qDepth: 3 })
-                          : (LEVEL_CFG[level] || LEVEL_CFG[1]);
-
-  let targetD = cfg.depth;
-  if (isFastMode && !isHintRequest) {
-    targetD = Math.max(1, targetD - 1);
-  }
-
-  const legals = genLegalMoves(searchOwner, false, true);
-  if (legals.length === 0) {
-    self.postMessage({ type: isHintRequest ? 'hintDone' : 'done', bestMove: null, candidateMoves: [], evalScore: curEval, depth: 0, targetDepth: targetD, nodes: 0, timeSpentMs: 10 });
-    return;
-  }
-
-  const calcPenalty = (m) => {
-    let penalty = 0;
-    const undo = makeMove(m);
-    const nextHash = getBoardHash(board, hands, enemyOwner);
-    const hashOccurrences = pastHashes.filter(h => h === nextHash).length;
-    if (hashOccurrences >= 2) penalty += 5500;
-    else if (hashOccurrences === 1) penalty += 2000;
-
-    if (moveHistory.length >= 2) {
-      const lastOwnerMove = moveHistory[moveHistory.length - 2];
-      if (m.type === 'move' && lastOwnerMove?.type === 'move') {
-        if (m.to.r === lastOwnerMove.from.r && m.to.c === lastOwnerMove.from.c &&
-            m.from.r === lastOwnerMove.to.r && m.from.c === lastOwnerMove.to.c) {
-          penalty += 3500;
-        }
-      }
-    }
-    
-    if (m.type === 'move' && ['KI','GI'].includes(m.code)) {
-      const fwd = (m.owner === 'AI') ? (m.to.r - m.from.r) : (m.from.r - m.to.r);
-      if (fwd < 0 && ((m.owner === 'AI' && m.from.r <= 2) || (m.owner === 'PLAYER' && m.from.r >= 6))) {
-        penalty += 40;
-      }
-    }
-
-    unmakeMove(undo);
-    return penalty;
-  };
-
-  let scoredMoves = legals.map(m => ({ move: m, score: 0 }));
-  let confirmedBestMove = legals[0];
-  let confirmedBestScore = curEval;
-  let achievedDepth = 1;
-
-  for (let d = 1; d <= targetD; d++) {
-    if (checkTimeout()) break;
-
-    let alpha = -Infinity, beta = Infinity;
-    
-    if (d > 1 && confirmedBestMove) {
-      scoredMoves.sort((a, b) => {
-        const isABest = (a.move.type === confirmedBestMove.type &&
-                         a.move.to.r === confirmedBestMove.to.r && a.move.to.c === confirmedBestMove.to.c &&
-                         (a.move.type === 'drop' ? a.move.code === confirmedBestMove.code : (a.move.from.r === confirmedBestMove.from.r && a.move.from.c === confirmedBestMove.from.c)));
-        const isBBest = (b.move.type === confirmedBestMove.type &&
-                         b.move.to.r === confirmedBestMove.to.r && b.move.to.c === confirmedBestMove.to.c &&
-                         (b.move.type === 'drop' ? b.move.code === confirmedBestMove.code : (b.move.from.r === confirmedBestMove.from.r && b.move.from.c === confirmedBestMove.from.c)));
-        if (isABest) return -1;
-        if (isBBest) return 1;
-        return b.score - a.score;
-      });
-    }
-
-    let currentIterationMoves = scoredMoves.map(item => ({ move: item.move, score: item.score }));
-    let iterationCompleted = true;
-
-    for (let i = 0; i < currentIterationMoves.length; i++) {
-      if (checkTimeout()) { iterationCompleted = false; break; }
-      const m = currentIterationMoves[i].move;
-      const penalty = calcPenalty(m);
-      const undo = makeMove(m);
-      let s = -negamax(d - 1, -beta, -alpha, enemyOwner, 1, cfg.qDepth, searchOwner, effectiveLevel) - penalty;
-      unmakeMove(undo);
-
-      currentIterationMoves[i].score = s;
-      if (isSearchTimeout) { iterationCompleted = false; break; }
-      if (s > alpha) alpha = s;
-    }
-
-    if (iterationCompleted && !isSearchTimeout) {
-      achievedDepth = d;
-      currentIterationMoves.sort((a, b) => b.score - a.score);
-      scoredMoves = currentIterationMoves;
-      confirmedBestMove = scoredMoves[0].move;
-      confirmedBestScore = scoredMoves[0].score;
-    }
-
-    if (checkTimeout()) break;
-  }
-
-  let finalBestMove = confirmedBestMove || legals[0];
-  if (!isHintRequest && !isExhibition && level === 1 && scoredMoves.length > 1) {
-    if (Math.random() < 0.35) {
-      const subIdx = Math.min(scoredMoves.length - 1, Math.floor(Math.random() * 3) + 1);
-      finalBestMove = scoredMoves[subIdx].move;
-    }
-  }
-
-  const elapsedMs = Math.max(50, Date.now() - searchStartTime);
-
-  self.postMessage({
-    type: isHintRequest ? 'hintDone' : 'done',
-    bestMove: finalBestMove,
-    allScoredMoves: scoredMoves,
-    evalScore: confirmedBestScore,
-    depth: achievedDepth,
-    targetDepth: targetD,
-    nodes: nodeCount,
-    isAwakened,
-    timeSpentMs: elapsedMs
-  });
-};
-`;
 
 /* =========================================================
    三大名盤（材質・色）着せ替えエンジン
@@ -621,7 +18,7 @@ function loadSavedBoardTheme() {
       const idx = BOARD_THEMES.findIndex(t => t.id === saved);
       if (idx !== -1) currentBoardThemeIndex = idx;
     }
-  } catch(e){}
+  } catch (e) {}
   applyBoardTheme();
 }
 
@@ -638,7 +35,7 @@ function cycleBoardTheme() {
   const theme = BOARD_THEMES[currentBoardThemeIndex];
   try {
     localStorage.setItem('shogi_board_theme', theme.id);
-  } catch(e){}
+  } catch (e) {}
   applyBoardTheme();
   triggerCutin(`名盤換装：【${theme.name}】`, false);
 }
@@ -685,368 +82,6 @@ function getKomaMarkHtml(isSente, sizeType = 'normal') {
       <polygon points="50,26 74,36 66,88 34,88 26,36" fill="#e2e8f0"/>
     </svg>`;
   }
-}
-
-/* =========================================================
-   音響エンジン ＆ Web Speech API（高品質AI合成音声最適化）
-   ========================================================= */
-let audioCtx = null, soundEnabled = true, isPageHidden = false;
-let realKomaAudioBuffer = null;
-let realKomaAudioElement = null;
-
-function preloadRealKomaSound() {
-  try {
-    realKomaAudioElement = new Audio('koma_sound.wav');
-    realKomaAudioElement.preload = 'auto';
-    realKomaAudioElement.volume = 0.95;
-  } catch(e) { realKomaAudioElement = null; }
-
-  const isLocalFileProtocol = (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:');
-
-  if (!isLocalFileProtocol && window.fetch && (window.AudioContext || window.webkitAudioContext)) {
-    fetch('koma_sound.wav')
-      .then(res => {
-        if (!res.ok) throw new Error('koma_sound not ok');
-        return res.arrayBuffer();
-      })
-      .then(buf => {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        return audioCtx.decodeAudioData(buf);
-      })
-      .then(decoded => {
-        realKomaAudioBuffer = decoded;
-      })
-      .catch(() => {
-        realKomaAudioBuffer = null;
-      });
-  }
-}
-preloadRealKomaSound();
-
-const bgmAudio = document.getElementById('bgm-audio');
-if (bgmAudio) bgmAudio.volume = 0.35;
-
-const BGM_TRACKS = { normal: 'nobunaga_song.mp3', rivalry: 'nobunaga_song.mp3', boss: 'nobunaga_song.mp3' };
-let currentBgmTrack = 'normal';
-
-function updateWarlordBGM(level) {
-  let targetTrack = 'normal';
-  if (level >= 8) targetTrack = 'boss';
-  else if (level >= 6) targetTrack = 'rivalry';
-
-  if (currentBgmTrack === targetTrack) return;
-  currentBgmTrack = targetTrack;
-
-  if (bgmAudio && soundEnabled && !isPageHidden) {
-    bgmAudio.src = BGM_TRACKS[targetTrack] || 'nobunaga_song.mp3';
-    bgmAudio.play().catch(() => {});
-  }
-}
-
-function initAudio() {
-  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if (audioCtx.state === 'suspended' && !isPageHidden) audioCtx.resume();
-  if (!isPageHidden) startBgm();
-}
-function startBgm() {
-  if (!soundEnabled || !bgmAudio || isPageHidden) return;
-  bgmAudio.play().catch(() => {});
-}
-function pauseBgm() {
-  if (bgmAudio) bgmAudio.pause();
-}
-function toggleSound() {
-  soundEnabled = !soundEnabled;
-  const btn = document.getElementById('sound-toggle');
-  if (btn) btn.textContent = `♪ ${soundEnabled ? '奏楽入' : '奏楽切'}`;
-  if (soundEnabled) { initAudio(); playUiClickSound(); startBgm(); }
-  else { pauseBgm(); }
-}
-
-function handleVisibilityChange() {
-  if (document.hidden) {
-    isPageHidden = true;
-    pauseBgm();
-    stopGuideSpeech();
-    stopAutoReplay();
-    stopTurnTimer();
-    stopExhibitionTimer();
-    if (audioCtx && audioCtx.state === 'suspended') audioCtx.suspend().catch(() => {});
-  } else {
-    isPageHidden = false;
-    if (soundEnabled) {
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-      startBgm();
-    }
-    if (!isGameOver && !isReviewingPast()) resumeTurnTimer();
-    else if (!isGameOver && isExhibitionActive && !isAiThinking) scheduleNextExhibitionTurn();
-  }
-}
-document.addEventListener('visibilitychange', handleVisibilityChange);
-window.addEventListener('pagehide', () => { isPageHidden = true; pauseBgm(); stopGuideSpeech(); stopAutoReplay(); stopTurnTimer(); stopExhibitionTimer(); });
-window.addEventListener('pageshow', () => { isPageHidden = false; if (soundEnabled) startBgm(); });
-
-function playPieceSound() {
-  if (!soundEnabled || isPageHidden) return;
-  initAudio();
-
-  if (audioCtx && realKomaAudioBuffer) {
-    try {
-      const src = audioCtx.createBufferSource();
-      src.buffer = realKomaAudioBuffer;
-      src.connect(audioCtx.destination);
-      src.start(0);
-      return;
-    } catch(e) {}
-  }
-
-  if (realKomaAudioElement) {
-    try {
-      realKomaAudioElement.currentTime = 0;
-      realKomaAudioElement.play().then(() => {}).catch(() => {
-        playSynthesizedKomaSound();
-      });
-      return;
-    } catch(e) {}
-  }
-
-  playSynthesizedKomaSound();
-}
-
-function playUiClickSound() {
-  if (!soundEnabled || isPageHidden) return;
-  initAudio();
-  if (!audioCtx) return;
-
-  try {
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(620, now);
-    osc.frequency.exponentialRampToValueAtTime(140, now + 0.038);
-
-    g.gain.setValueAtTime(0.12, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
-
-    osc.connect(g);
-    g.connect(audioCtx.destination);
-
-    osc.start(now);
-    osc.stop(now + 0.038);
-  } catch(e) {}
-}
-
-function playSynthesizedKomaSound() {
-  if (!audioCtx) return;
-  const now = audioCtx.currentTime;
-
-  try {
-    const clickSize = Math.floor(audioCtx.sampleRate * 0.0035);
-    const clickBuffer = audioCtx.createBuffer(1, clickSize, audioCtx.sampleRate);
-    const clickData = clickBuffer.getChannelData(0);
-    for (let i = 0; i < clickSize; i++) {
-      clickData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (clickSize * 0.28));
-    }
-    const clickNode = audioCtx.createBufferSource();
-    clickNode.buffer = clickBuffer;
-
-    const clickFilter = audioCtx.createBiquadFilter();
-    clickFilter.type = 'bandpass';
-    clickFilter.frequency.setValueAtTime(4200, now);
-    clickFilter.Q.setValueAtTime(2.8, now);
-
-    const clickGain = audioCtx.createGain();
-    clickGain.gain.setValueAtTime(0.95, now);
-    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.0035);
-
-    clickNode.connect(clickFilter);
-    clickFilter.connect(clickGain);
-    clickGain.connect(audioCtx.destination);
-    clickNode.start(now);
-
-    const bodySize = Math.floor(audioCtx.sampleRate * 0.038);
-    const bodyBuffer = audioCtx.createBuffer(1, bodySize, audioCtx.sampleRate);
-    const bodyData = bodyBuffer.getChannelData(0);
-    for (let i = 0; i < bodySize; i++) {
-      bodyData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bodySize * 0.22));
-    }
-    const bodyNode = audioCtx.createBufferSource();
-    bodyNode.buffer = bodyBuffer;
-
-    const bodyFilter = audioCtx.createBiquadFilter();
-    bodyFilter.type = 'bandpass';
-    bodyFilter.frequency.setValueAtTime(210, now);
-    bodyFilter.Q.setValueAtTime(3.5, now);
-
-    const bodyGain = audioCtx.createGain();
-    bodyGain.gain.setValueAtTime(0.75, now);
-    bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
-
-    bodyNode.connect(bodyFilter);
-    bodyFilter.connect(bodyGain);
-    bodyGain.connect(audioCtx.destination);
-    bodyNode.start(now);
-  } catch(e) {}
-}
-
-function playCheckSound() {
-  if (!soundEnabled || isPageHidden) return; initAudio();
-  const now = audioCtx.currentTime, osc = audioCtx.createOscillator(), g = audioCtx.createGain();
-  osc.type = 'sine'; osc.frequency.setValueAtTime(110, now); osc.frequency.exponentialRampToValueAtTime(38, now + 0.5);
-  g.gain.setValueAtTime(0.7, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
-  osc.connect(g); g.connect(audioCtx.destination);
-  osc.start(now); osc.stop(now + 0.55);
-}
-
-function playVictorySound() {
-  if (!soundEnabled || isPageHidden) return; initAudio();
-  const now = audioCtx.currentTime;
-  const melody = [{f:220,t:0.0,d:0.18},{f:261,t:0.16,d:0.18},{f:293,t:0.32,d:0.22},{f:392,t:0.52,d:0.30},{f:440,t:0.78,d:0.75}];
-  melody.forEach(m => {
-    const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
-    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(m.f, now + m.t);
-    g.gain.setValueAtTime(0.0, now + m.t); g.gain.linearRampToValueAtTime(0.25, now + m.t + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.001, now + m.t + m.d);
-    osc.connect(g); g.connect(audioCtx.destination);
-    osc.start(now + m.t); osc.stop(now + m.t + m.d);
-  });
-}
-
-function triggerCutin(text, isSpecial = false, isRivalry = false) {
-  playUiClickSound();
-  const slot = document.getElementById('cutin-slot'), banner = document.getElementById('cutin-banner'), textEl = document.getElementById('cutin-text');
-  if (!slot || !banner || !textEl) return;
-  textEl.textContent = text;
-  banner.classList.toggle('rivalry', isRivalry);
-  slot.classList.add('cutin-active');
-  setTimeout(() => slot.classList.remove('cutin-active'), isSpecial ? 3500 : (isRivalry ? 3000 : 1800));
-}
-
-/* 祝勝花火 */
-const canvasCelebration = document.getElementById('celebration-canvas');
-const ctxCelebration = canvasCelebration.getContext('2d');
-let celebrationParticles = [];
-function launchFireworksCelebration() {
-  canvasCelebration.width = window.innerWidth; canvasCelebration.height = window.innerHeight;
-  celebrationParticles = [];
-  for (let i = 0; i < 90; i++) {
-    celebrationParticles.push({
-      x: canvasCelebration.width / 2, y: canvasCelebration.height * 0.4,
-      vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10,
-      col: ['#ffd700', '#ff3b30', '#ffffff', '#ff9500'][Math.floor(Math.random() * 4)],
-      alpha: 1, size: Math.random() * 3 + 2
-    });
-  }
-
-  let startTime = Date.now();
-  function loop() {
-    ctxCelebration.clearRect(0, 0, canvasCelebration.width, canvasCelebration.height);
-    celebrationParticles.forEach(p => {
-      p.x += p.vx; p.y += p.vy; p.vy += 0.08; p.alpha -= 0.015;
-      if (p.alpha > 0) {
-        ctxCelebration.fillStyle = p.col; ctxCelebration.globalAlpha = p.alpha;
-        ctxCelebration.beginPath(); ctxCelebration.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctxCelebration.fill();
-      }
-    });
-    if (Date.now() - startTime < 3500) requestAnimationFrame(loop);
-    else ctxCelebration.clearRect(0, 0, canvasCelebration.width, canvasCelebration.height);
-  }
-  loop();
-}
-
-/* Web Speech API 朗読管理 */
-let guideVoiceGender = 'male';
-let currentReadingCardId = null;
-
-function setGuideVoiceGender(gender) {
-  playUiClickSound();
-  guideVoiceGender = gender;
-  document.getElementById('btn-voice-male').classList.toggle('active', gender === 'male');
-  document.getElementById('btn-voice-female').classList.toggle('active', gender === 'female');
-  if (currentReadingCardId) {
-    const cardId = currentReadingCardId;
-    stopGuideSpeech();
-    toggleCardSpeech(cardId);
-  }
-}
-
-function stopGuideSpeech() {
-  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-  if (currentReadingCardId) {
-    const cardEl = document.getElementById(currentReadingCardId);
-    if (cardEl) {
-      cardEl.classList.remove('reading-active');
-      const btn = cardEl.querySelector('.card-speech-btn');
-      if (btn) btn.innerHTML = '🔊 朗読';
-    }
-    currentReadingCardId = null;
-  }
-}
-
-function cleanSpeechText(rawText) {
-  let text = rawText.replace(/🔊\s*朗読/g, '').replace(/⏹\s*停止/g, '').replace(/[⚜🪭📜🔰🔥🛡⚔👑🏯💡⚖▶◀⏭♪🎞☗☖]/g, '');
-  text = text.replace(/７六歩/g, 'ななろくふ、').replace(/２六歩/g, 'にいろくふ、').replace(/４八銀/g, 'よんはちぎん、');
-  text = text.replace(/６八玉/g, 'ろくはちぎょく、').replace(/２五歩/g, 'にすごふ、');
-  text = text.replace(/Lv\.(\d+)/gi, 'レベル$1、');
-  text = text.replace(/vs/gi, '、対、').replace(/【/g, '、').replace(/】/g, '、').replace(/・/g, '。').replace(/\s+/g, ' ').trim();
-  return text;
-}
-
-function toggleCardSpeech(cardId) {
-  if (!('speechSynthesis' in window)) {
-    triggerCutin('音声指南は非対応の端末にござる');
-    return;
-  }
-  if (currentReadingCardId === cardId) {
-    stopGuideSpeech();
-    return;
-  }
-  stopGuideSpeech();
-
-  const cardEl = document.getElementById(cardId);
-  if (!cardEl) return;
-  const btn = cardEl.querySelector('.card-speech-btn');
-  const speechText = cleanSpeechText(cardEl.innerText);
-  if (!speechText) return;
-
-  initAudio();
-  currentReadingCardId = cardId;
-  cardEl.classList.add('reading-active');
-  if (btn) btn.innerHTML = '⏹ 停止';
-
-  const uttr = new SpeechSynthesisUtterance(speechText);
-  uttr.lang = 'ja-JP';
-
-  const jaVoices = window.speechSynthesis.getVoices().filter(v => v.lang.startsWith('ja'));
-  
-  if (guideVoiceGender === 'female') {
-    const fNaturalVoice = jaVoices.find(v => /natural|neural|online|premium/i.test(v.name) && /female|kyoko|haruka|ayumi|sayaka|nanami|hikari/i.test(v.name));
-    const fVoice = fNaturalVoice || jaVoices.find(v => /female|kyoko|haruka|ayumi|sayaka|nanami|hikari/i.test(v.name));
-    if (fVoice) uttr.voice = fVoice;
-    uttr.pitch = 1.12; uttr.rate = 0.98;
-  } else {
-    const mNaturalVoice = jaVoices.find(v => /natural|neural|online|premium/i.test(v.name) && /male|otoya|keita|ichiro|hattori|kenji/i.test(v.name));
-    const mVoice = mNaturalVoice || jaVoices.find(v => /male|otoya|keita|ichiro|hattori|kenji/i.test(v.name));
-    if (mVoice) uttr.voice = mVoice;
-    uttr.pitch = 0.88; uttr.rate = 0.95;
-  }
-
-  const resetSpeechUI = () => {
-    if (currentReadingCardId === cardId) {
-      cardEl.classList.remove('reading-active');
-      if (btn) btn.innerHTML = '🔊 朗読';
-      currentReadingCardId = null;
-    }
-  };
-  uttr.onend = resetSpeechUI;
-  uttr.onerror = resetSpeechUI;
-  window.speechSynthesis.speak(uttr);
-}
-
-if ('speechSynthesis' in window) {
-  window.speechSynthesis.onvoiceschanged = () => { window.speechSynthesis.getVoices(); };
 }
 
 /* =========================================================
@@ -1321,14 +356,14 @@ function getHashHistoryList() {
    【過去合戦棋譜・完全シミュレーション再構築エンジン】
    ========================================================= */
 function rebuildHistoryStatesFromMoves(moves = [], metrics = [], startTurn = 'PLAYER') {
-  const rBoard = Array.from({length: 9}, () => Array(9).fill(null));
+  const rBoard = Array.from({ length: 9 }, () => Array(9).fill(null));
   const rHands = { PLAYER: {}, AI: {} };
 
   rBoard[0] = [{code:'KY',owner:'AI'},{code:'KE',owner:'AI'},{code:'GI',owner:'AI'},{code:'KI',owner:'AI'},{code:'OU',owner:'AI'},{code:'KI',owner:'AI'},{code:'GI',owner:'AI'},{code:'KE',owner:'AI'},{code:'KY',owner:'AI'}];
   rBoard[1][1] = {code:'HI',owner:'AI'}; rBoard[1][7] = {code:'KA',owner:'AI'};
-  for(let c=0; c<9; c++) rBoard[2][c] = {code:'FU',owner:'AI'};
+  for (let c = 0; c < 9; c++) rBoard[2][c] = {code:'FU',owner:'AI'};
 
-  for(let c=0; c<9; c++) rBoard[6][c] = {code:'FU',owner:'PLAYER'};
+  for (let c = 0; c < 9; c++) rBoard[6][c] = {code:'FU',owner:'PLAYER'};
   rBoard[7][1] = {code:'KA',owner:'PLAYER'}; rBoard[7][7] = {code:'HI',owner:'PLAYER'};
   rBoard[8] = [{code:'KY',owner:'PLAYER'},{code:'KE',owner:'PLAYER'},{code:'GI',owner:'PLAYER'},{code:'KI',owner:'PLAYER'},{code:'OU',owner:'PLAYER'},{code:'KI',owner:'PLAYER'},{code:'GI',owner:'PLAYER'},{code:'KE',owner:'PLAYER'},{code:'KY',owner:'PLAYER'}];
 
@@ -1407,15 +442,34 @@ let exhibitionAchievedDepth = 1, exhibitionTargetDepth = 3, exhibitionTotalNodes
 let isPieceAnimating = false, currentHistoryTab = 'player';
 let isFurigomaRunning = false;
 
+/* =========================================================
+   思考エンジン Worker初期化（shogi_worker.js / external_ai.js）
+   ========================================================= */
+let aiWorker = null;
+function initAiWorker() {
+  if (aiWorker) {
+    try { aiWorker.terminate(); } catch (e) {}
+  }
+  try {
+    aiWorker = new Worker('shogi_worker.js');
+    aiWorker.onmessage = onWorkerMessage;
+  } catch (err) {
+    console.warn('shogi_worker.js Worker creation failed, fallback logic ready', err);
+  }
+}
+initAiWorker();
+
 let externalAiWorker = null;
 function initExternalAiWorker() {
   if (externalAiWorker) {
-    try { externalAiWorker.terminate(); } catch(e){}
+    try { externalAiWorker.terminate(); } catch (e) {}
   }
   try {
     externalAiWorker = new Worker('external_ai.js');
     externalAiWorker.onmessage = handleExternalWorkerMessage;
-  } catch (e) { externalAiWorker = null; }
+  } catch (e) {
+    externalAiWorker = null;
+  }
 }
 initExternalAiWorker();
 
@@ -1601,7 +655,8 @@ function calculateTroopsPercentages(bd, hd) {
 
   for (let r = 0; r < 9; r++) {
     for (let c = 0; c < 9; c++) {
-      const p = bd[r][c]; if (!p) continue;
+      const p = bd[r][c];
+      if (!p) continue;
       if (p.owner === 'PLAYER') {
         if (p.code === 'RY') aiLostPoints += 7;
         else if (p.code === 'UM') aiLostPoints += 5;
@@ -1740,23 +795,24 @@ function updateWarlordQuotes() {
 }
 
 function getValidBoardMoves(r, c, owner, targetBoard = board) {
-  const item = targetBoard[r][c]; if (!item) return [];
+  const item = targetBoard[r][c];
+  if (!item) return [];
   const dir = owner === 'AI' ? 1 : -1, moves = [];
   const canT = (nr, nc) => !targetBoard[nr][nc] || targetBoard[nr][nc].owner !== owner;
   const ray = dirs => dirs.forEach(([dr, dc]) => {
     let nr = r + dr, nc = c + dc;
     while (nr >= 0 && nr < 9 && nc >= 0 && nc < 9) {
-      if (!targetBoard[nr][nc]) moves.push({r: nr, c: nc});
-      else { if (canT(nr, nc)) moves.push({r: nr, c: nc}); break; }
+      if (!targetBoard[nr][nc]) moves.push({ r: nr, c: nc });
+      else { if (canT(nr, nc)) moves.push({ r: nr, c: nc }); break; }
       nr += dr; nc += dc;
     }
   });
   const step = offs => offs.forEach(([dr, dc]) => {
     const nr = r + dr, nc = c + dc;
-    if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9 && canT(nr, nc)) moves.push({r: nr, c: nc});
+    if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9 && canT(nr, nc)) moves.push({ r: nr, c: nc });
   });
   const gold = [[dir, -1], [dir, 0], [dir, 1], [0, -1], [0, 1], [-dir, 0]];
-  switch(item.code) {
+  switch (item.code) {
     case 'FU': step([[dir, 0]]); break;
     case 'KY': ray([[dir, 0]]); break;
     case 'KE': step([[dir * 2, -1], [dir * 2, 1]]); break;
@@ -1772,7 +828,11 @@ function getValidBoardMoves(r, c, owner, targetBoard = board) {
 }
 
 function findKing(owner, targetBoard = board) {
-  for (let r=0; r<9; r++) for (let c=0; c<9; c++) if (targetBoard[r][c]?.owner === owner && targetBoard[r][c]?.code === 'OU') return {r, c};
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (targetBoard[r][c]?.owner === owner && targetBoard[r][c]?.code === 'OU') return { r, c };
+    }
+  }
   return null;
 }
 
@@ -1780,8 +840,8 @@ function isCheckState(owner, targetBoard = board) {
   const kp = findKing(owner, targetBoard);
   if (!kp) return false;
   const enemy = (owner === 'PLAYER') ? 'AI' : 'PLAYER';
-  for (let r=0; r<9; r++) {
-    for (let c=0; c<9; c++) {
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
       if (targetBoard[r][c]?.owner === enemy) {
         const moves = getValidBoardMoves(r, c, enemy, targetBoard);
         if (moves.some(m => m.r === kp.r && m.c === kp.c)) return true;
@@ -1792,7 +852,11 @@ function isCheckState(owner, targetBoard = board) {
 }
 
 function checkGameOverState(owner, targetBoard = board) {
-  for (let r=0; r<9; r++) for (let c=0; c<9; c++) if (targetBoard[r][c]?.owner === owner && targetBoard[r][c]?.code === 'OU') return false;
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (targetBoard[r][c]?.owner === owner && targetBoard[r][c]?.code === 'OU') return false;
+    }
+  }
   return true;
 }
 
@@ -1856,8 +920,8 @@ function isUchifuzume(move) {
 
 function getLegalMoves(owner, capturesOnly = false, filterUchifuzume = true) {
   const pseudo = [];
-  for (let r=0; r<9; r++) {
-    for (let c=0; c<9; c++) {
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
       if (board[r][c]?.owner === owner) {
         const item = board[r][c];
         getValidBoardMoves(r, c, owner).forEach(m => {
@@ -1868,11 +932,11 @@ function getLegalMoves(owner, capturesOnly = false, filterUchifuzume = true) {
                                        : ((item.code === 'FU' || item.code === 'KY') && m.r === 0 || (item.code === 'KE' && m.r <= 1));
           if (capturesOnly && !isCap && !canP && !mustP) return;
 
-          if (mustP) pseudo.push({ type: 'move', code: item.code, from: {r, c}, to: m, owner, promote: true, isCap });
+          if (mustP) pseudo.push({ type: 'move', code: item.code, from: { r, c }, to: m, owner, promote: true, isCap });
           else if (canP) {
-            pseudo.push({ type: 'move', code: item.code, from: {r, c}, to: m, owner, promote: true, isCap });
-            if (!capturesOnly) pseudo.push({ type: 'move', code: item.code, from: {r, c}, to: m, owner, promote: false, isCap });
-          } else pseudo.push({ type: 'move', code: item.code, from: {r, c}, to: m, owner, promote: false, isCap });
+            pseudo.push({ type: 'move', code: item.code, from: { r, c }, to: m, owner, promote: true, isCap });
+            if (!capturesOnly) pseudo.push({ type: 'move', code: item.code, from: { r, c }, to: m, owner, promote: false, isCap });
+          } else pseudo.push({ type: 'move', code: item.code, from: { r, c }, to: m, owner, promote: false, isCap });
         });
       }
     }
@@ -1880,17 +944,17 @@ function getLegalMoves(owner, capturesOnly = false, filterUchifuzume = true) {
 
   if (!capturesOnly) {
     for (const code in hands[owner]) if (hands[owner][code] > 0) {
-      for (let r=0; r<9; r++) {
+      for (let r = 0; r < 9; r++) {
         if ((code === 'FU' || code === 'KY') && ((owner === 'AI' && r === 8) || (owner === 'PLAYER' && r === 0))) continue;
         if (code === 'KE' && ((owner === 'AI' && r >= 7) || (owner === 'PLAYER' && r <= 1))) continue;
-        for (let c=0; c<9; c++) {
+        for (let c = 0; c < 9; c++) {
           if (!board[r][c]) {
             if (code === 'FU') {
               let nifu = false;
-              for(let kr=0; kr<9; kr++) if (board[kr][c]?.owner === owner && board[kr][c]?.code === 'FU') { nifu = true; break; }
+              for (let kr = 0; kr < 9; kr++) if (board[kr][c]?.owner === owner && board[kr][c]?.code === 'FU') { nifu = true; break; }
               if (nifu) continue;
             }
-            pseudo.push({ type: 'drop', code, to: {r, c}, owner, isCap: false });
+            pseudo.push({ type: 'drop', code, to: { r, c }, owner, isCap: false });
           }
         }
       }
@@ -1914,7 +978,10 @@ function loadProgress() {
     currentAiLevel = clearedProvinces.length > 0 ? Math.min(10, Math.max(...clearedProvinces) + 1) : 1;
     const mw = localStorage.getItem('shogi_my_warlord');
     if (mw && PLAYER_WARLORDS[mw]) currentMyWarlordId = mw;
-  } catch (e) { clearedProvinces = []; currentAiLevel = 1; }
+  } catch (e) {
+    clearedProvinces = [];
+    currentAiLevel = 1;
+  }
   updateConquestMapUI();
 }
 
@@ -1924,7 +991,7 @@ function saveProgress(clearedLvl) {
     const s = localStorage.getItem('shogi_cleared_provinces');
     let stored = s !== null ? JSON.parse(s) : [];
     const mergedSet = new Set([...stored, ...clearedProvinces, clearedLvl]);
-    clearedProvinces = Array.from(mergedSet).filter(lvl => lvl <= 10).sort((a,b) => a - b);
+    clearedProvinces = Array.from(mergedSet).filter(lvl => lvl <= 10).sort((a, b) => a - b);
     localStorage.setItem('shogi_cleared_provinces', JSON.stringify(clearedProvinces));
   } catch (e) {}
   updateConquestMapUI();
@@ -1944,7 +1011,7 @@ window.addEventListener('storage', function(e) {
           pDisp.textContent = `${pCurrent.toLocaleString()} / ${pMax.toLocaleString()} 兵`;
         }
       }
-    } catch(err) {}
+    } catch (err) {}
   } else if (e.key === 'shogi_battle_records_player' || e.key === 'shogi_battle_records_exhibition') {
     const histModal = document.getElementById('battle-history-modal');
     if (histModal && histModal.style.display === 'flex') {
@@ -1953,15 +1020,22 @@ window.addEventListener('storage', function(e) {
   }
 });
 
-function cloneBoardState(b) { return b.map(row => row.map(cell => cell ? {...cell} : null)); }
+function cloneBoardState(b) {
+  return b.map(row => row.map(cell => cell ? { ...cell } : null));
+}
 
 function getBoardHash(b, h, t) {
   let s = (t || 'EMPTY') + ':';
-  for(let r=0; r<9; r++) for(let c=0; c<9; c++) {
-    const p = b[r][c]; if (p) s += `${r}${c}${p.code}${p.owner[0]}|`;
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const p = b[r][c];
+      if (p) s += `${r}${c}${p.code}${p.owner[0]}|`;
+    }
   }
-  for (const ow of ['PLAYER','AI']) for (const k in h[ow]) {
-    if (h[ow][k] > 0) s += `${ow[0]}${k}${h[ow][k]}`;
+  for (const ow of ['PLAYER', 'AI']) {
+    for (const k in h[ow]) {
+      if (h[ow][k] > 0) s += `${ow[0]}${k}${h[ow][k]}`;
+    }
   }
   return s;
 }
@@ -1994,8 +1068,10 @@ function checkSennichite(targetNextTurn = turn) {
       }
     }
 
-    isGameOver = true; playCheckSound();
-    stopAutoReplay(); stopTurnTimer();
+    isGameOver = true;
+    playCheckSound();
+    stopAutoReplay();
+    stopTurnTimer();
     if (isExhibitionActive) stopExhibitionTimer();
     updateTurnFocus(null);
     updateButtonStates();
@@ -2025,7 +1101,8 @@ function checkSennichite(targetNextTurn = turn) {
       } else {
         triggerCutin('敵将の反則！ 我が軍の勝利！', true);
         setOrderMessage('相手が連続王手の千日手を犯し候！ 勝利なり！', false, 'settle');
-        saveProgress(currentAiLevel); launchFireworksCelebration();
+        saveProgress(currentAiLevel);
+        launchFireworksCelebration();
         showWarlordResultPlaque('PLAYER');
         saveBattleRecord('win', '反則勝ち');
       }
@@ -2042,18 +1119,28 @@ function checkSennichite(targetNextTurn = turn) {
 }
 
 function initBoardState() {
-  stopAutoReplay(); stopTurnTimer(); stopExhibitionTimer();
+  stopAutoReplay();
+  stopTurnTimer();
+  stopExhibitionTimer();
   if (!isExhibitionActive) isPastReplayActive = false;
-  board = Array.from({length: 9}, () => Array(9).fill(null));
+  board = Array.from({ length: 9 }, () => Array(9).fill(null));
   hands = { PLAYER: {}, AI: {} };
   historyStates = [];
-  reviewingIndex = -1; lastMove = null;
-  hintSourceCell = null; hintTargetCell = null; selectedPos = null; currentValidMoves = [];
-  isAiThinking = false; isHintThinking = false; isPieceAnimating = false;
-  tacticsCandidates = []; currentTacticIndex = 0;
+  reviewingIndex = -1;
+  lastMove = null;
+  hintSourceCell = null;
+  hintTargetCell = null;
+  selectedPos = null;
+  currentValidMoves = [];
+  isAiThinking = false;
+  isHintThinking = false;
+  isPieceAnimating = false;
+  tacticsCandidates = [];
+  currentTacticIndex = 0;
   totalTimeSpentMs = { PLAYER: 0, AI: 0 };
   movesCountBySide = { PLAYER: 0, AI: 0 };
-  exhibitionAchievedDepth = 1; exhibitionTargetDepth = 3;
+  exhibitionAchievedDepth = 1;
+  exhibitionTargetDepth = 3;
   lastSettledMoveInfo = { PLAYER: null, AI: null };
 
   const pLastMove = document.getElementById('player-last-move-disp');
@@ -2100,9 +1187,9 @@ function initBoardState() {
 
   board[0] = [{code:'KY',owner:'AI'},{code:'KE',owner:'AI'},{code:'GI',owner:'AI'},{code:'KI',owner:'AI'},{code:'OU',owner:'AI'},{code:'KI',owner:'AI'},{code:'GI',owner:'AI'},{code:'KE',owner:'AI'},{code:'KY',owner:'AI'}];
   board[1][1] = {code:'HI',owner:'AI'}; board[1][7] = {code:'KA',owner:'AI'};
-  for(let c=0; c<9; c++) board[2][c] = {code:'FU',owner:'AI'};
+  for (let c = 0; c < 9; c++) board[2][c] = {code:'FU',owner:'AI'};
   
-  for(let c=0; c<9; c++) board[6][c] = {code:'FU',owner:'PLAYER'};
+  for (let c = 0; c < 9; c++) board[6][c] = {code:'FU',owner:'PLAYER'};
   board[7][1] = {code:'KA',owner:'PLAYER'}; board[7][7] = {code:'HI',owner:'PLAYER'};
   board[8] = [{code:'KY',owner:'PLAYER'},{code:'KE',owner:'PLAYER'},{code:'GI',owner:'PLAYER'},{code:'KI',owner:'PLAYER'},{code:'OU',owner:'PLAYER'},{code:'KI',owner:'PLAYER'},{code:'GI',owner:'PLAYER'},{code:'KE',owner:'PLAYER'},{code:'KY',owner:'PLAYER'}];
 
@@ -2119,7 +1206,8 @@ function initBoardState() {
     evalScore: 0
   });
 
-  renderBoard(); updateTroopsAndSituation();
+  renderBoard();
+  updateTroopsAndSituation();
 }
 
 function renderMainPortraits() {
@@ -2224,13 +1312,7 @@ function updateReviewModeUI() {
 }
 
 /* =========================================================
-   将棋王 2026 〜 天下統一・戦国決戦 〜
-   メインスクリプト（後編）
-   【合戦絵巻一手再現 ＆ 持ち駒バッジ文字切れ根絶 ＆ 動的指南・覇者決戦】
-   ========================================================= */
-
-/* =========================================================
-   【合戦鑑賞時：一手連動完全表示エンジン（臨場感再現 ＆ 速度連動駒音）】
+   【合戦鑑賞時：一手連動完全表示エンジン】
    ========================================================= */
 function updateReplayStepDisplay(stepIdx, shouldPlaySound = false) {
   if (stepIdx < 0 || stepIdx >= historyStates.length) return;
@@ -2336,7 +1418,9 @@ function updateReplayStepDisplay(stepIdx, shouldPlaySound = false) {
    ========================================================= */
 function exitReplayMode() {
   playUiClickSound();
-  stopAutoReplay(); stopTurnTimer(); stopExhibitionTimer();
+  stopAutoReplay();
+  stopTurnTimer();
+  stopExhibitionTimer();
 
   if (savedActiveBattle) {
     const isSavedExhibition = !!savedActiveBattle.isExhibitionActive;
@@ -2546,10 +1630,13 @@ function generateStrategistEvaluationText() {
 }
 
 function openConquestMapModal() {
-  playUiClickSound(); stopAutoReplay(); updateConquestMapUI();
+  playUiClickSound();
+  stopAutoReplay();
+  updateConquestMapUI();
   updateButtonStates();
   document.getElementById('conquest-modal').style.display = 'flex';
 }
+
 function closeConquestMapModal() {
   playUiClickSound();
   document.getElementById('conquest-modal').style.display = 'none';
@@ -2645,7 +1732,7 @@ function updateConquestMapUI() {
 
   const maxAvailableLevel = clearedCount > 0 ? Math.min(10, Math.max(...clearedProvinces) + 1) : 1;
 
-  for(let i=1; i<=10; i++) {
+  for (let i = 1; i <= 10; i++) {
     const n = document.getElementById(`map-node-${i}`);
     if (n) {
       n.classList.remove('cleared', 'current', 'locked');
@@ -2658,7 +1745,7 @@ function updateConquestMapUI() {
   const l = document.getElementById('conquest-warlord-list');
   if (!l) return;
   l.innerHTML = '';
-  for(let i=1; i<=10; i++) {
+  for (let i = 1; i <= 10; i++) {
     const w = WARLORDS_DATA[i];
     const isCleared = clearedProvinces.includes(i);
     const isLocked = !isCleared && (i > maxAvailableLevel);
@@ -2689,13 +1776,14 @@ function updateConquestMapUI() {
 }
 
 function openPlayerWarlordModal() {
-  playUiClickSound(); stopAutoReplay();
+  playUiClickSound();
+  stopAutoReplay();
   const l = document.getElementById('player-warlord-list');
   if (!l) return;
   l.innerHTML = '';
   const currentTotalTroops = getPlayerMaxTroops();
 
-  for(let k in PLAYER_WARLORDS) {
+  for (let k in PLAYER_WARLORDS) {
     const p = PLAYER_WARLORDS[k];
     const d = document.createElement('div');
     d.className = `warlord-select-card btn-3d ${k === currentMyWarlordId ? 'active' : ''}`;
@@ -2723,15 +1811,18 @@ function closePlayerWarlordModal() {
   playUiClickSound();
   document.getElementById('player-warlord-modal').style.display = 'none';
 }
+
 function confirmPlayerWarlord() {
   if (!isGameOver && !isReviewingPast()) return;
-  playUiClickSound(); setPlayerWarlord(currentMyWarlordId); closePlayerWarlordModal();
+  playUiClickSound();
+  setPlayerWarlord(currentMyWarlordId);
+  closePlayerWarlordModal();
 }
 
 function setPlayerWarlord(k) {
   if (!isGameOver && !isReviewingPast()) return;
   currentMyWarlordId = k;
-  try { localStorage.setItem('shogi_my_warlord', k); } catch(e){}
+  try { localStorage.setItem('shogi_my_warlord', k); } catch (e) {}
   const p = PLAYER_WARLORDS[k];
   const pMax = getPlayerMaxTroops();
 
@@ -2871,20 +1962,24 @@ function saveBattleRecord(resultType, resultLabel) {
     records.unshift(record);
     if (records.length > 50) records = records.slice(0, 50);
     localStorage.setItem(storageKey, JSON.stringify(records));
-  } catch(e) {}
+  } catch (e) {}
 }
 
 function openHistoryModal() {
-  playUiClickSound(); stopAutoReplay(); renderBattleHistoryList();
+  playUiClickSound();
+  stopAutoReplay();
+  renderBattleHistoryList();
   document.getElementById('battle-history-modal').style.display = 'flex';
 }
+
 function closeHistoryModal() {
   playUiClickSound();
   document.getElementById('battle-history-modal').style.display = 'none';
 }
 
 function switchHistoryTab(tab) {
-  playUiClickSound(); currentHistoryTab = tab;
+  playUiClickSound();
+  currentHistoryTab = tab;
   document.getElementById('tab-btn-history-player').classList.toggle('active', tab === 'player');
   document.getElementById('tab-btn-history-exhibition').classList.toggle('active', tab === 'exhibition');
   
@@ -2960,13 +2055,13 @@ function renderBattleHistoryList() {
   const isPlayerTab = (currentHistoryTab === 'player');
   const storageKey = isPlayerTab ? 'shogi_battle_records_player' : 'shogi_battle_records_exhibition';
   let records = [];
-  try { records = JSON.parse(localStorage.getItem(storageKey) || '[]'); } catch(e) { records = []; }
+  try { records = JSON.parse(localStorage.getItem(storageKey) || '[]'); } catch (e) { records = []; }
 
   if (records.length === 0 && isPlayerTab) {
     try {
       const old = JSON.parse(localStorage.getItem('shogi_battle_records') || '[]');
       if (old.length > 0) records = old.filter(r => !r.isExhibition);
-    } catch(e) {}
+    } catch (e) {}
   }
 
   const resF = document.getElementById('filter-result')?.value || 'all';
@@ -3126,7 +2221,7 @@ function deleteSingleHistoryRecord(recordId, storageKey) {
     localStorage.setItem(storageKey, JSON.stringify(records));
     triggerCutin('合戦記録を抹消いたし候');
     renderBattleHistoryList();
-  } catch(e) {}
+  } catch (e) {}
 }
 
 /* =========================================================
@@ -3134,7 +2229,7 @@ function deleteSingleHistoryRecord(recordId, storageKey) {
    ========================================================= */
 function replayFromHistory(recordId, storageKey) {
   let records = [];
-  try { records = JSON.parse(localStorage.getItem(storageKey) || '[]'); } catch(e) { records = []; }
+  try { records = JSON.parse(localStorage.getItem(storageKey) || '[]'); } catch (e) { records = []; }
   
   const rec = records.find(r => r.id === recordId);
   if (!rec) return;
@@ -3157,8 +2252,11 @@ function replayFromHistory(recordId, storageKey) {
     };
   }
 
-  stopAutoReplay(); stopExhibitionTimer(); stopTurnTimer();
-  playUiClickSound(); closeHistoryModal();
+  stopAutoReplay();
+  stopExhibitionTimer();
+  stopTurnTimer();
+  playUiClickSound();
+  closeHistoryModal();
 
   isPastReplayActive = true;
   isExhibitionActive = !!rec.isExhibition;
@@ -3457,10 +2555,15 @@ function applyMove(moveObj, moveMetrics = {}) {
   const isPlayerMove = (moveObj.owner === 'PLAYER');
   const lastMoveDispId = isPlayerMove ? 'player-last-move-disp' : 'ai-last-move-disp';
   const lastMoveEl = document.getElementById(lastMoveDispId);
+  const formattedKifu = formatOfficialKifuMove(moveObj, getMoveCount());
   if (lastMoveEl) {
-    const formattedKifu = formatOfficialKifuMove(moveObj, getMoveCount());
     lastMoveEl.innerHTML = `${formattedKifu}`;
     lastMoveEl.style.display = 'inline-flex';
+  }
+
+  // 将来のVOICEVOX棋譜読み上げ接続スロット
+  if (typeof speakKifuMoveVoicevox === 'function') {
+    speakKifuMoveVoicevox(formattedKifu);
   }
 
   makeMove(moveObj);
@@ -3526,7 +2629,9 @@ function applyMove(moveObj, moveMetrics = {}) {
 
 function handleCheckmate(winnerOwner) {
   isGameOver = true;
-  stopTurnTimer(); stopAutoReplay(); stopExhibitionTimer();
+  stopTurnTimer();
+  stopAutoReplay();
+  stopExhibitionTimer();
   updateTurnFocus(null);
   updateButtonStates();
 
@@ -3690,7 +2795,8 @@ function openFurigomaModal() {
   isFurigomaRunning = true;
   updateButtonStates();
 
-  initAudio(); playUiClickSound();
+  initAudio();
+  playUiClickSound();
   const modal = document.getElementById('furigoma-modal');
   const row = document.getElementById('furigoma-pieces-row');
   const resText = document.getElementById('furigoma-result-text');
@@ -3785,19 +2891,8 @@ function startBattleAfterFurigoma(firstTurn) {
 }
 
 /* =========================================================
-   AI思考エンジン連携制御
+   AI思考エンジン連携制御（shogi_worker.js メッセージ処理）
    ========================================================= */
-let aiWorker = null;
-function initAiWorker() {
-  if (aiWorker) {
-    try { aiWorker.terminate(); } catch(e){}
-  }
-  const blob = new Blob([workerScriptContent], { type: 'application/javascript' });
-  aiWorker = new Worker(URL.createObjectURL(blob));
-  aiWorker.onmessage = onWorkerMessage;
-}
-initAiWorker();
-
 function scheduleAiMove() {
   if (isGameOver || turn !== 'AI') return;
   isAiThinking = true;
@@ -3811,7 +2906,9 @@ function scheduleAiMove() {
     isExhibition: false, targetOwner: 'AI', timeLimit: 8500
   };
 
-  aiWorker.postMessage(payload);
+  if (aiWorker) {
+    aiWorker.postMessage(payload);
+  }
 }
 
 function onWorkerMessage(e) {
@@ -3846,7 +2943,8 @@ function onWorkerMessage(e) {
    ========================================================= */
 function showMasterHint() {
   if (isGameOver || isReviewingPast() || isAiThinking || isHintThinking || turn !== 'PLAYER') return;
-  initAudio(); playUiClickSound();
+  initAudio();
+  playUiClickSound();
   isHintThinking = true;
 
   hintUsedCount++;
@@ -3860,7 +2958,9 @@ function showMasterHint() {
     isExhibition: false, targetOwner: 'PLAYER', timeLimit: 8500
   };
 
-  aiWorker.postMessage(payload);
+  if (aiWorker) {
+    aiWorker.postMessage(payload);
+  }
 }
 
 function handleMasterHintDone(data) {
@@ -3972,7 +3072,8 @@ function surrenderGame() {
   playUiClickSound();
 
   isGameOver = true;
-  stopTurnTimer(); stopExhibitionTimer();
+  stopTurnTimer();
+  stopExhibitionTimer();
   updateTurnFocus(null);
   updateButtonStates();
 
@@ -4001,20 +3102,21 @@ function stepReview(dir, fromAuto = false) {
   let targetIdx = (reviewingIndex >= 0 ? reviewingIndex : historyStates.length - 1) + dir;
   targetIdx = Math.max(0, Math.min(historyStates.length - 1, targetIdx));
 
-  // 1倍速の自動再生時、または手動操作時は駒音を鳴らす
   const shouldPlaySound = !fromAuto || (replaySpeedIndex === 0);
   updateReplayStepDisplay(targetIdx, shouldPlaySound);
 }
 
 function stepReviewToStart(fromAuto = false) {
   if (!fromAuto) {
-    playUiClickSound(); stopAutoReplay();
+    playUiClickSound();
+    stopAutoReplay();
   }
   updateReplayStepDisplay(0, false);
 }
 
 function stepReviewToEnd() {
-  playUiClickSound(); stopAutoReplay();
+  playUiClickSound();
+  stopAutoReplay();
   updateReplayStepDisplay(historyStates.length - 1, true);
 }
 
@@ -4194,7 +3296,9 @@ function updateKifuModalLive() {
 }
 
 function openKifuModal() {
-  initAudio(); playUiClickSound(); stopAutoReplay();
+  initAudio();
+  playUiClickSound();
+  stopAutoReplay();
 
   const isPlayerSente = (battleStartTurn === 'PLAYER');
   let p = null, e = null;
@@ -4363,7 +3467,8 @@ function drawTerritoryChart() {
    ========================================================= */
 function openExhibitionModal() {
   if (!isGameOver && !isReviewingPast()) return;
-  playUiClickSound(); stopAutoReplay();
+  playUiClickSound();
+  stopAutoReplay();
   renderExhibitionLists();
   document.getElementById('exhibition-modal').style.display = 'flex';
 }
@@ -4557,14 +3662,16 @@ function executeExhibitionStep() {
       effectiveLevel = 10;
     }
 
-    aiWorker.postMessage({
-      board, hands, level: effectiveLevel,
-      isHintRequest: false, isAwakened: false,
-      history: getMoveObjectsList(),
-      hashHistory: getHashHistoryList(),
-      isExhibition: true, targetOwner: turn, timeLimit,
-      speedMode: exhibitionSpeed
-    });
+    if (aiWorker) {
+      aiWorker.postMessage({
+        board, hands, level: effectiveLevel,
+        isHintRequest: false, isAwakened: false,
+        history: getMoveObjectsList(),
+        hashHistory: getHashHistoryList(),
+        isExhibition: true, targetOwner: turn, timeLimit,
+        speedMode: exhibitionSpeed
+      });
+    }
   }
 }
 
@@ -4665,7 +3772,8 @@ function renderDynamicTactics() {
 
 function openGuideModal() {
   playUiClickSound();
-  stopGuideSpeech(); stopAutoReplay();
+  stopGuideSpeech();
+  stopAutoReplay();
   renderDynamicTactics();
   if (typeof renderAppVersionUI === 'function') {
     renderAppVersionUI();
@@ -4674,12 +3782,14 @@ function openGuideModal() {
 }
 
 function closeGuideModal() {
-  playUiClickSound(); stopGuideSpeech();
+  playUiClickSound();
+  stopGuideSpeech();
   document.getElementById('guide-modal').style.display = 'none';
 }
 
 function switchGuideTab(tabIdx) {
-  playUiClickSound(); stopGuideSpeech();
+  playUiClickSound();
+  stopGuideSpeech();
   document.querySelectorAll('.guide-tab-btn').forEach((b, idx) => b.classList.toggle('active', idx === tabIdx));
   for (let i = 0; i <= 4; i++) {
     const pane = document.getElementById(`guide-pane-${i}`);
