@@ -1,5 +1,5 @@
 
-// [稼働Ver 作業版 Rev.5] 案C（先手棋譜読み上げ完了待機連動AI着手制御）＆ 指南書内3系統話者設定UI統括
+// [稼働Ver 作業版 Rev.6] 盤面選択ライフサイクル根本修正（合法手残存バグ根絶）＆ 駒音物理先行発声パイプライン
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -31,12 +31,14 @@ function applyBoardTheme() {
 
 function cycleBoardTheme() {
   playUiClickSound();
+  clearBoardSelection();
   currentBoardThemeIndex = (currentBoardThemeIndex + 1) % BOARD_THEMES.length;
   const theme = BOARD_THEMES[currentBoardThemeIndex];
   try {
     localStorage.setItem('shogi_board_theme', theme.id);
   } catch (e) {}
   applyBoardTheme();
+  renderBoard();
   triggerCutin(`名盤換装：【${theme.name}】`, false);
 }
 
@@ -355,6 +357,14 @@ function getHashHistoryList() {
   return historyStates.map(s => s.hash);
 }
 
+/**
+ * 盤面上の選択状態および合法手ハイライトを完全に初期化（状態リーク根絶）
+ */
+function clearBoardSelection() {
+  selectedPos = null;
+  currentValidMoves = [];
+}
+
 /* =========================================================
    【過去合戦棋譜・完全シミュレーション再構築エンジン】
    ========================================================= */
@@ -541,6 +551,8 @@ function updateButtonStates() {
 
   const enemyChangeBtn = document.getElementById('btn-enemy-change');
   const playerChangeBtn = document.getElementById('btn-player-change');
+  if (enemyChangeBtn) enemyChangeBtn.style.display = isExhibitionActive ? 'none' : 'inline-flex';
+  if (playerChangeBtn) playerChangeBtn.style.display = isExhibitionActive ? 'none' : 'inline-flex';
   if (enemyChangeBtn) enemyChangeBtn.disabled = !isStandby;
   if (playerChangeBtn) playerChangeBtn.disabled = !isStandby;
 
@@ -1074,6 +1086,8 @@ function checkSennichite(targetNextTurn = turn) {
     }
 
     isGameOver = true;
+    clearBoardSelection();
+    clearTacticsHint();
     playCheckSound();
     stopAutoReplay();
     stopTurnTimer();
@@ -1117,6 +1131,7 @@ function checkSennichite(targetNextTurn = turn) {
       clearWarlordResultPlaques();
       saveBattleRecord(isExhibitionActive ? 'exhibition' : 'draw', isExhibitionActive ? `御前${exhModeTxt}(千日手)` : '千日手');
     }
+    renderBoard();
     updateReviewModeUI();
     return true;
   }
@@ -1322,6 +1337,9 @@ function updateReviewModeUI() {
    ========================================================= */
 function updateReplayStepDisplay(stepIdx, shouldPlaySound = false) {
   if (stepIdx < 0 || stepIdx >= historyStates.length) return;
+  clearBoardSelection();
+  clearTacticsHint();
+
   reviewingIndex = stepIdx;
   const snap = historyStates[stepIdx];
 
@@ -1422,6 +1440,8 @@ function exitReplayMode() {
   stopAutoReplay();
   stopTurnTimer();
   stopExhibitionTimer();
+  clearBoardSelection();
+  clearTacticsHint();
 
   if (savedActiveBattle) {
     const isSavedExhibition = !!savedActiveBattle.isExhibitionActive;
@@ -1633,6 +1653,7 @@ function generateStrategistEvaluationText() {
 function openConquestMapModal() {
   playUiClickSound();
   stopAutoReplay();
+  clearBoardSelection();
   updateConquestMapUI();
   updateButtonStates();
   document.getElementById('conquest-modal').style.display = 'flex';
@@ -1779,6 +1800,7 @@ function updateConquestMapUI() {
 function openPlayerWarlordModal() {
   playUiClickSound();
   stopAutoReplay();
+  clearBoardSelection();
   const l = document.getElementById('player-warlord-list');
   if (!l) return;
   l.innerHTML = '';
@@ -1969,6 +1991,7 @@ function saveBattleRecord(resultType, resultLabel) {
 function openHistoryModal() {
   playUiClickSound();
   stopAutoReplay();
+  clearBoardSelection();
   renderBattleHistoryList();
   document.getElementById('battle-history-modal').style.display = 'flex';
 }
@@ -2256,6 +2279,8 @@ function replayFromHistory(recordId, storageKey) {
   stopAutoReplay();
   stopExhibitionTimer();
   stopTurnTimer();
+  clearBoardSelection();
+  clearTacticsHint();
   playUiClickSound();
   closeHistoryModal();
 
@@ -2466,8 +2491,7 @@ function onCellClick(r, c) {
       .map(m => m.to);
     renderBoard();
   } else {
-    selectedPos = null;
-    currentValidMoves = [];
+    clearBoardSelection();
     renderBoard();
   }
 }
@@ -2480,8 +2504,7 @@ function onHandPieceClick(owner, code) {
   playUiClickSound();
 
   if (selectedPos && selectedPos.type === 'hand' && selectedPos.code === code) {
-    selectedPos = null;
-    currentValidMoves = [];
+    clearBoardSelection();
   } else {
     selectedPos = { type: 'hand', code };
     const allLegals = getLegalMoves('PLAYER');
@@ -2492,12 +2515,20 @@ function onHandPieceClick(owner, code) {
   renderBoard();
 }
 
+/**
+ * プレイヤー着手確定処理（選択状態の先行破棄により合法手残存バグを根絶）
+ */
 function executePlayerMove(targetCoord) {
   if (!selectedPos) return;
 
-  if (selectedPos.type === 'board') {
-    const from = { r: selectedPos.r, c: selectedPos.c };
+  const currentSelection = selectedPos;
+  clearBoardSelection(); // applyMove および renderBoard が走る前に必ず選択状態を初期化
+
+  if (currentSelection.type === 'board') {
+    const from = { r: currentSelection.r, c: currentSelection.c };
     const piece = board[from.r][from.c];
+    if (!piece) return;
+
     const canPromote = PROMOTE_MAP[piece.code] && (from.r <= 2 || targetCoord.r <= 2);
     const mustPromote = (piece.code === 'FU' || piece.code === 'KY') && targetCoord.r === 0 ||
                         (piece.code === 'KE' && targetCoord.r <= 1);
@@ -2510,21 +2541,19 @@ function executePlayerMove(targetCoord) {
     } else {
       applyMove({ type: 'move', code: piece.code, from, to: targetCoord, owner: 'PLAYER', promote: false }, { depth: 1, targetDepth: 1 });
     }
-  } else if (selectedPos.type === 'hand') {
-    applyMove({ type: 'drop', code: selectedPos.code, to: targetCoord, owner: 'PLAYER' }, { depth: 1, targetDepth: 1 });
+  } else if (currentSelection.type === 'hand') {
+    applyMove({ type: 'drop', code: currentSelection.code, to: targetCoord, owner: 'PLAYER' }, { depth: 1, targetDepth: 1 });
   }
-
-  selectedPos = null;
-  currentValidMoves = [];
 }
 
 document.getElementById('btn-promote-yes').onclick = () => {
   playUiClickSound();
   document.getElementById('promote-modal').style.display = 'none';
   if (pendingMove) {
-    pendingMove.promote = true;
-    applyMove(pendingMove, { depth: 1, targetDepth: 1 });
+    const move = { ...pendingMove, promote: true };
     pendingMove = null;
+    clearBoardSelection();
+    applyMove(move, { depth: 1, targetDepth: 1 });
   }
 };
 
@@ -2532,16 +2561,19 @@ document.getElementById('btn-promote-no').onclick = () => {
   playUiClickSound();
   document.getElementById('promote-modal').style.display = 'none';
   if (pendingMove) {
-    pendingMove.promote = false;
-    applyMove(pendingMove, { depth: 1, targetDepth: 1 });
+    const move = { ...pendingMove, promote: false };
     pendingMove = null;
+    clearBoardSelection();
+    applyMove(move, { depth: 1, targetDepth: 1 });
   }
 };
 
 /* =========================================================
-   【指し手適用エンジン（案C連動：棋譜読み上げ完了Promise保持）】
+   【指し手適用エンジン（駒音物理先行発声 ＆ 案C棋譜同期保持）】
    ========================================================= */
 function applyMove(moveObj, moveMetrics = {}) {
+  clearBoardSelection(); // 盤面遷移の入口で確実に移動可能マスを消去
+
   const spentSec = recordTurnTime(moveObj.owner, moveMetrics.timeSpentMs);
 
   const appliedDepth = moveMetrics.depth || 1;
@@ -2562,7 +2594,10 @@ function applyMove(moveObj, moveMetrics = {}) {
     lastMoveEl.style.display = 'inline-flex';
   }
 
-  // VOICEVOX公式棋譜読み上げ発声（案C独立制御 ＆ 完了Promiseの保持）
+  // 1. 将棋の命である「パシッ」という駒音（SE）をゼロ遅延で確実に先行再生
+  playPieceSound();
+
+  // 2. 公式棋譜読み上げ発声（案C独立制御 ＆ 完了Promiseの保持）
   if (typeof speakKifuMoveVoicevox === 'function') {
     currentKifuVoicePromise = speakKifuMoveVoicevox(formattedKifu);
   } else {
@@ -2593,8 +2628,6 @@ function applyMove(moveObj, moveMetrics = {}) {
   };
   historyStates.push(newSnapshot);
   reviewingIndex = historyStates.length - 1;
-
-  playPieceSound();
 
   if (moveObj.promote) triggerCutin('成駒覚醒！', false);
   if (inCheck) {
@@ -2632,6 +2665,8 @@ function applyMove(moveObj, moveMetrics = {}) {
 
 function handleCheckmate(winnerOwner) {
   isGameOver = true;
+  clearBoardSelection();
+  clearTacticsHint();
   stopTurnTimer();
   stopAutoReplay();
   stopExhibitionTimer();
@@ -2676,6 +2711,7 @@ function handleCheckmate(winnerOwner) {
     }
   }
 
+  renderBoard();
   updateReviewModeUI();
 }
 
@@ -2800,6 +2836,9 @@ function openFurigomaModal() {
 
   initAudio();
   playUiClickSound();
+  clearBoardSelection();
+  clearTacticsHint();
+
   const modal = document.getElementById('furigoma-modal');
   const row = document.getElementById('furigoma-pieces-row');
   const resText = document.getElementById('furigoma-result-text');
@@ -2958,6 +2997,7 @@ function showMasterHint() {
   if (isGameOver || isReviewingPast() || isAiThinking || isHintThinking || turn !== 'PLAYER') return;
   initAudio();
   playUiClickSound();
+  clearBoardSelection();
   isHintThinking = true;
 
   hintUsedCount++;
@@ -3035,6 +3075,7 @@ function undoMove() {
   playUiClickSound();
 
   stopTurnTimer();
+  clearBoardSelection();
   clearTacticsHint();
 
   const stepsToUndo = (historyStates.length > 2) ? 2 : 1;
@@ -3090,6 +3131,8 @@ function surrenderGame() {
   playUiClickSound();
 
   isGameOver = true;
+  clearBoardSelection();
+  clearTacticsHint();
   stopTurnTimer();
   stopExhibitionTimer();
   updateTurnFocus(null);
@@ -3104,6 +3147,7 @@ function surrenderGame() {
     line2: '「対局開始」を押して新たな合戦へ出陣されよ！'
   }, false, 'settle');
 
+  renderBoard();
   updateReviewModeUI();
 }
 
@@ -3317,6 +3361,7 @@ function openKifuModal() {
   initAudio();
   playUiClickSound();
   stopAutoReplay();
+  clearBoardSelection();
 
   const isPlayerSente = (battleStartTurn === 'PLAYER');
   let p = null, e = null;
@@ -3487,6 +3532,7 @@ function openExhibitionModal() {
   if (!isGameOver && !isReviewingPast()) return;
   playUiClickSound();
   stopAutoReplay();
+  clearBoardSelection();
   renderExhibitionLists();
   document.getElementById('exhibition-modal').style.display = 'flex';
 }
@@ -3725,6 +3771,8 @@ function stopExhibition() {
   playUiClickSound();
   stopExhibitionTimer();
   stopTurnTimer();
+  clearBoardSelection();
+  clearTacticsHint();
   isAiThinking = false;
 
   initAiWorker();
@@ -3842,6 +3890,7 @@ function openGuideModal() {
   playUiClickSound();
   stopGuideSpeech();
   stopAutoReplay();
+  clearBoardSelection();
   renderDynamicTactics();
   syncVoiceConfigUI();
   initVoicevoxConnectionCheck();
