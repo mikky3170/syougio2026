@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.3] 棋譜読み上げ完了Promise中継 ＆ 選択中十傑キャラ属性に基づく標準音声自動フォールバック
+// [稼働Ver 作業版 Rev.4] BGMと対局音声（駒音＋棋譜）の責務完全分離 ＆ 対局SE連動化
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    音響・演出・音声合成統括モジュール (audio_manager.js)
@@ -9,7 +9,8 @@
    音響エンジン ＆ Web Audio API 基盤
    ========================================================= */
 let audioCtx = null;
-let soundEnabled = true;
+let bgmEnabled = true;       // 背景音楽（BGM）独立フラグ：「♪ 奏楽」ボタンに対応
+let gameAudioEnabled = true; // 対局音声（駒音＋棋譜読み上げ＋合戦SE）連動フラグ：「📣 棋譜声」ボタンと完全連動
 let isPageHidden = false;
 let realKomaAudioBuffer = null;
 let realKomaAudioElement = null;
@@ -63,20 +64,30 @@ function updateWarlordBGM(level) {
   if (currentBgmTrack === targetTrack) return;
   currentBgmTrack = targetTrack;
 
-  if (bgmAudio && soundEnabled && !isPageHidden) {
+  if (bgmAudio && bgmEnabled && !isPageHidden) {
     bgmAudio.src = BGM_TRACKS[targetTrack] || 'nobunaga_song.mp3';
     bgmAudio.play().catch(() => {});
   }
 }
 
 function initAudio() {
-  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if (audioCtx.state === 'suspended' && !isPageHidden) audioCtx.resume();
-  if (!isPageHidden) startBgm();
+  if (!audioCtx) {
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    } catch (e) {
+      audioCtx = null;
+    }
+  }
+  if (audioCtx && audioCtx.state === 'suspended' && !isPageHidden) {
+    audioCtx.resume().catch(() => {});
+  }
+  if (!isPageHidden && bgmEnabled) {
+    startBgm();
+  }
 }
 
 function startBgm() {
-  if (!soundEnabled || !bgmAudio || isPageHidden) return;
+  if (!bgmEnabled || !bgmAudio || isPageHidden) return;
   bgmAudio.play().catch(() => {});
 }
 
@@ -84,17 +95,35 @@ function pauseBgm() {
   if (bgmAudio) bgmAudio.pause();
 }
 
+/**
+ * 「♪ 奏楽」ボタンハンドラ：背景音楽（BGM）のON/OFF専用
+ */
 function toggleSound() {
-  soundEnabled = !soundEnabled;
+  bgmEnabled = !bgmEnabled;
   const btn = document.getElementById('sound-toggle');
-  if (btn) btn.textContent = `♪ ${soundEnabled ? '奏楽入' : '奏楽切'}`;
-  if (soundEnabled) {
+  if (btn) btn.textContent = `♪ ${bgmEnabled ? '奏楽入' : '奏楽切'}`;
+  if (bgmEnabled) {
     initAudio();
     playUiClickSound();
     startBgm();
   } else {
     pauseBgm();
   }
+}
+
+/**
+ * 対局音響（駒音・対局SE）が現在有効であるかを判定
+ */
+function isGameAudioActive() {
+  // voicevox_manager.js の isKifuVoiceEnabled と双方向連動
+  if (window.VOICEVOX_ENGINE && typeof window.VOICEVOX_ENGINE.isKifuVoiceEnabled === 'function') {
+    return window.VOICEVOX_ENGINE.isKifuVoiceEnabled();
+  }
+  return gameAudioEnabled;
+}
+
+function setGameAudioEnabled(enabled) {
+  gameAudioEnabled = !!enabled;
 }
 
 function handleVisibilityChange() {
@@ -108,7 +137,7 @@ function handleVisibilityChange() {
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.suspend().catch(() => {});
   } else {
     isPageHidden = false;
-    if (soundEnabled) {
+    if (bgmEnabled) {
       if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
       startBgm();
     }
@@ -135,13 +164,17 @@ window.addEventListener('pagehide', () => {
 });
 window.addEventListener('pageshow', () => {
   isPageHidden = false;
-  if (soundEnabled) startBgm();
+  if (bgmEnabled) startBgm();
 });
 
+/**
+ * 乾いた重厚な駒音（パシッ）を確実に再生：対局音声フラグ連動
+ */
 function playPieceSound() {
-  if (!soundEnabled || isPageHidden) return;
+  if (!isGameAudioActive() || isPageHidden) return;
   initAudio();
 
+  // 1. Web Audio API バッファによる最高品質・低遅延再生
   if (audioCtx && realKomaAudioBuffer) {
     try {
       const src = audioCtx.createBufferSource();
@@ -152,21 +185,26 @@ function playPieceSound() {
     } catch (e) {}
   }
 
+  // 2. Audio要素によるリアル音源再生
   if (realKomaAudioElement) {
     try {
       realKomaAudioElement.currentTime = 0;
-      realKomaAudioElement.play().then(() => {}).catch(() => {
-        playSynthesizedKomaSound();
-      });
+      const playPromise = realKomaAudioElement.play();
+      if (playPromise !== undefined) {
+        playPromise.catch(() => {
+          playSynthesizedKomaSound();
+        });
+      }
       return;
     } catch (e) {}
   }
 
+  // 3. Web Audio API による合成駒音（多重フォールバック）
   playSynthesizedKomaSound();
 }
 
 function playUiClickSound() {
-  if (!soundEnabled || isPageHidden) return;
+  if (isPageHidden) return;
   initAudio();
   if (!audioCtx) return;
 
@@ -244,50 +282,54 @@ function playSynthesizedKomaSound() {
 }
 
 function playCheckSound() {
-  if (!soundEnabled || isPageHidden) return;
+  if (!isGameAudioActive() || isPageHidden) return;
   initAudio();
   if (!audioCtx) return;
 
-  const now = audioCtx.currentTime;
-  const osc = audioCtx.createOscillator();
-  const g = audioCtx.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(110, now);
-  osc.frequency.exponentialRampToValueAtTime(38, now + 0.5);
-  g.gain.setValueAtTime(0.7, now);
-  g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
-  osc.connect(g);
-  g.connect(audioCtx.destination);
-  osc.start(now);
-  osc.stop(now + 0.55);
+  try {
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.5);
+    g.gain.setValueAtTime(0.7, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.55);
+  } catch (e) {}
 }
 
 function playVictorySound() {
-  if (!soundEnabled || isPageHidden) return;
+  if (!isGameAudioActive() || isPageHidden) return;
   initAudio();
   if (!audioCtx) return;
 
-  const now = audioCtx.currentTime;
-  const melody = [
-    { f: 220, t: 0.0,  d: 0.18 },
-    { f: 261, t: 0.16, d: 0.18 },
-    { f: 293, t: 0.32, d: 0.22 },
-    { f: 392, t: 0.52, d: 0.30 },
-    { f: 440, t: 0.78, d: 0.75 }
-  ];
-  melody.forEach(m => {
-    const osc = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(m.f, now + m.t);
-    g.gain.setValueAtTime(0.0, now + m.t);
-    g.gain.linearRampToValueAtTime(0.25, now + m.t + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.001, now + m.t + m.d);
-    osc.connect(g);
-    g.connect(audioCtx.destination);
-    osc.start(now + m.t);
-    osc.stop(now + m.t + m.d);
-  });
+  try {
+    const now = audioCtx.currentTime;
+    const melody = [
+      { f: 220, t: 0.0,  d: 0.18 },
+      { f: 261, t: 0.16, d: 0.18 },
+      { f: 293, t: 0.32, d: 0.22 },
+      { f: 392, t: 0.52, d: 0.30 },
+      { f: 440, t: 0.78, d: 0.75 }
+    ];
+    melody.forEach(m => {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(m.f, now + m.t);
+      g.gain.setValueAtTime(0.0, now + m.t);
+      g.gain.linearRampToValueAtTime(0.25, now + m.t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, now + m.t + m.d);
+      osc.connect(g);
+      g.connect(audioCtx.destination);
+      osc.start(now + m.t);
+      osc.stop(now + m.t + m.d);
+    });
+  } catch (e) {}
 }
 
 function triggerCutin(text, isSpecial = false, isRivalry = false) {
@@ -463,9 +505,31 @@ function toggleCardSpeech(cardId) {
  * 棋譜読み上げ専用インターフェース（発声完了Promiseを返却）
  */
 function speakKifuMoveVoicevox(kifuMoveText) {
-  if (window.VOICEVOX_ENGINE && typeof window.VOICEVOX_ENGINE.speakKifuMoveVoicevox === 'function') {
+  if (!isGameAudioActive()) return Promise.resolve();
+
+  // VOICEVOXオンライン時はVOICEVOX発声へ
+  if (window.VOICEVOX_ENGINE && window.VOICEVOX_ENGINE.isConnected() && typeof window.VOICEVOX_ENGINE.speakKifuMoveVoicevox === 'function') {
     return window.VOICEVOX_ENGINE.speakKifuMoveVoicevox(kifuMoveText);
   }
+
+  // VOICEVOX未接続時はWeb Speech APIで代行発声（スマホ等の対局体験保護）
+  if ('speechSynthesis' in window && kifuMoveText) {
+    return new Promise((resolve) => {
+      try {
+        const cleanTxt = cleanSpeechText(kifuMoveText);
+        const uttr = new SpeechSynthesisUtterance(cleanTxt);
+        uttr.lang = 'ja-JP';
+        uttr.rate = 1.05;
+        uttr.pitch = 1.0;
+        uttr.onend = () => resolve();
+        uttr.onerror = () => resolve();
+        window.speechSynthesis.speak(uttr);
+      } catch (e) {
+        resolve();
+      }
+    });
+  }
+
   return Promise.resolve();
 }
 
@@ -481,6 +545,8 @@ if (typeof window !== 'undefined') {
   window.startBgm = startBgm;
   window.pauseBgm = pauseBgm;
   window.toggleSound = toggleSound;
+  window.isGameAudioActive = isGameAudioActive;
+  window.setGameAudioEnabled = setGameAudioEnabled;
   window.updateWarlordBGM = updateWarlordBGM;
   window.playPieceSound = playPieceSound;
   window.playUiClickSound = playUiClickSound;
