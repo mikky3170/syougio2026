@@ -1,5 +1,5 @@
 
-/* [稼働Ver 作業版 Rev.3] 盤面被り解消・武将セリフ完全表示化・指南書内音曲話者設定（先手/後手/指南）UIスタイルの統合 */
+/* [稼働Ver 作業版 Rev.4] 駒台マージン隙間確保・駒文字サイズ重心補正・移動可能マス視認性刷新 */
 
 @import url('https://fonts.googleapis.com/css2?family=Klee+One:wght@600;900&family=Shippori+Mincho:wght@700;900&family=Yuji+Boku&display=swap');
 
@@ -322,7 +322,7 @@ button:disabled,
   transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
   opacity: 0.92;
   box-sizing: border-box !important;
-  overflow: visible !important; /* セリフのはみ出し遮断を完全解除 */
+  overflow: visible !important;
 }
 
 .warlord-avatar {
@@ -570,7 +570,7 @@ button:disabled,
 }
 
 /* =========================================================
-   【持ち駒台 ＆ 駒（正統将棋比率・大迫力文字 ＆ 欠けない端乗っかりバッジ）】
+   【持ち駒台 ＆ 駒（正統将棋比率・下部余白確保・欠けない端乗っかりバッジ）】
    ========================================================= */
 .board-hand-dock {
   display: flex; align-items: center; gap: 5px; z-index: 10; flex-shrink: 0;
@@ -598,22 +598,22 @@ button:disabled,
   transform: rotate(180deg);
 }
 
-/* 駒本体シェイプ */
+/* 駒本体シェイプ（下部にゆとりを持たせた重心補正） */
 .hand-piece-shape {
   width: 100%; height: 100%;
   background: var(--piece-bg); border: 1.2px solid #5a3813;
   clip-path: polygon(50% 0%, 88% 18%, 100% 100%, 0% 100%, 12% 18%);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   font-family: var(--font-kaisho); font-weight: 900;
-  font-size: 15px; line-height: 0.90; box-shadow: 0 1.5px 3px rgba(0,0,0,0.7);
-  text-align: center; padding: 0.5px 0 0 0;
+  font-size: 14px; line-height: 0.92; box-shadow: 0 1.5px 3px rgba(0,0,0,0.7);
+  text-align: center; padding: 0.5px 0 2.5px 0;
 }
 .hand-piece.player .hand-piece-shape { color: var(--player-color); }
 .hand-piece.ai .hand-piece-shape { color: var(--ai-color); }
 .hand-piece.selected .hand-piece-shape { background: #fff59d; box-shadow: 0 0 8px #ffd700; border-color: #ffd700; }
 
-.hand-piece-shape .piece-char-top { margin-bottom: -1px; transform: scale(1.0); }
-.hand-piece-shape .piece-char-bottom { margin-top: -1px; transform: scale(1.0); }
+.hand-piece-shape .piece-char-top { margin-bottom: 0px; transform: scale(0.96); }
+.hand-piece-shape .piece-char-bottom { margin-top: 0px; margin-bottom: 1px; transform: scale(0.96); }
 
 /* 軍師ヒントで打つ手駒の発光 */
 @keyframes hint-hand-glow {
@@ -685,8 +685,24 @@ button:disabled,
   background: linear-gradient(135deg, rgba(230, 81, 0, 0.85) 0%, rgba(255, 179, 0, 0.95) 100%) !important;
   animation: pulse-last-to 2.2s infinite ease-in-out !important; border: 2px solid #ffffff !important; z-index: 2;
 }
+
+/* 移動可能マスの高品位刷新：盤面テーマ（神代杉等）と混同しない金箔光彩＆中央ゴールドマーカー */
 .cell.target-move {
-  background: linear-gradient(135deg, rgba(54, 115, 41, 0.9) 0%, rgba(30, 82, 22, 0.96) 100%) !important; box-shadow: inset 0 0 8px #aeea00;
+  background: radial-gradient(circle at center, rgba(255, 235, 140, 0.40) 0%, rgba(212, 175, 55, 0.22) 70%, transparent 100%) !important;
+  box-shadow: inset 0 0 6px rgba(255, 215, 0, 0.65) !important;
+  position: relative;
+}
+.cell.target-move::after {
+  content: ''; position: absolute; width: clamp(6px, 1.2vw, 9px); height: clamp(6px, 1.2vw, 9px);
+  background: radial-gradient(circle, #ffffff 0%, #ffd700 70%, #d49a15 100%);
+  border-radius: 50%; box-shadow: 0 0 6px rgba(255, 215, 0, 0.9), 0 1px 2px rgba(0,0,0,0.8);
+  pointer-events: none; z-index: 5;
+  animation: target-dot-pulse 1.3s infinite ease-in-out;
+}
+@keyframes target-dot-pulse {
+  0%   { transform: scale(0.85); opacity: 0.75; box-shadow: 0 0 4px #ffd700; }
+  50%  { transform: scale(1.15); opacity: 1.0; box-shadow: 0 0 10px #ffffff, 0 0 6px #ffd700; }
+  100% { transform: scale(0.85); opacity: 0.75; box-shadow: 0 0 4px #ffd700; }
 }
 
 @keyframes pulse-capture-target {
@@ -728,21 +744,22 @@ button:disabled,
 .file-index-col { width: clamp(8px, 1.15dvh, 10.5px); flex-shrink: 0; display: grid; grid-template-rows: repeat(9, 1fr); margin-left: 1px; }
 .file-cell { display: flex; align-items: center; justify-content: center; font-size: clamp(7.2px, 1.05dvh, 9px); font-weight: 900; color: #ffe57f; text-shadow: 0 1px 2px #000; }
 
+/* 盤上の駒：五角形重心（上が狭く下が広い）に合わせた文字縮小＆下部余白確保 */
 .piece {
   width: 92%; height: 94%; background: var(--piece-bg); border: 1.1px solid #5a3813;
   clip-path: polygon(50% 0%, 88% 18%, 100% 100%, 0% 100%, 12% 18%);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font-family: var(--font-kaisho); font-size: clamp(12px, 2.45dvh, 22.5px); line-height: 0.90; font-weight: 900;
+  font-family: var(--font-kaisho); font-size: clamp(10.8px, 2.15dvh, 19.5px); line-height: 0.92; font-weight: 900;
   pointer-events: none; box-shadow: 0 2px 4px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.95);
-  text-align: center; padding: 0.5px 0 0 0;
+  text-align: center; padding: 0.5px 0 2.5px 0;
 }
 .piece.player { color: var(--player-color); }
 .piece.ai { color: var(--ai-color); transform: rotate(180deg); }
 .piece.promoted {
-  font-family: var(--font-gyosho) !important; font-size: clamp(13.5px, 2.7dvh, 24.5px) !important; color: var(--promoted-crimson) !important;
+  font-family: var(--font-gyosho) !important; font-size: clamp(11.8px, 2.35dvh, 21.0px) !important; color: var(--promoted-crimson) !important;
 }
-.piece-char-top { margin-bottom: -1px; transform: scale(1.0); }
-.piece-char-bottom { margin-top: -1px; transform: scale(1.0); }
+.piece-char-top { margin-bottom: 0px; transform: scale(0.96); }
+.piece-char-bottom { margin-top: 0px; margin-bottom: 1px; transform: scale(0.96); }
 
 /* カットイン */
 .cutin-slot {
@@ -927,7 +944,7 @@ button:disabled,
 
   .battle-section-top {
     width: 100%; display: flex; flex-direction: row; align-items: stretch; gap: 8px;
-    min-height: 74px; flex-shrink: 0; margin-bottom: 3px;
+    min-height: 74px; flex-shrink: 0; margin-bottom: 5px;
   }
   
   .battle-section-top .dock-enemy {
@@ -970,17 +987,17 @@ button:disabled,
 
   .battle-section-middle {
     width: 100%; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative;
-    gap: 2px;
+    gap: 4px;
   }
   
   .shogi-board-frame {
-    width: min(calc(100vw - 32px), calc(100dvh - 350px), 530px) !important;
-    height: min(calc(100vw - 32px), calc(100dvh - 350px), 530px) !important;
+    width: min(calc(100vw - 32px), calc(100dvh - 355px), 530px) !important;
+    height: min(calc(100vw - 32px), calc(100dvh - 355px), 530px) !important;
   }
 
   #replay-bar-slot-tablet {
     width: 100%; max-width: 530px; height: 28px !important; min-height: 28px !important; max-height: 28px !important;
-    margin-top: 1px;
+    margin-top: 2px;
   }
   #replay-controls-tablet {
     width: 100%; height: 100%; padding: 1px 8px; gap: 6px;
@@ -988,7 +1005,7 @@ button:disabled,
 
   .battle-section-bottom {
     width: 100%; display: flex; flex-direction: row; align-items: stretch; gap: 8px;
-    min-height: 74px; flex-shrink: 0; margin-top: 3px;
+    min-height: 74px; flex-shrink: 0; margin-top: 5px;
   }
   
   .battle-section-bottom .player-dock-row {
@@ -1044,12 +1061,13 @@ button:disabled,
     height: 38px !important;
   }
   .hand-piece-shape {
-    font-size: clamp(14px, 1.8dvh, 17px) !important;
-    line-height: 0.90 !important;
+    font-size: clamp(13px, 1.65dvh, 15.5px) !important;
+    line-height: 0.92 !important;
+    padding: 0.5px 0 2.5px 0 !important;
   }
 }
 
-/* スマートフォン最適化（幅639px以下）：被りを完全解消する安全縦積みフロー */
+/* スマートフォン最適化（幅639px以下）：将棋盤と駒台の間に優雅な隙間を設け、被りを完全解消 */
 @media (max-width: 639px) {
   .desktop-tablet-only { display: none !important; }
   .mobile-only { display: flex !important; }
@@ -1077,11 +1095,12 @@ button:disabled,
     overflow: visible !important;
   }
   
+  /* 敵軍持ち駒台：将棋盤との間に5pxのマージン隙間を確保 */
   .battle-section-top #dock-enemy-wrapper {
     order: 2; width: 100%;
     height: clamp(38px, 5.0dvh, 46px) !important; min-height: 38px;
     display: flex; justify-content: flex-start; align-self: flex-start;
-    margin: 0 !important;
+    margin: 0 0 5px 0 !important;
     background: #070301 !important;
   }
 
@@ -1098,11 +1117,12 @@ button:disabled,
   .battle-section-middle {
     width: 100%; flex: 1 1 auto !important; min-height: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center; position: relative;
-    margin: 1px 0 !important;
+    margin: 0 !important;
   }
+  /* 盤面サイズ計算：隙間分（上下計10px〜12px）を引いた calc(100dvh - 368px) で完全縦収まり */
   .shogi-board-frame {
-    width: min(calc(100vw - 12px), calc(100dvh - 355px), 400px) !important;
-    height: min(calc(100vw - 12px), calc(100dvh - 355px), 400px) !important;
+    width: min(calc(100vw - 12px), calc(100dvh - 368px), 395px) !important;
+    height: min(calc(100vw - 12px), calc(100dvh - 368px), 395px) !important;
     margin: 0 !important;
   }
 
@@ -1111,11 +1131,12 @@ button:disabled,
     position: relative;
   }
   
+  /* 自軍持ち駒台：将棋盤との間に5pxのマージン隙間を確保 */
   .battle-section-bottom .player-dock-row {
     order: 1; width: 100%;
     height: clamp(40px, 5.2dvh, 48px) !important; min-height: 40px;
     display: flex; flex-direction: row; align-items: stretch; justify-content: space-between;
-    margin: 0 !important; gap: 4px; z-index: 10;
+    margin: 5px 0 0 0 !important; gap: 4px; z-index: 10;
     background: #070301 !important;
   }
 
@@ -1183,9 +1204,9 @@ button:disabled,
     height: clamp(30px, 4.4vw, 35px) !important;
   }
   .hand-piece-shape {
-    font-size: clamp(12.5px, 1.6dvh, 14.5px) !important;
-    line-height: 0.90 !important;
-    padding-top: 0.5px !important;
+    font-size: clamp(11.5px, 1.45dvh, 13.5px) !important;
+    line-height: 0.92 !important;
+    padding: 0.5px 0 2px 0 !important;
   }
 
   .warlord-quote-row {
@@ -1199,10 +1220,16 @@ button:disabled,
     overflow: visible !important;
   }
 
-  .piece { font-size: clamp(12px, 2.4dvh, 19.5px) !important; padding: 0.5px 0 0 0 !important; }
-  .piece.promoted { font-size: clamp(13px, 2.6dvh, 21.5px) !important; }
-  .piece-char-top { transform: scale(1.0); margin-bottom: -1px; }
-  .piece-char-bottom { transform: scale(1.0); margin-top: -1px; }
+  .piece {
+    font-size: clamp(10.5px, 2.1dvh, 17.5px) !important;
+    padding: 0.5px 0 2.5px 0 !important;
+    line-height: 0.92 !important;
+  }
+  .piece.promoted {
+    font-size: clamp(11.5px, 2.3dvh, 19.0px) !important;
+  }
+  .piece-char-top { transform: scale(0.96); margin-bottom: 0px; }
+  .piece-char-bottom { transform: scale(0.96); margin-top: 0px; margin-bottom: 1px; }
 }
 
 /* =========================================================
@@ -1476,13 +1503,13 @@ button:disabled,
   position: absolute; width: 100%; height: 100%; backface-visibility: hidden;
   background: var(--piece-bg); border: 1.2px solid #5a3813; clip-path: polygon(50% 0%, 90% 20%, 100% 100%, 0% 100%, 10% 20%);
   display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 3px 6px rgba(0,0,0,0.85);
-  padding: 1px 0 0 0;
+  padding: 1px 0 2px 0;
 }
 .furigoma-front {
-  font-family: var(--font-kaisho); color: #1a0c02; font-size: 14.5px; font-weight: 900; line-height: 0.90;
+  font-family: var(--font-kaisho); color: #1a0c02; font-size: 13.5px; font-weight: 900; line-height: 0.92;
 }
 .furigoma-back {
-  font-family: var(--font-gyosho); transform: rotateY(180deg); color: var(--promoted-crimson); font-size: 15.5px; font-weight: 900; line-height: 0.90;
+  font-family: var(--font-gyosho); transform: rotateY(180deg); color: var(--promoted-crimson); font-size: 14.5px; font-weight: 900; line-height: 0.92;
 }
 
 /* 国盗り天下絵巻マップ */
