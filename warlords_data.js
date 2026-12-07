@@ -1,7 +1,14 @@
+// [稼働Ver 作業版 Rev.8] 将棋基底定数・武将データ単一真実源（SSOT）統合・WARLORDS_DATA階層正規化・グローバル衝突完全解消
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
-   武将データ・定数・肖像生成統合モジュール (warlords_data.js)
+   武将データ・将棋基底定数・肖像生成統合モジュール (warlords_data.js)
+   【単一真実源（SSOT）確立 ＆ 階層データ正規化 ＆ 衝突防止安全エクスポート】
    ========================================================= */
+
+/* =========================================================
+   1. 将棋基底定数・盤面・駒定義（システム全体の一元管理）
+   ========================================================= */
+const BOARD_SIZE = 9;
 
 /* 三大名盤（材質・色）テーマ定義 */
 const BOARD_THEMES = [
@@ -10,17 +17,39 @@ const BOARD_THEMES = [
   { id: 'sugi', name: '神代杉・陣中深木' }
 ];
 
-/* 駒名称・変換辞書・定数 */
-const PIECES = { OU:'王将', HI:'飛車', KA:'角行', KI:'金将', GI:'銀将', KE:'桂馬', KY:'香車', FU:'歩兵', RY:'龍王', UM:'龍馬', NG:'成銀', NK:'成桂', NY:'成香', TO:'と金' };
-const KIF_PIECE_NAMES = { OU:'玉', HI:'飛', KA:'角', KI:'金', GI:'銀', KE:'桂', KY:'香', FU:'歩', RY:'竜', UM:'馬', NG:'成銀', NK:'成桂', NY:'成香', TO:'と' };
+/* 駒名称・辞書定数 */
+const PIECES = {
+  OU: '王将', HI: '飛車', KA: '角行', KI: '金将', GI: '銀将', KE: '桂馬', KY: '香車', FU: '歩兵',
+  RY: '龍王', UM: '龍馬', NG: '成銀', NK: '成桂', NY: '成香', TO: 'と金'
+};
+
+const KIF_PIECE_NAMES = {
+  OU: '玉', HI: '飛', KA: '角', KI: '金', GI: '銀', KE: '桂', KY: '香', FU: '歩',
+  RY: '竜', UM: '馬', NG: '成銀', NK: '成桂', NY: '成香', TO: 'と'
+};
+
+/* 成駒識別配列 */
 const PROMOTED_PIECES = ['RY', 'UM', 'NG', 'NK', 'NY', 'TO'];
+
+/* 成り変換辞書（元駒 → 成駒） */
+const PROMOTE_MAP = {
+  HI: 'RY', KA: 'UM', GI: 'NG', KE: 'NK', KY: 'NY', FU: 'TO'
+};
+
+/* 成り解除・駒台辞書（成駒 → 元駒） */
+const UNPROMOTE_MAP = {
+  RY: 'HI', UM: 'KA', NG: 'GI', NK: 'KE', NY: 'KY', TO: 'FU',
+  HI: 'HI', KA: 'KA', KI: 'KI', GI: 'GI', KE: 'KE', KY: 'KY', FU: 'FU', OU: 'OU'
+};
+
 const KANJI_NUMS = ['一','二','三','四','五','六','七','八','九'];
 const ZENKAKU_NUMS = ['１','２','３','４','５','６','７','８','９'];
-const UNPROMOTE_MAP = { RY:'HI', UM:'KA', NG:'GI', NK:'KE', NY:'KY', TO:'FU', HI:'HI', KA:'KA', KI:'KI', GI:'GI', KE:'KE', KY:'KY', FU:'FU', OU:'OU' };
-const PROMOTE_MAP = { HI:'RY', KA:'UM', GI:'NG', KE:'NK', KY:'NY', FU:'TO' };
 
 /* 兵力計算重み定数 */
-const PIECE_WEIGHTS = { FU: 1.5, KY: 4.0, KE: 4.0, GI: 8.0, KI: 9.0, KA: 15.0, HI: 17.0, TO: 6.0, NY: 6.0, NK: 6.0, NG: 9.0, UM: 19.0, RY: 22.0 };
+const PIECE_WEIGHTS = {
+  FU: 1.5, KY: 4.0, KE: 4.0, GI: 8.0, KI: 9.0, KA: 15.0, HI: 17.0,
+  TO: 6.0, NY: 6.0, NK: 6.0, NG: 9.0, UM: 19.0, RY: 22.0
+};
 const TOTAL_FORCE_POINTS = 95.5;
 
 /* 御前試合選定キー一覧（全19枠） */
@@ -32,7 +61,7 @@ const ALL_EXHIBITION_AI_KEYS = [
 ];
 
 /* =========================================================
-   客分四英傑データ（御前試合・オープンソースAI移植）
+   2. 客分四英傑データ（御前試合・オープンソースAI移植）
    ========================================================= */
 const INSTRUCTORS_DATA = {
   nanban: {
@@ -110,13 +139,14 @@ const INSTRUCTORS_DATA = {
 };
 
 /* =========================================================
-   主役武将（主役五傑・専属軍師）
+   3. 主役武将（主役五傑・専属軍師）
    ========================================================= */
 const PLAYER_WARLORDS = {
   sanada: {
     id: 'sanada', name: '真田幸村', clan: '信濃国 ｜ 真田赤備隊', themeColor: '#e61919',
-    baseTroops: 3000, strategistName: '真田昌幸', strategistTitle: '表裏比興の父', strategistShort: '昌幸', strategistImgId: 'strategist_masayuki',
+    baseTroops: 3000, strategist: '真田昌幸', strategistName: '真田昌幸', strategistTitle: '表裏比興の父', strategistShort: '昌幸', strategistImgId: 'strategist_masayuki',
     bgGrad: 'radial-gradient(circle at 35% 35%, #6a0b0b 0%, #180202 100%)',
+    quote: '「不惜身命！ この一手に命を懸ける！」',
     quotes: {
       default: '「不惜身命！ この一手に命を懸ける！」',
       opening: '「六文銭の旗の下、まずは陣容を堅固に組み上げん！」',
@@ -132,8 +162,9 @@ const PLAYER_WARLORDS = {
   },
   keiji: {
     id: 'keiji', name: '前田慶次', clan: '加賀国 ｜ 天下無双の傾奇者', themeColor: '#ffd700',
-    baseTroops: 3000, strategistName: '奥村助右衛門', strategistTitle: '加賀前田の親友', strategistShort: '助右衛門', strategistImgId: 'strategist_sukeemon',
+    baseTroops: 3000, strategist: '奥村助右衛門', strategistName: '奥村助右衛門', strategistTitle: '加賀前田の親友', strategistShort: '助右衛門', strategistImgId: 'strategist_sukeemon',
     bgGrad: 'radial-gradient(circle at 35% 35%, #4a2800 0%, #140500 100%)',
+    quote: '「大ふへん者とは大武辺者のことよ！ いざ参る！」',
     quotes: {
       default: '「大ふへん者とは大武辺者のことよ！ いざ参る！」',
       opening: '「陣立てなんぞ堅苦しいぜ！ 派手に傾いて盤面を賑やかにしようや！」',
@@ -149,8 +180,9 @@ const PLAYER_WARLORDS = {
   },
   masamune: {
     id: 'masamune', name: '伊達政宗', clan: '陸奥国 ｜ 独眼竜の牙', themeColor: '#d4aa50',
-    baseTroops: 3000, strategistName: '片倉小十郎', strategistTitle: '竜の右目・天下二大軍師', strategistShort: '小十郎', strategistImgId: 'strategist_kojuro',
+    baseTroops: 3000, strategist: '片倉小十郎', strategistName: '片倉小十郎', strategistTitle: '竜の右目・天下二大軍師', strategistShort: '小十郎', strategistImgId: 'strategist_kojuro',
     bgGrad: 'radial-gradient(circle at 35% 35%, #0d2847 0%, #030a14 100%)',
+    quote: '「天下の隙、この独眼竜が見逃さぬ！ 派手に行こうぜ！」',
     quotes: {
       default: '「天下の隙、この独眼竜が見逃さぬ！ 派手に行こうぜ！」',
       opening: '「まずは右目の小十郎と陣を敷く。奥州の竜は静かに爪を研ぐぜ。」',
@@ -166,8 +198,9 @@ const PLAYER_WARLORDS = {
   },
   kanetsugu: {
     id: 'kanetsugu', name: '直江兼続', clan: '越後国 ｜ 義と愛の軍師', themeColor: '#ba68c8',
-    baseTroops: 3000, strategistName: '上杉景勝', strategistTitle: '越後の総帥・寡黙の主君', strategistShort: '景勝', strategistImgId: 'strategist_kagekatsu',
+    baseTroops: 3000, strategist: '上杉景勝', strategistName: '上杉景勝', strategistTitle: '越後の総帥・寡黙の主君', strategistShort: '景勝', strategistImgId: 'strategist_kagekatsu',
     bgGrad: 'radial-gradient(circle at 35% 35%, #2a0836 0%, #0b0110 100%)',
+    quote: '「義を見てせざるは勇なきなり！ 義の刃を受けてみよ！」',
     quotes: {
       default: '「義を見てせざるは勇なきなり！ 義の刃を受けてみよ！」',
       opening: '「愛の一文字を前立に掲げ、礼節正しく陣容を整えん。」',
@@ -183,8 +216,9 @@ const PLAYER_WARLORDS = {
   },
   tadakatsu: {
     id: 'tadakatsu', name: '本多忠勝', clan: '三河国 ｜ 徳川四天王・蜻蛉切', themeColor: '#ffb74d',
-    baseTroops: 3000, strategistName: '本多正信', strategistTitle: '徳川の知謀・佐渡守', strategistShort: '正信', strategistImgId: 'strategist_masanobu',
+    baseTroops: 3000, strategist: '本多正信', strategistName: '本多正信', strategistTitle: '徳川の知謀・佐渡守', strategistShort: '正信', strategistImgId: 'strategist_masanobu',
     bgGrad: 'radial-gradient(circle at 35% 35%, #3d2406 0%, #0f0701 100%)',
+    quote: '「我が蜻蛉切に切れぬものなし！ 迎え撃ってくれよう！」',
     quotes: {
       default: '「我が蜻蛉切に切れぬものなし！ 迎え撃ってくれよう！」',
       opening: '「名槍・蜻蛉切を構え、三河武士の不動の陣を築く！」',
@@ -201,12 +235,14 @@ const PLAYER_WARLORDS = {
 };
 
 /* =========================================================
-   対戦武将十将（天下統一絵巻：Lv.1〜Lv.10）
+   4. 対戦武将十将（天下統一絵巻：Lv.1〜Lv.10）
    ========================================================= */
-const WARLORDS_DATA = {
+const WARLORDS_LEVEL_MAP = {
   1: {
-    id: 'enemy_1', province: '尾張国', name: '木下藤吉郎', rank: 'アマ10級相当', clan: '尾張国｜織田足軽隊', maxTroops: 3000, targetDepth: 1, depthSpec: '深さ1＋足軽速攻',
+    level: 1, id: 'enemy_1', province: '尾張国', name: '木下藤吉郎', rank: 'アマ10級相当', dan: 'アマ10級', clan: '尾張国 ｜ 織田足軽隊',
+    troops: 3000, maxTroops: 3000, targetDepth: 1, depthSpec: '深さ1＋足軽速攻', feature: '足軽乱戦・前進重視',
     featureShort: '足軽戦法。前進重視。', tacticsHint: '駒にヒモをつけ、角・飛車の道を開いて突入されよ！',
+    quote: '「草履取りとて天下を夢見候！ 足軽の意地、見せてくれよう！」',
     portraitSvg: `<rect width="100" height="100" rx="6" fill="#140d06"/><path d="M50 20 Q56 28 50 36 Q44 28 50 20 Z M50 36 Q62 50 50 68 Q38 50 50 68 Z M50 68 Q68 85 50 94 Q32 85 50 68 Z" fill="#ffd700"/>`,
     quotes: {
       default: '「草履取りとて天下を夢見候！ 足軽の意地、見せてくれよう！」',
@@ -220,8 +256,10 @@ const WARLORDS_DATA = {
     defeatQuote: '「参り申した…！ されど猿は何度でも木を登り候！」', victoryQuote: '「勝ったぞ！ 信長様、藤吉郎やりましたぞ！」'
   },
   2: {
-    id: 'enemy_2', province: '加賀国', name: '前田利家', rank: 'アマ8級相当', clan: '加賀国｜槍の又左', maxTroops: 8000, targetDepth: 1, depthSpec: '深さ1＋槍の突破',
+    level: 2, id: 'enemy_2', province: '加賀国', name: '前田利家', rank: 'アマ8級相当', dan: 'アマ8級', clan: '加賀国 ｜ 槍の又左',
+    troops: 8000, maxTroops: 8000, targetDepth: 1, depthSpec: '深さ1＋槍の突破', feature: '中央5筋突破・槍衾の突進',
     featureShort: '中央5筋から飛車で突進。', tacticsHint: '真ん中に金銀を配して防壁を築き、飛車の突撃を跳ね返されよ！',
+    quote: '「我が槍に迷いなし！ 槍の又左が一撃、盤上に受けてみよ！」',
     portraitSvg: `<rect width="100" height="100" rx="6" fill="#180707"/><circle cx="50" cy="50" r="10" fill="#ffd700"/><circle cx="50" cy="24" r="8" fill="#ffd700"/><circle cx="75" cy="42" r="8" fill="#ffd700"/><circle cx="65" cy="74" r="8" fill="#ffd700"/><circle cx="35" cy="74" r="8" fill="#ffd700"/><circle cx="25" cy="42" r="8" fill="#ffd700"/>`,
     quotes: {
       default: '「我が槍に迷いなし！ 槍の又左が一撃、盤上に受けてみよ！」',
@@ -235,8 +273,10 @@ const WARLORDS_DATA = {
     defeatQuote: '「見事な槍さばき… 前田の当主として完敗を認めよう！」', victoryQuote: '「槍の又左の前に敵なし！ 百万石の礎となれ！」'
   },
   3: {
-    id: 'enemy_3', province: '越前国', name: '柴田勝家', rank: 'アマ6級相当', clan: '越前国｜鬼柴田', maxTroops: 15000, targetDepth: 2, depthSpec: '深さ2＋瓶割り突進',
+    level: 3, id: 'enemy_3', province: '越前国', name: '柴田勝家', rank: 'アマ6級相当', dan: 'アマ6級', clan: '越前国 ｜ 鬼柴田',
+    troops: 15000, maxTroops: 15000, targetDepth: 2, depthSpec: '深さ2＋瓶割り突進', feature: '瓶割り突進・歩銀の猛攻',
     featureShort: '歩と銀で正面突破。', tacticsHint: '横から飛車・角の射線で銀の首を狙い撃たれよ！',
+    quote: '「かかれ柴田の突進力、小細工など粉砕してくれるわ！」',
     portraitSvg: `<rect width="100" height="100" rx="6" fill="#150a04"/><path d="M30 40 Q50 25 70 40 Q50 48 30 40 Z M30 65 Q50 50 70 65 Q50 73 30 65 Z" fill="#ffd700"/>`,
     quotes: {
       default: '「かかれ柴田の突進力、小細工など粉砕してくれるわ！」',
@@ -250,8 +290,10 @@ const WARLORDS_DATA = {
     defeatQuote: '「無念…！ 瓶を割れども、貴殿の策を砕けなんだか…！」', victoryQuote: '「ガハハ！ 鬼柴田の突進を止められる者などおらぬわ！」'
   },
   4: {
-    id: 'enemy_4', province: '近江国', name: '浅井長政', rank: 'アマ4級相当', clan: '近江国｜浅井軍総帥', maxTroops: 25000, targetDepth: 2, depthSpec: '深さ2＋三間飛車',
+    level: 4, id: 'enemy_4', province: '近江国', name: '浅井長政', rank: 'アマ4級相当', dan: 'アマ4級', clan: '近江国 ｜ 浅井軍総帥',
+    troops: 25000, maxTroops: 25000, targetDepth: 2, depthSpec: '深さ2＋三間飛車', feature: '信義の美濃囲い・三間飛車',
     featureShort: '三間飛車の持久戦。', tacticsHint: '自玉を美濃囲い等に囲ってからじっくり攻略されよ。',
+    quote: '「信義を重んじ、我が陣を進めん！ 浅井の誇り、見よ！」',
     portraitSvg: `<rect width="100" height="100" rx="6" fill="#0d1824"/><g fill="none" stroke="#ffd700" stroke-width="3"><polygon points="50,18 64,26 64,42 50,50 36,42 36,26"/><polygon points="36,44 50,52 50,68 36,76 22,68 22,52"/><polygon points="64,44 78,52 78,68 64,76 50,68 50,52"/></g>`,
     quotes: {
       default: '「信義を重んじ、我が陣を進めん！ 浅井の誇り、見よ！」',
@@ -265,8 +307,10 @@ const WARLORDS_DATA = {
     defeatQuote: '「浅井の誇り、盤上に散る… お市、許せよ…」', victoryQuote: '「信義は勝てり！ 近江の誇りは揺るぎなし！」'
   },
   5: {
-    id: 'enemy_5', province: '美濃国', name: '明智光秀', rank: 'アマ2級相当', clan: '美濃国｜智謀の軍総帥', maxTroops: 40000, targetDepth: 3, depthSpec: '深さ3＋静止探索',
+    level: 5, id: 'enemy_5', province: '美濃国', name: '明智光秀', rank: 'アマ2級相当', dan: 'アマ2級', clan: '美濃国 ｜ 智謀の軍総帥',
+    troops: 40000, maxTroops: 40000, targetDepth: 3, depthSpec: '深さ3＋静止探索', feature: '隙を突く知謀・綿密なる布石',
     featureShort: '隙を突く知謀。', tacticsHint: '自陣の駒同士を常に連結させ、隙を作らぬよう戦われよ。',
+    quote: '「時は今、天が下知る五月哉。我が智謀、見切れるか！」',
     portraitSvg: `<rect width="100" height="100" rx="6" fill="#09141c"/><polygon points="50,18 60,38 82,38 65,52 72,74 50,60 28,74 35,52 18,38 40,38" fill="#ffd700"/>`,
     quotes: {
       default: '「時は今、天が下知る五月哉。我が智謀、見切れるか！」',
@@ -280,8 +324,10 @@ const WARLORDS_DATA = {
     defeatQuote: '「我が天運の尽きる刻… 貴殿の軍略、誠にお見事…」', victoryQuote: '「時は今！ 天下を統べるは、この光秀よ！」'
   },
   6: {
-    id: 'enemy_6', province: '越後国', name: '上杉謙信', rank: 'アマ初段相当', clan: '越後国｜越後の龍・軍神', maxTroops: 60000, targetDepth: 3, depthSpec: '深さ3＋車懸り射線',
+    level: 6, id: 'enemy_6', province: '越後国', name: '上杉謙信', rank: 'アマ初段相当', dan: 'アマ初段', clan: '越後国 ｜ 越後の龍・軍神',
+    troops: 60000, maxTroops: 60000, targetDepth: 3, depthSpec: '深さ3＋車懸り射線', feature: '軍神の射線・車懸りの陣',
     featureShort: '角行と龍馬の遠距離砲撃。', tacticsHint: '斜めの射線上に自軍の大事な駒を置かぬよう注意されよ。',
+    quote: '「毘沙門天の御加護、我が軍にあり！ 車懸りの陣、進めよ！」',
     portraitSvg: `<rect width="100" height="100" rx="6" fill="#14061a"/><path d="M 26,45 Q 50,18 74,45 L 76,78 Q 50,86 24,78 Z" fill="#e8e8e8" stroke="#ffd700" stroke-width="1.8"/><circle cx="50" cy="46" r="16" fill="#1c0a24"/><text x="50" y="52" font-size="14" font-weight="900" fill="#ffd700" text-anchor="middle">毘</text>`,
     quotes: {
       default: '「毘沙門天の御加護、我が軍にあり！ 車懸りの陣、進めよ！」',
@@ -295,8 +341,10 @@ const WARLORDS_DATA = {
     defeatQuote: '「極楽も地獄も先は有明の… 義戦を尽くし、悔いはなし！」', victoryQuote: '「毘沙門天の御前、悪は滅び義は輝かん！」'
   },
   7: {
-    id: 'enemy_7', province: '甲斐国', name: '武田信玄', rank: 'アマ二段相当', clan: '甲斐国｜甲斐の虎', maxTroops: 80000, targetDepth: 4, depthSpec: '深さ4＋風林火山要塞',
+    level: 7, id: 'enemy_7', province: '甲斐国', name: '武田信玄', rank: 'アマ二段相当', dan: 'アマ二段', clan: '甲斐国 ｜ 甲斐の虎',
+    troops: 80000, maxTroops: 80000, targetDepth: 4, depthSpec: '深さ4＋風林火山要塞', feature: '風林火山・金銀堅陣の要塞',
     featureShort: '金銀要塞の風林火山。', tacticsHint: '端攻め（1筋や9筋）から崩すのが妙手。',
+    quote: '「疾きこと風の如く、動かざること山の如し！ 蹂躙してくれる！」',
     portraitSvg: `<rect width="100" height="100" rx="6" fill="#1f0303"/><path d="M 22,34 Q 50,10 78,34 Q 90,60 76,76 Q 50,88 24,76 Q 10,60 22,34 Z" fill="#e0d6c3" stroke="#ffd700" stroke-width="1.8"/><polygon points="50,30 60,42 50,54 40,42" fill="#ffd700"/><polygon points="40,44 50,56 40,68 30,56" fill="#ffd700"/><polygon points="60,44 70,56 60,68 50,56" fill="#ffd700"/>`,
     quotes: {
       default: '「疾きこと風の如く、動かざること山の如し！ 蹂躙してくれる！」',
@@ -310,8 +358,10 @@ const WARLORDS_DATA = {
     defeatQuote: '「人は城、人は石垣… 儂の石垣が崩れるとは… 見事！」', victoryQuote: '「風林火山の旗靡くところ、天下平定の道あり！」'
   },
   8: {
-    id: 'enemy_8', province: '近江安土', name: '織田信長', rank: 'アマ三段相当', clan: '近江安土｜第六天魔王', maxTroops: 110000, targetDepth: 4, depthSpec: '深さ4＋成駒電撃戦',
+    level: 8, id: 'enemy_8', province: '近江安土', name: '織田信長', rank: 'アマ三段相当', dan: 'アマ三段', clan: '近江安土 ｜ 第六天魔王',
+    troops: 110000, maxTroops: 110000, targetDepth: 4, depthSpec: '深さ4＋成駒電撃戦', feature: '成駒電撃戦・第六天魔王',
     featureShort: '龍王・龍馬の電撃速攻。', tacticsHint: '自玉を深く囲い、成駒の突入に耐え反撃せよ。',
+    quote: '「是非に及ばず。この信長に挑む愚かさ、骨身に刻め。」',
     portraitSvg: `<rect width="100" height="100" rx="6" fill="#140606"/><path d="M 28,42 Q 50,20 72,42 L 76,76 Q 50,86 24,76 Z" fill="#3b0808" stroke="#ffd700" stroke-width="2"/><circle cx="50" cy="27" r="10" fill="#ffd700"/><circle cx="68" cy="40" r="10" fill="#ffd700"/><circle cx="62" cy="62" r="10" fill="#ffd700"/><circle cx="38" cy="62" r="10" fill="#ffd700"/><circle cx="32" cy="40" r="10" fill="#ffd700"/><circle cx="50" cy="48" r="11" fill="#9b111e" stroke="#ffd700" stroke-width="1.5"/>`,
     quotes: {
       default: '「是非に及ばず。この信長に挑む愚かさ、骨身に刻め。」',
@@ -325,8 +375,10 @@ const WARLORDS_DATA = {
     defeatQuote: '「是非に及ばず…！ 新たなる天下人よ、乱世を束ねよ！」', victoryQuote: '「天下布武！ 我が覇道に従わぬ者に明日はない！」'
   },
   9: {
-    id: 'enemy_9', province: '摂津大坂', name: '豊臣秀吉', rank: 'アマ四段相当', clan: '摂津大坂｜天下人・太閤', maxTroops: 150000, targetDepth: 4, depthSpec: '深さ4＋持ち駒包囲網',
+    level: 9, id: 'enemy_9', province: '摂津大坂', name: '豊臣秀吉', rank: 'アマ四段相当', dan: 'アマ四段', clan: '摂津大坂 ｜ 天下人・太閤',
+    troops: 150000, maxTroops: 150000, targetDepth: 4, depthSpec: '深さ4＋持ち駒包囲網', feature: '持ち駒包囲戦・日輪の威光',
     featureShort: '持ち駒包囲戦。', tacticsHint: '無駄な駒交換を避けて盤上を制圧せよ。',
+    quote: '「天下は我が手中にある！ 太閤の前に跪くがよい！」',
     portraitSvg: `<rect width="100" height="100" rx="6" fill="#241904"/><g stroke="#ffd700" stroke-width="2"><line x1="50" y1="45" x2="50" y2="8"/><line x1="50" y1="45" x2="25" y2="15"/><line x1="50" y1="45" x2="75" y2="15"/><line x1="50" y1="45" x2="10" y2="30"/><line x1="50" y1="45" x2="90" y2="30"/></g><path d="M 30,46 Q 50,30 70,46 L 74,75 Q 50,84 26,75 Z" fill="#694a08" stroke="#ffd700" stroke-width="2"/><circle cx="50" cy="56" r="10" fill="#ffd700"/>`,
     quotes: {
       default: '「天下は我が手中にある！ 太閤の前に跪くがよい！」',
@@ -340,8 +392,10 @@ const WARLORDS_DATA = {
     defeatQuote: '「露と落ち露と消えにし我が身かな… 天下の夢、託し申す！」', victoryQuote: '「天下人はこの秀吉よ！ 日輪の光、誰にも遮れぬ！」'
   },
   10: {
-    id: 'enemy_10', province: '武蔵江戸', name: '徳川家康', rank: 'アマ五段〜六段相当', clan: '武蔵江戸｜天下の覇者', maxTroops: 200000, targetDepth: 5, depthSpec: '深さ5＋鉄壁探索',
+    level: 10, id: 'enemy_10', province: '武蔵江戸', name: '徳川家康', rank: 'アマ五段〜六段相当', dan: 'アマ五段', clan: '武蔵江戸 ｜ 天下の覇者',
+    troops: 200000, maxTroops: 200000, targetDepth: 5, depthSpec: '深さ5＋鉄壁探索', feature: '最深探索の鉄壁・忍耐の極み',
     featureShort: '最深探索の鉄壁。', tacticsHint: '軍師の【覚醒進言】と連携し神算鬼謀の一撃を狙うべし。',
+    quote: '「人の一生は重荷を負うて… 焦るでない、勝機は此処にあり。」',
     portraitSvg: `<rect width="100" height="100" rx="6" fill="#080f1f"/><path d="M 32,24 Q 50,14 68,24 Q 80,38 74,62 Q 50,78 26,62 Q 20,38 32,24 Z" fill="#1b2a47" stroke="#ffd700" stroke-width="2"/><circle cx="50" cy="50" r="18" fill="none" stroke="#ffd700" stroke-width="2.5"/><path d="M50 48 C44 32, 36 24, 50 18 C64 24, 56 32, 50 48 Z" fill="#ffd700"/><path d="M49 52 C33 50, 24 60, 26 74 C38 74, 46 64, 49 52 Z" fill="#ffd700"/><path d="M51 52 C67 50, 76 60, 74 74 C62 74, 54 64, 51 52 Z" fill="#ffd700"/>`,
     quotes: {
       default: '「人の一生は重荷を負うて… 焦るでない、勝機は此処にあり。」',
@@ -358,15 +412,30 @@ const WARLORDS_DATA = {
 
 /* 宿命の対決録（専用舌戦辞書） */
 const RIVALRIES = {
-  'sanada_10': { title: '大坂の陣！ 日本一の兵 vs 天下の覇者', pQuote: '「不惜身命！ 徳川の天下、この幸村が盤上で覆して見せようぞ！」', eQuote: '「真田か…！ 目の上の瘤め、大坂の雪辱はさせぬぞ！」' },
-  'keiji_2': { title: '前田の血脈！ 傾奇者 vs 槍の又左', pQuote: '「叔父貴、ぬるい水風呂の礼をせねばな！ ど派手に傾くぜ！」', eQuote: '「慶次！ その放蕩、前田の当主として盤上で成敗いたす！」' },
-  'kanetsugu_10': { title: '直江状の義戦！ 義愛の軍師 vs 関東の巨魁', pQuote: '「不義の天下に道はなし！ 義の刃、盤上にて受けてみよ！」', eQuote: '「直江兼続… 筆鋒鋭き小僧め、盤上で捻り潰してくれる！」' },
-  'masamune_9': { title: '天下への野望！ 独眼竜 vs 太閤の威光', pQuote: '「太閤殿下！ 白装束の礼は済んだ、盤上は容赦しねえ！」', eQuote: '「伊達の若造、その野心ごとのみ込んで見せようぞ！」' },
-  'tadakatsu_7': { title: '三方ヶ原の雪辱！ 蜻蛉切 vs 甲斐の虎', pQuote: '「信玄公！ 我が蜻蛉切、家康公の盾となり砕かん！」', eQuote: '「忠勝、家康に過ぎたるものよ。虎の牙を凌げるか！」' }
+  'sanada_10': { title: '大坂の陣！ 日本一の兵 vs 天下の覇者', playerQuote: '「不惜身命！ 徳川の天下、この幸村が盤上で覆して見せようぞ！」', aiQuote: '「真田か…！ 目の上の瘤め、大坂の雪辱はさせぬぞ！」', pQuote: '「不惜身命！ 徳川の天下、この幸村が盤上で覆して見せようぞ！」', eQuote: '「真田か…！ 目の上の瘤め、大坂の雪辱はさせぬぞ！」' },
+  'keiji_2': { title: '前田の血脈！ 傾奇者 vs 槍の又左', playerQuote: '「叔父貴、ぬるい水風呂の礼をせねばな！ ど派手に傾くぜ！」', aiQuote: '「慶次！ その放蕩、前田の当主として盤上で成敗いたす！」', pQuote: '「叔父貴、ぬるい水風呂の礼をせねばな！ ど派手に傾くぜ！」', eQuote: '「慶次！ その放蕩、前田の当主として盤上で成敗いたす！」' },
+  'kanetsugu_10': { title: '直江状の義戦！ 義愛の軍師 vs 関東の巨魁', playerQuote: '「不義の天下に道はなし！ 義の刃、盤上にて受けてみよ！」', aiQuote: '「直江兼続… 筆鋒鋭き小僧め、盤上で捻り潰してくれる！」', pQuote: '「不義の天下に道はなし！ 義の刃、盤上にて受けてみよ！」', eQuote: '「直江兼続… 筆鋒鋭き小僧め、盤上で捻り潰してくれる！」' },
+  'masamune_9': { title: '天下への野望！ 独眼竜 vs 太閤の威光', playerQuote: '「太閤殿下！ 白装束の礼は済んだ、盤上は容赦しねえ！」', aiQuote: '「伊達の若造、その野心ごとのみ込んで見せようぞ！」', pQuote: '「太閤殿下！ 白装束の礼は済んだ、盤上は容赦しねえ！」', eQuote: '「伊達の若造、その野心ごとのみ込んで見せようぞ！」' },
+  'tadakatsu_7': { title: '三方ヶ原の雪辱！ 蜻蛉切 vs 甲斐の虎', playerQuote: '「信玄公！ 我が蜻蛉切、家康公の盾となり砕かん！」', aiQuote: '「忠勝、家康に過ぎたるものよ。虎の牙を凌げるか！」', pQuote: '「信玄公！ 我が蜻蛉切、家康公の盾となり砕かん！」', eQuote: '「忠勝、家康に過ぎたるものよ。虎の牙を凌げるか！」' }
 };
 
 /* =========================================================
-   武将アバター・肖像画レンダリングエンジン
+   5. WARLORDS_DATA 中央ハブ（正規化統合オブジェクト）
+   従来の WARLORDS_DATA[1] と 新しい WARLORDS_DATA.myWarlords を完全両立
+   ========================================================= */
+const WARLORDS_DATA = {
+  ...WARLORDS_LEVEL_MAP,
+  enemyLevels: [
+    WARLORDS_LEVEL_MAP[1], WARLORDS_LEVEL_MAP[2], WARLORDS_LEVEL_MAP[3], WARLORDS_LEVEL_MAP[4], WARLORDS_LEVEL_MAP[5],
+    WARLORDS_LEVEL_MAP[6], WARLORDS_LEVEL_MAP[7], WARLORDS_LEVEL_MAP[8], WARLORDS_LEVEL_MAP[9], WARLORDS_LEVEL_MAP[10]
+  ],
+  myWarlords: PLAYER_WARLORDS,
+  instructors: INSTRUCTORS_DATA,
+  rivalries: RIVALRIES
+};
+
+/* =========================================================
+   6. 武将アバター・肖像画レンダリングエンジン
    ========================================================= */
 let avatarViewMode = { player: 'face', ai: 'face' };
 
@@ -511,4 +580,29 @@ function getTargetAIData(targetKey) {
     };
   }
   return WARLORDS_DATA[1];
+}
+
+/* =========================================================
+   7. グローバル公開（SSOT保証）
+   ========================================================= */
+if (typeof window !== 'undefined') {
+  window.BOARD_SIZE = BOARD_SIZE;
+  window.BOARD_THEMES = BOARD_THEMES;
+  window.PIECES = PIECES;
+  window.KIF_PIECE_NAMES = KIF_PIECE_NAMES;
+  window.PROMOTED_PIECES = PROMOTED_PIECES;
+  window.PROMOTE_MAP = PROMOTE_MAP;
+  window.UNPROMOTE_MAP = UNPROMOTE_MAP;
+  window.PIECE_WEIGHTS = PIECE_WEIGHTS;
+  window.ALL_EXHIBITION_AI_KEYS = ALL_EXHIBITION_AI_KEYS;
+  window.INSTRUCTORS_DATA = INSTRUCTORS_DATA;
+  window.PLAYER_WARLORDS = PLAYER_WARLORDS;
+  window.WARLORDS_DATA = WARLORDS_DATA;
+  window.RIVALRIES = RIVALRIES;
+  window.toggleWarlordAvatarView = toggleWarlordAvatarView;
+  window.getWarlordPortraitHtml = getWarlordPortraitHtml;
+  window.getStrategistFaceHtml = getStrategistFaceHtml;
+  window.getGunbaiIconHtml = getGunbaiIconHtml;
+  window.getWarlordDisplayNameHtml = getWarlordDisplayNameHtml;
+  window.getTargetAIData = getTargetAIData;
 }
