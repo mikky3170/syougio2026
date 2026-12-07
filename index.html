@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.4] VOICEVOX十傑話者・公式棋譜朗読・Gemini兵法調律UIの配備 -->
+<!-- [稼働Ver 作業版 Rev.5] 指南書内への音曲語り手設定（指南/先手/後手）統合・盤面レイアウト適正化 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -603,7 +603,7 @@
   </div>
 </div>
 
-<!-- 指南モーダル（VOICEVOX十傑話者 ＆ Gemini兵法調律基盤） -->
+<!-- 指南モーダル（指南役・先手・後手 3系統VOICEVOX十傑話者 ＆ Gemini兵法調律基盤） -->
 <div id="guide-modal" class="modal-overlay" style="display: none;">
   <div class="modal-content guide-modal-box">
     <div class="guide-modal-header">
@@ -624,28 +624,32 @@
         <button class="btn-3d btn-reconnect-voicevox" onclick="initVoicevoxConnectionCheck()">再交信</button>
       </div>
 
-      <!-- 語り手切替パネル（標準音声 ＆ VOICEVOX十傑音曲） -->
-      <div class="guide-narrator-panel">
-        <div class="narrator-row-top">
-          <span class="narrator-label">🗣 語り手:</span>
-          <div class="narrator-btn-group">
-            <button class="narrator-toggle-btn btn-3d active" id="btn-voice-male" onclick="setGuideVoiceGender('male')">軍師 (男声)</button>
-            <button class="narrator-toggle-btn btn-3d" id="btn-voice-female" onclick="setGuideVoiceGender('female')">姫侍 (女声)</button>
-            <button class="narrator-toggle-btn btn-3d" id="btn-voice-ten" onclick="toggleVoicevoxPickerPanel()">🎙 十傑話者</button>
-          </div>
+      <!-- 【音曲・話者設定絵巻】：指南役・先手読み上げ・後手読み上げの3系統個別選定 -->
+      <div class="voice-config-scroll-plaque" id="voice-config-scroll-plaque">
+        <!-- 役割切替タブ（指南役 / 先手読み上げ / 後手読み上げ） -->
+        <div class="voice-role-tabs-row">
+          <button class="voice-role-tab-btn btn-3d active" id="btn-role-tab-guide" onclick="switchVoiceRoleTab('guide')" title="兵法指南書の朗読を担当">📖 指南の語り部</button>
+          <button class="voice-role-tab-btn btn-3d" id="btn-role-tab-sente" onclick="switchVoiceRoleTab('sente')" title="先手側の棋譜読み上げを担当">☗ 先手読み上げ</button>
+          <button class="voice-role-tab-btn btn-3d" id="btn-role-tab-gote" onclick="switchVoiceRoleTab('gote')" title="後手側の棋譜読み上げを担当">☖ 後手読み上げ</button>
         </div>
 
-        <!-- VOICEVOX厳選十傑話者セレクター（展開式） -->
-        <div class="voicevox-picker-container" id="voicevox-picker-container" style="display: none;">
-          <div class="voicevox-picker-title">【戦国決戦 厳選十傑話者（VOICEVOX連携）】</div>
-          <div class="voicevox-char-grid" id="voicevox-char-grid"></div>
-
-          <!-- Gemini API連携・兵法調律設定バー -->
-          <div class="gemini-tuning-strip">
-            <span class="gemini-strip-label">✨ Gemini兵法調律:</span>
-            <input type="password" id="gemini-guide-api-key" class="gemini-key-input" placeholder="Gemini API Key を入力（省略時は内蔵辞書）" onchange="saveGeminiKeyFromGuide()">
-            <button class="btn-3d btn-gemini-save" onclick="saveGeminiKeyFromGuide()">保存</button>
+        <!-- 現在選択中の話者プレビュー＆試聴 -->
+        <div class="voice-speaker-preview-strip">
+          <div class="voice-preview-left">
+            <span id="voice-role-label-disp">【指南の語り部】</span>
+            <span class="voice-preview-name" id="voice-speaker-name-disp">春日部つむぎ</span>
           </div>
+          <button class="btn-voice-sample btn-3d" id="btn-voice-sample-play" onclick="playCurrentVoiceSample()">🔊 名乗り試聴</button>
+        </div>
+
+        <!-- 厳選十傑話者カード一覧（クリックで即時割当） -->
+        <div class="voicevox-char-grid" id="voicevox-char-grid"></div>
+
+        <!-- Gemini API連携・兵法調律設定バー -->
+        <div class="gemini-tuning-strip">
+          <span class="gemini-strip-label">✨ Gemini兵法調律:</span>
+          <input type="password" id="gemini-guide-api-key" class="gemini-key-input" placeholder="Gemini API Key を入力（省略時は内蔵辞書）" onchange="saveGeminiKeyFromGuide()">
+          <button class="btn-3d btn-gemini-save" onclick="saveGeminiKeyFromGuide()">保存</button>
         </div>
       </div>
     </div>
