@@ -1,5 +1,5 @@
 
-// [稼働Ver 作業版 Rev.4] VOICEVOX十傑音曲・公式棋譜朗読・Gemini兵法調律UI統括連携
+// [稼働Ver 作業版 Rev.5] 案C（先手棋譜読み上げ完了待機連動AI着手制御）＆ 指南書内3系統話者設定UI統括
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -99,6 +99,9 @@ let lastSettledMoveInfo = {
   PLAYER: null,
   AI: null
 };
+
+// 案C：現在再生中の棋譜読み上げPromise追跡
+let currentKifuVoicePromise = Promise.resolve();
 
 function formatTimeMinutesSeconds(totalSec) {
   const m = Math.floor(totalSec / 60);
@@ -1144,6 +1147,7 @@ function initBoardState() {
   exhibitionAchievedDepth = 1;
   exhibitionTargetDepth = 3;
   lastSettledMoveInfo = { PLAYER: null, AI: null };
+  currentKifuVoicePromise = Promise.resolve();
 
   const pLastMove = document.getElementById('player-last-move-disp');
   const aiLastMove = document.getElementById('ai-last-move-disp');
@@ -1321,7 +1325,6 @@ function updateReplayStepDisplay(stepIdx, shouldPlaySound = false) {
   reviewingIndex = stepIdx;
   const snap = historyStates[stepIdx];
 
-  // 1. 盤面と手駒を完全同期
   board = cloneBoardState(snap.board);
   hands = JSON.parse(JSON.stringify(snap.hands));
   lastMove = snap.move || null;
@@ -1331,12 +1334,10 @@ function updateReplayStepDisplay(stepIdx, shouldPlaySound = false) {
   updateWarlordQuotes();
   updateReviewModeUI();
 
-  // 速度連動駒音（1倍速または手動一手送り時のみ再生）
   if (shouldPlaySound && stepIdx > 0) {
     playPieceSound();
   }
 
-  // 2. 指し手バッジとタイマー表示の同期
   const pLast = document.getElementById('player-last-move-disp');
   const aiLast = document.getElementById('ai-last-move-disp');
   const pThink = document.getElementById('player-thinking-disp');
@@ -1362,7 +1363,6 @@ function updateReplayStepDisplay(stepIdx, shouldPlaySound = false) {
   const officialMoveTxt = formatOfficialKifuMove(m, stepIdx - 1);
   const metric = snap.metrics || { timeSec: '1.0', depth: 1, targetDepth: 1 };
 
-  // 手番オーラをその手を指した武将側に点灯
   updateTurnFocus(m.owner);
 
   if (isPlayerMove) {
@@ -1385,7 +1385,6 @@ function updateReplayStepDisplay(stepIdx, shouldPlaySound = false) {
     if (pThink) pThink.style.display = 'none';
   }
 
-  // 3. 軍令高札メッセージのリアルタイム同期
   const isEndStep = (stepIdx === historyStates.length - 1);
   const { pPct, aiPct } = calculateTroopsPercentages(board, hands);
   const pCur = Math.round(getPlayerMaxTroops() * (pPct / 100));
@@ -2407,7 +2406,7 @@ function renderHands(curHands = hands) {
     ? tacticsCandidates[currentTacticIndex].move.code : null;
 
   pieceOrder.forEach(code => {
-    // 自軍（下陣）持ち駒
+    // 自軍持ち駒
     const pCount = curHands.PLAYER[code] || 0;
     if (pCount > 0 && pHandBox) {
       const pieceEl = document.createElement('div');
@@ -2426,7 +2425,7 @@ function renderHands(curHands = hands) {
       pHandBox.appendChild(pieceEl);
     }
 
-    // 敵軍（上陣）持ち駒
+    // 敵軍持ち駒
     const aiCount = curHands.AI[code] || 0;
     if (aiCount > 0 && aiHandBox) {
       const pieceEl = document.createElement('div');
@@ -2540,7 +2539,7 @@ document.getElementById('btn-promote-no').onclick = () => {
 };
 
 /* =========================================================
-   【指し手適用エンジン（単一スナップショット完全追加 ＆ VOICEVOX棋譜読み上げ連動）】
+   【指し手適用エンジン（案C連動：棋譜読み上げ完了Promise保持）】
    ========================================================= */
 function applyMove(moveObj, moveMetrics = {}) {
   const spentSec = recordTurnTime(moveObj.owner, moveMetrics.timeSpentMs);
@@ -2563,9 +2562,11 @@ function applyMove(moveObj, moveMetrics = {}) {
     lastMoveEl.style.display = 'inline-flex';
   }
 
-  // VOICEVOX公式棋譜読み上げ発声（案C独立制御）
+  // VOICEVOX公式棋譜読み上げ発声（案C独立制御 ＆ 完了Promiseの保持）
   if (typeof speakKifuMoveVoicevox === 'function') {
-    speakKifuMoveVoicevox(formattedKifu);
+    currentKifuVoicePromise = speakKifuMoveVoicevox(formattedKifu);
+  } else {
+    currentKifuVoicePromise = Promise.resolve();
   }
 
   makeMove(moveObj);
@@ -2893,7 +2894,7 @@ function startBattleAfterFurigoma(firstTurn) {
 }
 
 /* =========================================================
-   AI思考エンジン連携制御（Worker優先 ＋ ダイレクト非同期統合ディスパッチ）
+   【AI思考エンジン連携制御：案C（先手読み上げ完了待機連動）】
    ========================================================= */
 function scheduleAiMove() {
   if (isGameOver || turn !== 'AI') return;
@@ -2926,19 +2927,23 @@ function onWorkerMessage(e) {
 
     const now = Date.now();
     const elapsed = now - turnStartTime;
-    const minWait = 1200;
+    const minWait = 1100;
     const remainWait = Math.max(0, minWait - elapsed);
 
-    setTimeout(() => {
+    // 案C：先手の読み上げ完了Promiseおよび思考タイマーが共に満たされるのを待機
+    Promise.all([
+      currentKifuVoicePromise,
+      new Promise(res => setTimeout(res, remainWait))
+    ]).then(() => {
       isAiThinking = false;
-      if (isGameOver) return;
+      if (isGameOver || turn !== 'AI') return;
 
       if (data.bestMove) {
         applyMove(data.bestMove, { depth: data.depth, targetDepth: data.targetDepth, timeSpentMs: Date.now() - turnStartTime });
       } else {
         handleCheckmate((turn === 'PLAYER') ? 'AI' : 'PLAYER');
       }
-    }, remainWait);
+    });
 
   } else if (data.type === 'hintDone') {
     isHintThinking = false;
@@ -3702,13 +3707,18 @@ function executeExhibitionStep() {
 function handleExternalWorkerMessage(e) {
   const data = e.data;
   if (!isExhibitionActive || isGameOver) return;
-  isAiThinking = false;
 
-  if (data.bestMove) {
-    applyMove(data.bestMove, { depth: data.depth, targetDepth: data.targetDepth, timeSpentMs: data.timeSpentMs });
-  } else {
-    handleCheckmate((turn === 'PLAYER') ? 'AI' : 'PLAYER');
-  }
+  // 案C：直前の読み上げが完了するのを待機
+  currentKifuVoicePromise.then(() => {
+    isAiThinking = false;
+    if (!isExhibitionActive || isGameOver) return;
+
+    if (data.bestMove) {
+      applyMove(data.bestMove, { depth: data.depth, targetDepth: data.targetDepth, timeSpentMs: data.timeSpentMs });
+    } else {
+      handleCheckmate((turn === 'PLAYER') ? 'AI' : 'PLAYER');
+    }
+  });
 }
 
 function stopExhibition() {
@@ -3795,7 +3805,7 @@ function renderDynamicTactics() {
 }
 
 /* =========================================================
-   VOICEVOX ＆ Gemini兵法調律UI統括連携
+   VOICEVOX ＆ Gemini兵法調律UI統括連携（先手/後手/指南役）
    ========================================================= */
 
 function initVoicevoxConnectionCheck() {
@@ -3804,31 +3814,14 @@ function initVoicevoxConnectionCheck() {
   }
 }
 
-function renderVoicevoxPickerCards() {
-  const container = document.getElementById('voicevox-char-grid');
-  if (!container || !window.VOICEVOX_ENGINE) return;
-
-  container.innerHTML = '';
-  const currentSpeakerId = window.VOICEVOX_ENGINE.getSelectedSpeakerId();
-
-  window.VOICEVOX_ENGINE.WARLORD_VOICES.forEach(v => {
-    const card = document.createElement('div');
-    card.className = `voicevox-char-card ${v.id === currentSpeakerId ? 'active' : ''}`;
-    card.setAttribute('data-speaker-id', v.id);
-    card.innerHTML = `
-      <div>
-        <div class="voicevox-char-role">${v.role}</div>
-        <div class="voicevox-char-name">${v.name}</div>
-      </div>
-    `;
-    card.onclick = () => {
-      window.VOICEVOX_ENGINE.selectSpeaker(v.id);
-      renderVoicevoxPickerCards();
-      triggerCutin(`語り手選定：【${v.name}】`, false);
-    };
-    container.appendChild(card);
-  });
-
+function syncVoiceConfigUI() {
+  if (!window.VOICEVOX_ENGINE) return;
+  if (typeof window.VOICEVOX_ENGINE.updateVoiceConfigPreviewUI === 'function') {
+    window.VOICEVOX_ENGINE.updateVoiceConfigPreviewUI();
+  }
+  if (typeof window.VOICEVOX_ENGINE.renderVoicevoxCardsUI === 'function') {
+    window.VOICEVOX_ENGINE.renderVoicevoxCardsUI();
+  }
   const keyInput = document.getElementById('gemini-guide-api-key');
   if (keyInput) {
     keyInput.value = window.VOICEVOX_ENGINE.getStoredGeminiApiKey();
@@ -3850,7 +3843,7 @@ function openGuideModal() {
   stopGuideSpeech();
   stopAutoReplay();
   renderDynamicTactics();
-  renderVoicevoxPickerCards();
+  syncVoiceConfigUI();
   initVoicevoxConnectionCheck();
   if (typeof renderAppVersionUI === 'function') {
     renderAppVersionUI();
@@ -3899,7 +3892,6 @@ loadSavedBoardTheme();
 setPlayerWarlord(currentMyWarlordId);
 initVoicevoxConnectionCheck();
 
-// version.jsとのUI動的同期（ヘッダー小判札・メタタグ等）
 if (typeof renderAppVersionUI === 'function') {
   renderAppVersionUI();
 }
