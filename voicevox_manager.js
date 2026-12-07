@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.2] 指南役・先手・後手3系統話者個別選定 ＆ 発声完了Promise返却（案C同期ウェイト連携）
+// [稼働Ver 作業版 Rev.3] 対局音声連動化・VOICEVOX未接続環境での棋譜声ボタントグル保護
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    VOICEVOX音声統括 ＆ Gemini兵法調律モジュール (voicevox_manager.js)
@@ -67,7 +67,7 @@
   ];
 
   // =========================================================
-  // 2. 状態管理（3系統話者保持）
+  // 2. 状態管理（3系統話者保持 ＆ 対局音連動）
   // =========================================================
 
   let isConnected = false;
@@ -82,7 +82,7 @@
   };
   let currentActiveTabRole = 'guide'; // UI上で現在編集中の役割タブ
 
-  let isKifuVoiceEnabled = true; // 案C：棋譜読み上げ独立フラグ
+  let isKifuVoiceEnabled = true; // 棋譜声・対局音声（駒音＋棋譜）連動フラグ
 
   let currentAudio = null;
   let isPipelineReading = false;
@@ -162,17 +162,16 @@
     if (statusText) {
       statusText.innerText = online 
         ? `交信良好（VOICEVOX Ver ${voicevoxVersion} 稼働中）`
-        : `VOICEVOX未接続（PCローカルサーバー稼働時のみ有効）`;
+        : `VOICEVOX未接続（PCローカル外：標準音声・駒音連動モード）`;
     }
     if (kifuBtn) {
+      kifuBtn.disabled = false; // 未接続時でも対局音声（駒音＋標準音声）トグルとして常時有効化
       if (online) {
-        kifuBtn.disabled = false;
-        kifuBtn.title = "公式棋譜読み上げ音声（VOICEVOX）の切替";
+        kifuBtn.title = "対局音声（駒音＋VOICEVOX公式棋譜）の入切";
         kifuBtn.innerHTML = isKifuVoiceEnabled ? '📣 棋譜声入' : '📣 棋譜声切';
       } else {
-        kifuBtn.disabled = true;
-        kifuBtn.title = "PCローカルでVOICEVOX起動中のみ利用可能です";
-        kifuBtn.innerHTML = '📣 棋譜声切';
+        kifuBtn.title = "対局音声（駒音＋標準棋譜読み上げ）の入切";
+        kifuBtn.innerHTML = isKifuVoiceEnabled ? '📣 棋譜声入' : '📣 棋譜声切';
       }
     }
   }
@@ -528,13 +527,10 @@ ${srcText}`;
     return requestVoicevoxSpeech(parsed.text, speakerId);
   }
 
+  /**
+   * 対局音声（駒音＋棋譜読み上げ）の入切トグル
+   */
   function toggleKifuVoice() {
-    if (!isConnected) {
-      if (typeof triggerCutin === 'function') {
-        triggerCutin('VOICEVOX未接続：PCローカル稼働時のみ有効', true);
-      }
-      return;
-    }
     isKifuVoiceEnabled = !isKifuVoiceEnabled;
     const btn = document.getElementById('kifu-voice-toggle');
     if (btn) {
@@ -542,7 +538,8 @@ ${srcText}`;
     }
     if (typeof playUiClickSound === 'function') playUiClickSound();
     if (typeof triggerCutin === 'function') {
-      triggerCutin(`公式棋譜読み上げ：【${isKifuVoiceEnabled ? '入' : '切'}】`, false);
+      const modeDesc = isConnected ? '駒音＋VOICEVOX朗読' : '駒音＋標準朗読';
+      triggerCutin(`対局音声（${modeDesc}）：【${isKifuVoiceEnabled ? '入' : '切'}】`, false);
     }
   }
 
