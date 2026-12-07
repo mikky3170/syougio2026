@@ -1,4 +1,4 @@
-/* [稼働Ver 作業版 Rev.1] バージョン小判札・天下合戦更新絵巻デザインの追加 */
+/* [稼働Ver 作業版 Rev.2] VOICEVOX十傑話者セレクター・Gemini兵法調律・棋譜声トグルボタン用スタイルの追加 */
 
 @import url('https://fonts.googleapis.com/css2?family=Klee+One:wght@600;900&family=Shippori+Mincho:wght@700;900&family=Yuji+Boku&display=swap');
 
@@ -286,6 +286,17 @@ button:disabled,
   background: linear-gradient(180deg, #704c16 0%, #301f05 100%) !important; border: 1.2px solid #ffd700 !important; color: #fff2d6 !important;
   line-height: 1; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 2px 4px rgba(0,0,0,0.85);
   text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+}
+
+/* 案C：独立棋譜声トグルボタン */
+.btn-kifu-voice {
+  background: linear-gradient(180deg, #1f3a57 0%, #0d1e30 100%) !important;
+  border-color: #4da6ff !important;
+  color: #dcf0ff !important;
+}
+.btn-kifu-voice:hover {
+  background: linear-gradient(180deg, #2b4e73 0%, #132a42 100%) !important;
+  border-color: #ffffff !important;
 }
 
 /* 主ステージレイアウト */
@@ -1688,14 +1699,90 @@ button:disabled,
 /* 指南書モーダル */
 .guide-modal-box { width: 96vw; max-width: 550px; height: 90dvh; display: flex; flex-direction: column; padding: 6px 8px !important; }
 .guide-modal-header { display: flex; flex-direction: column; gap: 2.5px; margin-bottom: 4px; flex-shrink: 0; }
-.guide-narrator-panel { display: flex; align-items: center; justify-content: center; gap: 6px; background: rgba(20, 8, 3, 0.95); border: 1px solid #73511f; border-radius: 4px; padding: 2.5px 7px; }
+
+/* VOICEVOX接続ステータスバー */
+.voicevox-status-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  background: rgba(14, 7, 3, 0.95); border: 1px solid #73511f; border-radius: 4px;
+  padding: 3px 8px; margin-bottom: 3px; font-size: 8.5px;
+}
+.voicevox-status-left {
+  display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0;
+}
+.status-lamp {
+  width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0;
+  box-shadow: 0 0 3px #000;
+}
+.status-lamp.online {
+  background: #2ecc71; box-shadow: 0 0 6px #2ecc71;
+}
+.status-lamp.offline {
+  background: #e74c3c; box-shadow: 0 0 5px #e74c3c;
+  animation: pulse-lamp 1.5s infinite;
+}
+@keyframes pulse-lamp {
+  0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; }
+}
+.voicevox-status-txt {
+  color: #ebd4a0; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.btn-reconnect-voicevox {
+  font-family: var(--font-ui); font-size: 8px; font-weight: 900; padding: 1.5px 6px; border-radius: 3px;
+  border: 1px solid #ffd700; background: linear-gradient(180deg, #44210c 0%, #1c0a03 100%); color: #fff4ba; cursor: pointer; white-space: nowrap;
+}
+
+.guide-narrator-panel {
+  display: flex; flex-direction: column; gap: 4px; background: rgba(20, 8, 3, 0.95);
+  border: 1px solid #73511f; border-radius: 4px; padding: 3px 6px;
+}
+.narrator-row-top {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+}
 .narrator-label { font-size: 9.5px; font-weight: 900; color: #ffd700; }
-.narrator-btn-group { display: flex; gap: 5px; }
+.narrator-btn-group { display: flex; gap: 4px; }
 .narrator-toggle-btn {
   font-family: var(--font-ui); font-size: 9px; font-weight: 900; padding: 2.5px 7px; border-radius: 3px;
   border: 1px solid #a67c33; background: #241207; color: #ebd4a0; cursor: pointer;
 }
 .narrator-toggle-btn.active { background: linear-gradient(180deg, #8a1414 0%, #3d0505 100%); border-color: #ffd700; color: #ffffff; }
+
+/* 厳選十傑話者セレクターコンテナ */
+.voicevox-picker-container {
+  display: flex; flex-direction: column; gap: 4px; background: rgba(10, 4, 1, 0.9);
+  border: 1px solid #ffd700; border-radius: 4px; padding: 5px; margin-top: 2px;
+}
+.voicevox-picker-title {
+  font-size: 9px; font-weight: 900; color: #ffd700; text-align: center; border-bottom: 1px dashed rgba(255,215,0,0.3); padding-bottom: 2px;
+}
+.voicevox-char-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 4px; max-height: 140px; overflow-y: auto;
+}
+.voicevox-char-card {
+  background: rgba(26, 12, 5, 0.92); border: 1.1px solid #5a3c16; border-radius: 3px;
+  padding: 3px 4px; cursor: pointer; transition: all 0.15s ease; display: flex; flex-direction: column; justify-content: space-between;
+}
+.voicevox-char-card:hover { border-color: #ffd700; background: rgba(45, 20, 8, 0.95); }
+.voicevox-char-card.active {
+  border: 1.5px solid #ffffff !important; background: linear-gradient(180deg, #7a1515 0%, #3d0505 100%) !important;
+  box-shadow: 0 0 6px #ffd700;
+}
+.voicevox-char-role { font-size: 7px; color: #ffd8d8; background: rgba(166,36,36,0.6); border-radius: 2px; padding: 0.5px 2px; width: fit-content; margin-bottom: 1px; }
+.voicevox-char-name { font-size: 8.5px; font-weight: 900; color: #fff8e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Gemini兵法調律バー */
+.gemini-tuning-strip {
+  display: flex; align-items: center; gap: 5px; background: rgba(12, 22, 33, 0.85);
+  border: 1px solid #234d75; border-radius: 3px; padding: 2px 5px; margin-top: 2px;
+}
+.gemini-strip-label { font-size: 7.8px; color: #9cd2ff; font-weight: 900; white-space: nowrap; }
+.gemini-key-input {
+  background: #070c12; border: 1px solid #234d75; color: #9cd2ff; border-radius: 2px;
+  padding: 1px 4px; font-family: monospace; font-size: 8px; flex: 1; min-width: 0; outline: none;
+}
+.btn-gemini-save {
+  font-family: var(--font-ui); font-size: 7.8px; font-weight: 900; padding: 1px 6px; border-radius: 2px;
+  border: 1px solid #4da6ff; background: linear-gradient(180deg, #1b3a57 0%, #0d1e2e 100%); color: #d8ecff; cursor: pointer; white-space: nowrap;
+}
 
 .guide-tab-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-bottom: 5px; flex-shrink: 0; }
 .guide-tab-btn {
