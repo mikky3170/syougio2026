@@ -1,8 +1,8 @@
-// [稼働Ver 作業版 Rev.1] VOICEVOX十傑音曲・公式棋譜朗読・Gemini兵法調律統合マネージャー新設
+// [稼働Ver 作業版 Rev.2] 指南役・先手・後手3系統話者個別選定 ＆ 発声完了Promise返却（案C同期ウェイト連携）
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    VOICEVOX音声統括 ＆ Gemini兵法調律モジュール (voicevox_manager.js)
-   【厳選十傑話者 ＆ 公式棋譜朗読 ＆ 先行合成パイプライン ＆ PC/スマホ自動判定】
+   【厳選十傑話者 ＆ 先手後手個別朗読 ＆ 先行合成パイプライン ＆ PC/スマホ自動判定】
    ========================================================= */
 
 (function(global) {
@@ -13,16 +13,16 @@
   // =========================================================
 
   const WARLORD_VOICES = [
-    { id: 13, name: "青山龍星", role: "老軍師・歴戦の重臣", greeting: "我が策に応じよ。これより盤上の采配を執る！", sampleMove: "▲７六歩" },
-    { id: 11, name: "玄野武宏", role: "豪胆なる若武者", greeting: "天下無双の槍働き、とくとご覧あれ！ 突撃ィ！", sampleMove: "▲２六歩" },
-    { id: 29, name: "剣崎雌雄", role: "冷静沈着なる智将", greeting: "戦況はすでに我が掌中にあり。一手たりとも油断めさるな。", sampleMove: "▲６八銀" },
-    { id: 32, name: "白上虎太郎", role: "気鋭の若殿", greeting: "我が初陣、義のために必ずや勝利を掴んでみせます！", sampleMove: "▲５八金右" },
-    { id: 2,  name: "四国めたん", role: "気品ある姫武将", greeting: "皆の者、背筋を伸ばしなさい。優雅なる勝利を捧げますわ。", sampleMove: "▲２二角成" },
-    { id: 8,  name: "春日部つむぎ", role: "語り部・兵法指南", greeting: "はーい！ 本日の指南絵巻を開くよ。しっかり聞いてね！", sampleMove: "△３四歩" },
-    { id: 10, name: "雨晴はう", role: "楚々たる姫君・記録係", greeting: "合戦の記録、つつがなく認めてまいりますね。", sampleMove: "△同　銀" },
-    { id: 9,  name: "波音リツ", role: "凛々しき女傑", greeting: "二手先を読めぬ者に、この陣を突破することなどできぬ！", sampleMove: "▲８二角成" },
-    { id: 14, name: "冥鳴ひまり", role: "妖艶なる謀臣", greeting: "ふふっ、この罠に気づくかしら？ じっくり苦しみなさい。", sampleMove: "△５八金打" },
-    { id: 3,  name: "ずんだもん", role: "本丸マスコット", greeting: "ぼくが将棋の勝ち方を教えてあげるのだ！ まかせるのだ！", sampleMove: "▲７八飛" }
+    { id: 13, name: "青山龍星", role: "老軍師・歴戦の重臣", gender: "male", greeting: "我が策に応じよ。これより盤上の采配を執る！", sampleMove: "▲７六歩" },
+    { id: 11, name: "玄野武宏", role: "豪胆なる若武者", gender: "male", greeting: "天下無双の槍働き、とくとご覧あれ！ 突撃ィ！", sampleMove: "▲２六歩" },
+    { id: 29, name: "剣崎雌雄", role: "冷静沈着なる智将", gender: "male", greeting: "戦況はすでに我が掌中にあり。一手たりとも油断めさるな。", sampleMove: "▲６八銀" },
+    { id: 32, name: "白上虎太郎", role: "気鋭の若殿", gender: "male", greeting: "我が初陣、義のために必ずや勝利を掴んでみせます！", sampleMove: "▲５八金右" },
+    { id: 2,  name: "四国めたん", role: "気品ある姫武将", gender: "female", greeting: "皆の者、背筋を伸ばしなさい。優雅なる勝利を捧げますわ。", sampleMove: "▲２二角成" },
+    { id: 8,  name: "春日部つむぎ", role: "語り部・兵法指南", gender: "female", greeting: "はーい！ 本日の指南絵巻を開くよ。しっかり聞いてね！", sampleMove: "△３四歩" },
+    { id: 10, name: "雨晴はう", role: "楚々たる姫君・記録係", gender: "female", greeting: "合戦の記録、つつがなく認めてまいりますね。", sampleMove: "△同　銀" },
+    { id: 9,  name: "波音リツ", role: "凛々しき女傑", gender: "female", greeting: "二手先を読めぬ者に、この陣を突破することなどできぬ！", sampleMove: "▲８二角成" },
+    { id: 14, name: "冥鳴ひまり", role: "妖艶なる謀臣", gender: "female", greeting: "ふふっ、この罠に気づくかしら？ じっくり苦しみなさい。", sampleMove: "△５八金打" },
+    { id: 3,  name: "ずんだもん", role: "本丸マスコット", gender: "female", greeting: "ぼくが将棋の勝ち方を教えてあげるのだ！ まかせるのだ！", sampleMove: "▲７八飛" }
   ];
 
   const SHOGI_WORD_DICTIONARY = [
@@ -67,13 +67,21 @@
   ];
 
   // =========================================================
-  // 2. 状態管理
+  // 2. 状態管理（3系統話者保持）
   // =========================================================
 
   let isConnected = false;
   let voicevoxVersion = '';
   let apiBaseUrl = 'http://127.0.0.1:50021';
-  let selectedSpeakerId = 13;
+
+  // 3系統の厳選話者ID（初期設定）
+  let speakerRoles = {
+    guide: 8,   // 兵法指南の語り部: 春日部つむぎ
+    sente: 11,  // 先手読み上げ: 玄野武宏 (豪胆な若武者)
+    gote: 2     // 後手読み上げ: 四国めたん (気品ある姫武将)
+  };
+  let currentActiveTabRole = 'guide'; // UI上で現在編集中の役割タブ
+
   let isKifuVoiceEnabled = true; // 案C：棋譜読み上げ独立フラグ
 
   let currentAudio = null;
@@ -86,6 +94,26 @@
     pitch: 0.00,
     intonation: 1.10
   };
+
+  // LocalStorageからの話者設定読み込み
+  function loadSavedSpeakerRoles() {
+    try {
+      const saved = localStorage.getItem('shogi_voicevox_roles');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.guide) speakerRoles.guide = parsed.guide;
+        if (parsed.sente) speakerRoles.sente = parsed.sente;
+        if (parsed.gote) speakerRoles.gote = parsed.gote;
+      }
+    } catch (e) {}
+  }
+  loadSavedSpeakerRoles();
+
+  function saveSpeakerRoles() {
+    try {
+      localStorage.setItem('shogi_voicevox_roles', JSON.stringify(speakerRoles));
+    } catch (e) {}
+  }
 
   // =========================================================
   // 3. 通信・接続確認
@@ -154,15 +182,18 @@
   // =========================================================
 
   function convertKifuToVoicevoxText(rawKifu) {
-    if (!rawKifu) return "";
+    if (!rawKifu) return { text: "", isSente: true };
 
     let s = rawKifu.trim();
-
+    let isSente = true;
     let prefix = "";
+
     if (s.startsWith("▲") || s.startsWith("☗")) {
+      isSente = true;
       prefix = "センテ、";
       s = s.slice(1);
     } else if (s.startsWith("△") || s.startsWith("☖")) {
+      isSente = false;
       prefix = "ゴテ、";
       s = s.slice(1);
     }
@@ -245,7 +276,10 @@
       moveCore = `${sujiText}${danText}${pieceText}${action}`;
     }
 
-    return `${prefix}${moveCore}`;
+    return {
+      text: `${prefix}${moveCore}`,
+      isSente: isSente
+    };
   }
 
   function convertTextWithLocalDictionary(text) {
@@ -321,7 +355,7 @@ ${srcText}`;
   }
 
   // =========================================================
-  // 6. 音声合成Blob生成 ＆ 単発再生
+  // 6. 音声合成Blob生成 ＆ 単発再生（完了Promise返却）
   // =========================================================
 
   async function synthesizeVoicevoxBlob(text, speakerId, signal) {
@@ -349,31 +383,35 @@ ${srcText}`;
     return await synthRes.blob();
   }
 
-  async function requestVoicevoxSpeech(text, speakerId = selectedSpeakerId) {
-    if (!text || text.trim() === "" || !isConnected) return;
+  async function requestVoicevoxSpeech(text, speakerId) {
+    if (!text || text.trim() === "" || !isConnected) return Promise.resolve();
     stopAllAudio();
 
-    const blob = await synthesizeVoicevoxBlob(text, speakerId);
-    const audioUrl = URL.createObjectURL(blob);
+    try {
+      const blob = await synthesizeVoicevoxBlob(text, speakerId);
+      const audioUrl = URL.createObjectURL(blob);
 
-    return new Promise((resolve, reject) => {
-      currentAudio = new Audio(audioUrl);
-      currentAudio.onended = () => {
-        URL.revokeObjectURL(audioUrl);
-        currentAudio = null;
-        resolve();
-      };
-      currentAudio.onerror = (e) => {
-        URL.revokeObjectURL(audioUrl);
-        currentAudio = null;
-        reject(e);
-      };
-      currentAudio.play().catch(reject);
-    });
+      return new Promise((resolve) => {
+        currentAudio = new Audio(audioUrl);
+        currentAudio.onended = () => {
+          URL.revokeObjectURL(audioUrl);
+          currentAudio = null;
+          resolve();
+        };
+        currentAudio.onerror = () => {
+          URL.revokeObjectURL(audioUrl);
+          currentAudio = null;
+          resolve();
+        };
+        currentAudio.play().catch(() => resolve());
+      });
+    } catch (e) {
+      return Promise.resolve();
+    }
   }
 
   // =========================================================
-  // 7. 先行合成パイプライン朗読エンジン（指南書・進言用）
+  // 7. 先行合成パイプライン朗読エンジン（指南書用：指南役話者を適用）
   // =========================================================
 
   function splitTextIntoSentences(rawText) {
@@ -405,8 +443,10 @@ ${srcText}`;
       return false;
     }
 
+    const speakerId = speakerRoles.guide || 8;
+
     try {
-      let nextBlobPromise = synthesizeVoicevoxBlob(sentences[0], selectedSpeakerId, pipelineAbortController.signal);
+      let nextBlobPromise = synthesizeVoicevoxBlob(sentences[0], speakerId, pipelineAbortController.signal);
       let currentBlob = await nextBlobPromise;
 
       for (let i = 0; i < sentences.length; i++) {
@@ -416,23 +456,23 @@ ${srcText}`;
         currentAudio = new Audio(audioUrl);
 
         if (i + 1 < sentences.length) {
-          nextBlobPromise = synthesizeVoicevoxBlob(sentences[i + 1], selectedSpeakerId, pipelineAbortController.signal);
+          nextBlobPromise = synthesizeVoicevoxBlob(sentences[i + 1], speakerId, pipelineAbortController.signal);
         } else {
           nextBlobPromise = null;
         }
 
-        await new Promise((resolve, reject) => {
+        await new Promise((resolve) => {
           currentAudio.onended = () => {
             URL.revokeObjectURL(audioUrl);
             currentAudio = null;
             resolve();
           };
-          currentAudio.onerror = (e) => {
+          currentAudio.onerror = () => {
             URL.revokeObjectURL(audioUrl);
             currentAudio = null;
-            reject(e);
+            resolve();
           };
-          currentAudio.play().catch(reject);
+          currentAudio.play().catch(() => resolve());
         });
 
         if (!isPipelineReading) break;
@@ -443,7 +483,7 @@ ${srcText}`;
       }
     } catch (err) {
       if (err.name !== 'AbortError') {
-        console.warn("Pipeline reading error, falling back...", err);
+        console.warn("Pipeline reading error...", err);
       }
     } finally {
       isPipelineReading = false;
@@ -472,17 +512,20 @@ ${srcText}`;
   }
 
   // =========================================================
-  // 8. 棋譜読み上げ発声 ＆ 案C独立トグル
+  // 8. 棋譜読み上げ発声（先手/後手 自動分岐 ＆ 完了Promise返却：案C同期）
   // =========================================================
 
   function speakKifuMoveVoicevox(rawKifuText) {
-    if (!isKifuVoiceEnabled || !isConnected || !rawKifuText) return;
-    const kana = convertKifuToVoicevoxText(rawKifuText);
-    if (!kana) return;
+    if (!isKifuVoiceEnabled || !isConnected || !rawKifuText) return Promise.resolve();
 
-    // 前の読み上げがあれば停止して直ちに発声
+    const parsed = convertKifuToVoicevoxText(rawKifuText);
+    if (!parsed.text) return Promise.resolve();
+
+    // 先手なら先手話者、後手なら後手話者を選定
+    const speakerId = parsed.isSente ? speakerRoles.sente : speakerRoles.gote;
+
     stopAllAudio();
-    requestVoicevoxSpeech(kana, selectedSpeakerId).catch(() => {});
+    return requestVoicevoxSpeech(parsed.text, speakerId);
   }
 
   function toggleKifuVoice() {
@@ -503,24 +546,105 @@ ${srcText}`;
     }
   }
 
-  function selectSpeaker(id) {
-    selectedSpeakerId = id;
-    document.querySelectorAll('.voicevox-char-card').forEach(c => {
-      c.classList.toggle('active', parseInt(c.getAttribute('data-speaker-id'), 10) === id);
+  // =========================================================
+  // 9. 話者設定UI連携（指南役 / 先手 / 後手）
+  // =========================================================
+
+  function getSpeakerRoles() {
+    return speakerRoles;
+  }
+
+  function getSpeakerById(id) {
+    return WARLORD_VOICES.find(v => v.id === id) || WARLORD_VOICES[0];
+  }
+
+  function getGuideSpeakerGender() {
+    const s = getSpeakerById(speakerRoles.guide);
+    return s.gender || 'male';
+  }
+
+  function switchVoiceRoleTab(role) {
+    currentActiveTabRole = role;
+    document.querySelectorAll('.voice-role-tab-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.id === `btn-role-tab-${role}`);
     });
+    updateVoiceConfigPreviewUI();
+    renderVoicevoxCardsUI();
     if (typeof playUiClickSound === 'function') playUiClickSound();
   }
 
+  function selectSpeakerForCurrentRole(id) {
+    speakerRoles[currentActiveTabRole] = id;
+    saveSpeakerRoles();
+    updateVoiceConfigPreviewUI();
+    renderVoicevoxCardsUI();
+    if (typeof playUiClickSound === 'function') playUiClickSound();
+
+    const charData = getSpeakerById(id);
+    if (typeof triggerCutin === 'function') {
+      const roleName = currentActiveTabRole === 'guide' ? '指南役' : (currentActiveTabRole === 'sente' ? '先手読み上げ' : '後手読み上げ');
+      triggerCutin(`【${roleName}】に【${charData.name}】を任命！`, false);
+    }
+  }
+
+  function updateVoiceConfigPreviewUI() {
+    const roleLabelDisp = document.getElementById('voice-role-label-disp');
+    const speakerNameDisp = document.getElementById('voice-speaker-name-disp');
+    if (!roleLabelDisp || !speakerNameDisp) return;
+
+    const currentId = speakerRoles[currentActiveTabRole];
+    const speaker = getSpeakerById(currentId);
+
+    const roleTitles = {
+      guide: '【指南の語り部】',
+      sente: '【先手読み上げ役】',
+      gote: '【後手読み上げ役】'
+    };
+
+    roleLabelDisp.textContent = roleTitles[currentActiveTabRole] || '【語り手】';
+    speakerNameDisp.textContent = `${speaker.name} (${speaker.role})`;
+  }
+
+  function renderVoicevoxCardsUI() {
+    const container = document.getElementById('voicevox-char-grid');
+    if (!container) return;
+
+    container.innerHTML = '';
+    const currentSelectedId = speakerRoles[currentActiveTabRole];
+
+    WARLORD_VOICES.forEach(v => {
+      const card = document.createElement('div');
+      card.className = `voicevox-char-card ${v.id === currentSelectedId ? 'active' : ''}`;
+      card.innerHTML = `
+        <div class="voicevox-char-role">${v.role.split('・')[0]}</div>
+        <div class="voicevox-char-name">${v.name}</div>
+      `;
+      card.onclick = () => selectSpeakerForCurrentRole(v.id);
+      container.appendChild(card);
+    });
+  }
+
+  function playCurrentVoiceSample() {
+    if (!isConnected) {
+      if (typeof triggerCutin === 'function') {
+        triggerCutin('VOICEVOX接続時のみ試聴可能にござる', true);
+      }
+      return;
+    }
+    const currentId = speakerRoles[currentActiveTabRole];
+    const speaker = getSpeakerById(currentId);
+    const sampleText = `${speaker.name}に候。${speaker.greeting}`;
+    requestVoicevoxSpeech(sampleText, currentId);
+  }
+
   // =========================================================
-  // 9. 公開インターフェース
+  // 10. 公開インターフェース
   // =========================================================
 
   const VOICEVOX_ENGINE = {
     WARLORD_VOICES,
     SHOGI_WORD_DICTIONARY,
     isConnected: () => isConnected,
-    getSelectedSpeakerId: () => selectedSpeakerId,
-    selectSpeaker,
     isKifuVoiceEnabled: () => isKifuVoiceEnabled,
     toggleKifuVoice,
     checkVoicevoxConnection,
@@ -535,11 +659,20 @@ ${srcText}`;
     startPipelineReading,
     stopPipelineReading,
     stopAllAudio,
-    speakKifuMoveVoicevox
+    speakKifuMoveVoicevox,
+    getSpeakerRoles,
+    getSpeakerById,
+    getGuideSpeakerGender,
+    switchVoiceRoleTab,
+    selectSpeakerForCurrentRole,
+    updateVoiceConfigPreviewUI,
+    renderVoicevoxCardsUI,
+    playCurrentVoiceSample
   };
 
   global.VOICEVOX_ENGINE = VOICEVOX_ENGINE;
   global.toggleKifuVoice = toggleKifuVoice;
-  global.selectVoicevoxSpeaker = selectSpeaker;
+  global.switchVoiceRoleTab = switchVoiceRoleTab;
+  global.playCurrentVoiceSample = playCurrentVoiceSample;
 
 })(typeof window !== 'undefined' ? window : this);
