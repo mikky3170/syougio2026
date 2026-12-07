@@ -1,8 +1,8 @@
-// [稼働Ver 作業版 Rev.1] 音響・効果音・演出・音声合成およびVOICEVOX受入基盤の独立モジュール新設
+// [稼働Ver 作業版 Rev.2] VOICEVOX先行合成パイプライン連携および棋譜読み上げ発声インターフェースの統合
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    音響・演出・音声合成統括モジュール (audio_manager.js)
-   【Web Audio API ＆ Web Speech API ＆ 祝勝花火 ＆ VOICEVOX受入基盤】
+   【Web Audio API ＆ Web Speech API ＆ 祝勝花火 ＆ VOICEVOX統合連携】
    ========================================================= */
 
 /* =========================================================
@@ -349,20 +349,15 @@ function launchFireworksCelebration() {
 }
 
 /* =========================================================
-   音声合成朗読エンジン（Web Speech API ＆ 将来のVOICEVOX連携口）
+   音声合成朗読エンジン（Web Speech API ＆ VOICEVOX統合連携）
    ========================================================= */
 let guideVoiceGender = 'male';
 let currentReadingCardId = null;
 
-// 将来のVOICEVOX Engine連携用設定スロット
+// VOICEVOX Engine連携設定
 const VOICEVOX_CONFIG = {
-  enabled: false, // 将来VOICEVOXサーバー接続時にtrueへ切り替え
-  apiEndpoint: 'http://localhost:50021',
-  speakerMap: {
-    male: 13,    // 例: 青山龍星 / 冥鳴ひまり等の男性声話者ID
-    female: 2,   // 例: 四国めたん / ノーマル
-    kifu: 13     // 棋譜読み上げ専用話者
-  }
+  enabled: true,
+  apiEndpoint: 'http://127.0.0.1:50021'
 };
 
 function setGuideVoiceGender(gender) {
@@ -370,8 +365,14 @@ function setGuideVoiceGender(gender) {
   guideVoiceGender = gender;
   const btnMale = document.getElementById('btn-voice-male');
   const btnFemale = document.getElementById('btn-voice-female');
+  const btnTen = document.getElementById('btn-voice-ten');
   if (btnMale) btnMale.classList.toggle('active', gender === 'male');
   if (btnFemale) btnFemale.classList.toggle('active', gender === 'female');
+  if (btnTen) btnTen.classList.remove('active');
+
+  const pickerContainer = document.getElementById('voicevox-picker-container');
+  if (pickerContainer) pickerContainer.style.display = 'none';
+
   if (currentReadingCardId) {
     const cardId = currentReadingCardId;
     stopGuideSpeech();
@@ -379,8 +380,30 @@ function setGuideVoiceGender(gender) {
   }
 }
 
+function toggleVoicevoxPickerPanel() {
+  playUiClickSound();
+  const pickerContainer = document.getElementById('voicevox-picker-container');
+  const btnTen = document.getElementById('btn-voice-ten');
+  const btnMale = document.getElementById('btn-voice-male');
+  const btnFemale = document.getElementById('btn-voice-female');
+
+  if (!pickerContainer) return;
+  const isOpening = (pickerContainer.style.display === 'none' || !pickerContainer.style.display);
+  pickerContainer.style.display = isOpening ? 'flex' : 'none';
+
+  if (btnTen) btnTen.classList.toggle('active', isOpening);
+  if (isOpening) {
+    if (btnMale) btnMale.classList.remove('active');
+    if (btnFemale) btnFemale.classList.remove('active');
+  }
+}
+
 function stopGuideSpeech() {
+  if (typeof window !== 'undefined' && window.VOICEVOX_ENGINE) {
+    window.VOICEVOX_ENGINE.stopPipelineReading();
+  }
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
   if (currentReadingCardId) {
     const cardEl = document.getElementById(currentReadingCardId);
     if (cardEl) {
@@ -402,10 +425,6 @@ function cleanSpeechText(rawText) {
 }
 
 function toggleCardSpeech(cardId) {
-  if (!('speechSynthesis' in window) && !VOICEVOX_CONFIG.enabled) {
-    triggerCutin('音声指南は非対応の端末にござる');
-    return;
-  }
   if (currentReadingCardId === cardId) {
     stopGuideSpeech();
     return;
@@ -423,9 +442,9 @@ function toggleCardSpeech(cardId) {
   cardEl.classList.add('reading-active');
   if (btn) btn.innerHTML = '⏹ 停止';
 
-  // VOICEVOX拡張有効時の分岐スロット
-  if (VOICEVOX_CONFIG.enabled) {
-    playVoicevoxSpeech(speechText, guideVoiceGender, () => {
+  // 1. VOICEVOX疎通状態時は先行合成パイプライン朗読へディスパッチ
+  if (window.VOICEVOX_ENGINE && window.VOICEVOX_ENGINE.isConnected()) {
+    window.VOICEVOX_ENGINE.startPipelineReading(speechText, () => {
       if (currentReadingCardId === cardId) {
         cardEl.classList.remove('reading-active');
         if (btn) btn.innerHTML = '🔊 朗読';
@@ -435,7 +454,15 @@ function toggleCardSpeech(cardId) {
     return;
   }
 
-  // 標準 Web Speech API による発声
+  // 2. VOICEVOX未接続時は標準 Web Speech API へ自動安全フォールバック
+  if (!('speechSynthesis' in window)) {
+    triggerCutin('音声指南は非対応の端末にござる');
+    cardEl.classList.remove('reading-active');
+    if (btn) btn.innerHTML = '🔊 朗読';
+    currentReadingCardId = null;
+    return;
+  }
+
   const uttr = new SpeechSynthesisUtterance(speechText);
   uttr.lang = 'ja-JP';
 
@@ -468,48 +495,12 @@ function toggleCardSpeech(cardId) {
 }
 
 /**
- * 将来のVOICEVOX連携用API呼び出し基盤（受入準備完了）
- */
-async function playVoicevoxSpeech(text, voiceType = 'male', onComplete = null) {
-  try {
-    const speakerId = VOICEVOX_CONFIG.speakerMap[voiceType] || 13;
-    const queryUrl = `${VOICEVOX_CONFIG.apiEndpoint}/audio_query?text=${encodeURIComponent(text)}&speaker=${speakerId}`;
-    const queryRes = await fetch(queryUrl, { method: 'POST' });
-    if (!queryRes.ok) throw new Error('VOICEVOX audio_query failed');
-    const queryJson = await queryRes.json();
-
-    const synthUrl = `${VOICEVOX_CONFIG.apiEndpoint}/synthesis?speaker=${speakerId}`;
-    const synthRes = await fetch(synthUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(queryJson)
-    });
-    if (!synthRes.ok) throw new Error('VOICEVOX synthesis failed');
-
-    const audioBlob = await synthRes.blob();
-    const audioUrl = URL.createObjectURL(audioBlob);
-    const voiceAudio = new Audio(audioUrl);
-    voiceAudio.onended = () => {
-      URL.revokeObjectURL(audioUrl);
-      if (typeof onComplete === 'function') onComplete();
-    };
-    voiceAudio.onerror = () => {
-      URL.revokeObjectURL(audioUrl);
-      if (typeof onComplete === 'function') onComplete();
-    };
-    voiceAudio.play();
-  } catch (err) {
-    if (typeof onComplete === 'function') onComplete();
-  }
-}
-
-/**
- * 将来の棋譜読み上げ専用インターフェース
+ * 棋譜読み上げ専用インターフェース（voicevox_manager.jsへ連携）
  */
 function speakKifuMoveVoicevox(kifuMoveText) {
-  if (!VOICEVOX_CONFIG.enabled || !soundEnabled || isPageHidden) return;
-  const cleanKifuText = cleanSpeechText(kifuMoveText);
-  playVoicevoxSpeech(cleanKifuText, 'kifu');
+  if (window.VOICEVOX_ENGINE && typeof window.VOICEVOX_ENGINE.speakKifuMoveVoicevox === 'function') {
+    window.VOICEVOX_ENGINE.speakKifuMoveVoicevox(kifuMoveText);
+  }
 }
 
 if ('speechSynthesis' in window) {
@@ -532,10 +523,10 @@ if (typeof window !== 'undefined') {
   window.triggerCutin = triggerCutin;
   window.launchFireworksCelebration = launchFireworksCelebration;
   window.setGuideVoiceGender = setGuideVoiceGender;
+  window.toggleVoicevoxPickerPanel = toggleVoicevoxPickerPanel;
   window.stopGuideSpeech = stopGuideSpeech;
   window.toggleCardSpeech = toggleCardSpeech;
   window.cleanSpeechText = cleanSpeechText;
   window.VOICEVOX_CONFIG = VOICEVOX_CONFIG;
-  window.playVoicevoxSpeech = playVoicevoxSpeech;
   window.speakKifuMoveVoicevox = speakKifuMoveVoicevox;
 }
