@@ -1,9 +1,9 @@
 
-// [稼働Ver 作業版 Rev.3] AI思考 Worker/Direct統合非同期ディスパッチャー配備・環境非依存UI保護
+// [稼働Ver 作業版 Rev.4] VOICEVOX十傑音曲・公式棋譜朗読・Gemini兵法調律UI統括連携
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
-   【将棋コアルール ＆ 対局進行 ＆ 盤面UI ＆ モーダル統合制御】
+   【将棋コアルール ＆ 対局進行 ＆ 盤面UI ＆ モーダル ＆ VOICEVOX統合制御】
    ========================================================= */
 
 /* =========================================================
@@ -2540,7 +2540,7 @@ document.getElementById('btn-promote-no').onclick = () => {
 };
 
 /* =========================================================
-   【指し手適用エンジン（単一スナップショット完全追加）】
+   【指し手適用エンジン（単一スナップショット完全追加 ＆ VOICEVOX棋譜読み上げ連動）】
    ========================================================= */
 function applyMove(moveObj, moveMetrics = {}) {
   const spentSec = recordTurnTime(moveObj.owner, moveMetrics.timeSpentMs);
@@ -2563,7 +2563,7 @@ function applyMove(moveObj, moveMetrics = {}) {
     lastMoveEl.style.display = 'inline-flex';
   }
 
-  // 将来のVOICEVOX棋譜読み上げ接続スロット
+  // VOICEVOX公式棋譜読み上げ発声（案C独立制御）
   if (typeof speakKifuMoveVoicevox === 'function') {
     speakKifuMoveVoicevox(formattedKifu);
   }
@@ -2911,7 +2911,6 @@ function scheduleAiMove() {
   if (aiWorker) {
     aiWorker.postMessage(payload);
   } else if (typeof window.thinkNormalAiDirect === 'function') {
-    // UIレンダリングフレーム（タイマー・高札）を確実に確保してから非同期実行
     setTimeout(() => {
       if (isGameOver || turn !== 'AI') return;
       const res = window.thinkNormalAiDirect(payload);
@@ -2970,7 +2969,6 @@ function showMasterHint() {
   if (aiWorker) {
     aiWorker.postMessage(payload);
   } else if (typeof window.thinkNormalAiDirect === 'function') {
-    // 描画フレームを阻害しない非同期実行
     setTimeout(() => {
       const res = window.thinkNormalAiDirect(payload);
       onWorkerMessage({ data: res });
@@ -3238,7 +3236,7 @@ function updateKifuModalLive() {
       if (pOutcomePlaque) {
         pOutcomePlaque.textContent = loseTxt;
         pOutcomePlaque.className = 'kifu-outcome-crown-plaque crown-lose';
-        pOutcomePlaque.style.display = 'inline-flex';
+        eOutcomePlaque.style.display = 'inline-flex';
       }
     }
   }
@@ -3796,11 +3794,64 @@ function renderDynamicTactics() {
   `;
 }
 
+/* =========================================================
+   VOICEVOX ＆ Gemini兵法調律UI統括連携
+   ========================================================= */
+
+function initVoicevoxConnectionCheck() {
+  if (window.VOICEVOX_ENGINE && typeof window.VOICEVOX_ENGINE.checkVoicevoxConnection === 'function') {
+    window.VOICEVOX_ENGINE.checkVoicevoxConnection();
+  }
+}
+
+function renderVoicevoxPickerCards() {
+  const container = document.getElementById('voicevox-char-grid');
+  if (!container || !window.VOICEVOX_ENGINE) return;
+
+  container.innerHTML = '';
+  const currentSpeakerId = window.VOICEVOX_ENGINE.getSelectedSpeakerId();
+
+  window.VOICEVOX_ENGINE.WARLORD_VOICES.forEach(v => {
+    const card = document.createElement('div');
+    card.className = `voicevox-char-card ${v.id === currentSpeakerId ? 'active' : ''}`;
+    card.setAttribute('data-speaker-id', v.id);
+    card.innerHTML = `
+      <div>
+        <div class="voicevox-char-role">${v.role}</div>
+        <div class="voicevox-char-name">${v.name}</div>
+      </div>
+    `;
+    card.onclick = () => {
+      window.VOICEVOX_ENGINE.selectSpeaker(v.id);
+      renderVoicevoxPickerCards();
+      triggerCutin(`語り手選定：【${v.name}】`, false);
+    };
+    container.appendChild(card);
+  });
+
+  const keyInput = document.getElementById('gemini-guide-api-key');
+  if (keyInput) {
+    keyInput.value = window.VOICEVOX_ENGINE.getStoredGeminiApiKey();
+  }
+}
+
+function saveGeminiKeyFromGuide() {
+  const input = document.getElementById('gemini-guide-api-key');
+  if (input && window.VOICEVOX_ENGINE) {
+    const key = input.value.trim();
+    window.VOICEVOX_ENGINE.setStoredGeminiApiKey(key);
+    playUiClickSound();
+    triggerCutin('Gemini API Key を登録いたし候', false);
+  }
+}
+
 function openGuideModal() {
   playUiClickSound();
   stopGuideSpeech();
   stopAutoReplay();
   renderDynamicTactics();
+  renderVoicevoxPickerCards();
+  initVoicevoxConnectionCheck();
   if (typeof renderAppVersionUI === 'function') {
     renderAppVersionUI();
   }
@@ -3846,6 +3897,7 @@ document.addEventListener('touchstart', () => initAudio(), { once: true });
 loadProgress();
 loadSavedBoardTheme();
 setPlayerWarlord(currentMyWarlordId);
+initVoicevoxConnectionCheck();
 
 // version.jsとのUI動的同期（ヘッダー小判札・メタタグ等）
 if (typeof renderAppVersionUI === 'function') {
