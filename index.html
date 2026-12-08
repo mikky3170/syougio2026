@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.5] 指南書内への音曲語り手設定（指南/先手/後手）統合・盤面レイアウト適正化 -->
+<!-- [稼働Ver 作業版 Rev.6] 黄金駒インラインSVGファビコン埋め込み・404エラー完全根絶・軍令高札構造適正化 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -13,6 +13,8 @@
 <meta property="og:description" content="安土桃山時代の戦国武将たちが繰り広げる本格将棋決戦。客分思考エンジン移植、国盗り天下統一、御前試合、VOICEVOX十傑朗読・Gemini兵法調律を搭載。">
 <meta property="og:type" content="game">
 <title>将棋王 2026 〜 天下統一・戦国決戦 〜</title>
+<!-- 黄金将棋駒インラインSVGファビコン（favicon.ico 404エラー完全根絶） -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 115'%3E%3Cpolygon points='50,4 94,24 82,110 18,110 6,24' fill='%23140702' stroke='%23ffd700' stroke-width='6' stroke-linejoin='round'/%3E%3Cpolygon points='50,16 82,30 72,98 28,98 18,30' fill='%232b1206' stroke='%23cca114' stroke-width='2'/%3E%3Ctext x='50' y='76' font-family='serif' font-size='46' font-weight='900' fill='%23ffd700' text-anchor='middle'%3E王%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-board-theme="kaya">
@@ -247,7 +249,7 @@
 
     <div class="order-strategist-face" id="order-strategist-face" style="display:none;" title="伝令・軍監">
       <div class="strategist-face-img-box" id="strategist-face-img-box"></div>
-      <div class="strategist-face-name-tag" id="strategist-face-name-tag">昌幸</div>
+      <div class="strategist-face-name-tag strategist-name-tag" id="strategist-face-name-tag">昌幸</div>
     </div>
 
     <div class="order-message-center" id="order-message-center">
