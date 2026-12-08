@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.2] IIFEカプセル化・Web Worker/メインスレッドダイレクト両対応ハイブリッド化
+// [稼働Ver 作業版 Rev.3] 思考探索タイムアウト判定高感度化・時間超過即時安全脱出・御前試合時間制限厳格遵守
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    通常対局・軍師思考エンジン統合モジュール (shogi_worker.js)
@@ -30,6 +30,7 @@
   let nodeCount = 0;
   let moveHistory = [];
   let pastHashes = [];
+  let timeoutMask = 7; // 8ノード間隔（高感度タイムアウト監視）
 
   const ttWorker = new Map();
   const TT_EXACT = 0, TT_ALPHA = 1, TT_BETA = 2;
@@ -410,7 +411,7 @@
 
   function quiescence(alpha, beta, owner, qDepth, maxQ, rootPerspective, evalLevel) {
     nodeCount++;
-    if ((nodeCount & 15) === 0 && checkTimeout()) return alpha;
+    if ((nodeCount & timeoutMask) === 0 && checkTimeout()) return alpha;
 
     const inCheck = isCheckState(owner);
     if (!inCheck) {
@@ -436,7 +437,7 @@
 
   function negamax(depth, alpha, beta, owner, ply, maxQ, rootPerspective, evalLevel) {
     nodeCount++;
-    if ((nodeCount & 15) === 0 && checkTimeout()) return alpha;
+    if ((nodeCount & timeoutMask) === 0 && checkTimeout()) return alpha;
 
     const hashKey = getBoardHash(board, hands, owner);
     const ttEntry = ttWorker.get(hashKey);
@@ -519,7 +520,7 @@
     return bestVal;
   }
 
-  // 統合探索エンジン本体（反復深化 ＆ 実績深度・目標深度返却）
+  // 統合探索エンジン本体（反復深化 ＆ 高感度タイムアウト監視 ＆ 実績深度返却）
   function executeNormalAiSearch(params) {
     const {
       board: bD,
@@ -545,6 +546,7 @@
 
     searchTimeLimit = (typeof timeLimit === 'number' && timeLimit > 0) ? timeLimit : (isExhibition ? 8500 : 9000);
     const isFastMode = (speedMode === 'fast' || searchTimeLimit <= 3000);
+    timeoutMask = isFastMode ? 3 : 7; // 早指し戦時は4ノード毎、通常時も8ノード毎の高頻度監視
 
     const searchOwner = isHintRequest ? 'PLAYER' : targetOwner;
     const enemyOwner = (searchOwner === 'AI') ? 'PLAYER' : 'AI';
