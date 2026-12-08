@@ -1,7 +1,7 @@
-
+// [稼働Ver 作業版 Rev.1] 客分英傑思考探索タイムアウト判定高感度化・指定制限時間厳格遵守・即時安全脱出
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
-   外部オープンソースAIエンジン統合モジュール
+   外部オープンソースAIエンジン統合モジュール (external_ai.js)
    【戦国四英傑・客分思考エンジン群（Web移植・完全実力発揮版）】
 
    ※注記：本モジュールに搭載されている客分四英傑の思考ルーチンは、
@@ -77,7 +77,7 @@
   let searchStartTime = 0;
   let searchTimeLimit = 8500;
   let isSearchTimeout = false;
-  let timeoutMask = 15; // 通常8.5秒は15(16ノード間隔)、早指し2.5秒は7(8ノード間隔)で高感度監視
+  let timeoutMask = 7; // 8ノード間隔（高感度タイムアウト監視）
 
   const transpositionTable = new Map();
   const TT_EXACT = 0, TT_ALPHA = 1, TT_BETA = 2;
@@ -723,7 +723,7 @@
     return bestVal;
   }
 
-  // 反復深化メインディスパッチャー（中断保護 ＆ 実績深度・目標深度の確実な返却）
+  // 反復深化メインディスパッチャー（高感度タイムアウト保護 ＆ 実績深度・目標深度の確実な返却）
   function executeSearch(params) {
     const {
       board: bD,
@@ -745,7 +745,7 @@
     searchTimeLimit = (typeof timeLimit === 'number' && timeLimit > 0) ? timeLimit : 8500;
 
     const isFast = (speedMode === 'fast' || searchTimeLimit <= 3000);
-    timeoutMask = isFast ? 7 : 15; // 早指し戦時はタイムアウト検出頻度を倍増（8ノード間隔）
+    timeoutMask = isFast ? 3 : 7; // 早指し戦時は4ノード毎、通常時も8ノード毎の高頻度監視
     let targetDepth = 3;
 
     if (engineType === 'nanban') {
@@ -858,4 +858,3 @@
   }
 
 })(typeof self !== 'undefined' ? self : this);
-
