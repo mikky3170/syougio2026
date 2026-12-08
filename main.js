@@ -1,5 +1,5 @@
 
-// [稼働Ver 作業版 Rev.6] 盤面選択ライフサイクル根本修正（合法手残存バグ根絶）＆ 駒音物理先行発声パイプライン
+// [稼働Ver 作業版 Rev.7] 御前試合AI手番フリーズ根本解消・絵巻バッジ動的連動・勝敗軍師総括整合・安全タイムアウト
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -102,8 +102,14 @@ let lastSettledMoveInfo = {
   AI: null
 };
 
+// 終局時の確定勝者（'PLAYER' または 'AI'、引き分けは 'DRAW'）
+let settledWinnerOwner = null;
+
 // 案C：現在再生中の棋譜読み上げPromise追跡
 let currentKifuVoicePromise = Promise.resolve();
+
+// 思考ハードタイムアウト・フェイルセーフタイマー
+let aiHardTimeoutTimer = null;
 
 function formatTimeMinutesSeconds(totalSec) {
   const m = Math.floor(totalSec / 60);
@@ -296,6 +302,13 @@ function stopTurnTimer() {
   }
 }
 
+function clearAiHardTimeout() {
+  if (aiHardTimeoutTimer) {
+    clearTimeout(aiHardTimeoutTimer);
+    aiHardTimeoutTimer = null;
+  }
+}
+
 function resumeTurnTimer() {
   if (!isGameOver && !isReviewingPast() && turn) {
     if (isExhibitionActive) {
@@ -316,6 +329,7 @@ function resumeTurnTimer() {
 
 function recordTurnTime(side, customElapsedMs = null) {
   stopTurnTimer();
+  clearAiHardTimeout();
   const spentMs = (typeof customElapsedMs === 'number' && customElapsedMs > 0)
     ? customElapsedMs
     : Math.max(100, Date.now() - turnStartTime);
@@ -611,6 +625,7 @@ function clearWarlordResultPlaques() {
 
 function showWarlordResultPlaque(winnerSide) {
   clearWarlordResultPlaques();
+  settledWinnerOwner = winnerSide;
   const pPlaque = document.getElementById('player-result-plaque');
   const aiPlaque = document.getElementById('ai-result-plaque');
   const pPanel = document.getElementById('player-panel');
@@ -1091,6 +1106,7 @@ function checkSennichite(targetNextTurn = turn) {
     playCheckSound();
     stopAutoReplay();
     stopTurnTimer();
+    clearAiHardTimeout();
     if (isExhibitionActive) stopExhibitionTimer();
     updateTurnFocus(null);
     updateButtonStates();
@@ -1129,6 +1145,7 @@ function checkSennichite(targetNextTurn = turn) {
       triggerCutin('千日手！ 痛み分けの引き分け！');
       setOrderMessage('同一局面四回にて引き分け（痛み分け）に候。', false, 'alert');
       clearWarlordResultPlaques();
+      settledWinnerOwner = 'DRAW';
       saveBattleRecord(isExhibitionActive ? 'exhibition' : 'draw', isExhibitionActive ? `御前${exhModeTxt}(千日手)` : '千日手');
     }
     renderBoard();
@@ -1141,6 +1158,7 @@ function checkSennichite(targetNextTurn = turn) {
 function initBoardState() {
   stopAutoReplay();
   stopTurnTimer();
+  clearAiHardTimeout();
   stopExhibitionTimer();
   if (!isExhibitionActive) isPastReplayActive = false;
   board = Array.from({ length: 9 }, () => Array(9).fill(null));
@@ -1162,6 +1180,7 @@ function initBoardState() {
   exhibitionAchievedDepth = 1;
   exhibitionTargetDepth = 3;
   lastSettledMoveInfo = { PLAYER: null, AI: null };
+  settledWinnerOwner = null;
   currentKifuVoicePromise = Promise.resolve();
 
   const pLastMove = document.getElementById('player-last-move-disp');
@@ -1413,7 +1432,7 @@ function updateReplayStepDisplay(stepIdx, shouldPlaySound = false) {
   else if (m.isCap) actionNotice = ' ⚔敵駒討捕！';
 
   if (isEndStep) {
-    const isPlayerWinner = (pPct > aiPct);
+    const isPlayerWinner = (settledWinnerOwner === 'PLAYER') || (pPct > aiPct);
     const winnerName = isPlayerWinner 
       ? (isExhibitionActive ? getTargetAIData(exhibitionSenteTarget).name : PLAYER_WARLORDS[currentMyWarlordId].name)
       : (isExhibitionActive ? getTargetAIData(exhibitionGoteTarget).name : WARLORDS_DATA[currentAiLevel].name);
@@ -1439,6 +1458,7 @@ function exitReplayMode() {
   playUiClickSound();
   stopAutoReplay();
   stopTurnTimer();
+  clearAiHardTimeout();
   stopExhibitionTimer();
   clearBoardSelection();
   clearTacticsHint();
@@ -1467,6 +1487,7 @@ function exitReplayMode() {
       exhibitionAchievedDepth = savedActiveBattle.exhibitionAchievedDepth || 1;
       exhibitionTargetDepth = savedActiveBattle.exhibitionTargetDepth || 4;
       exhibitionTotalNodes = savedActiveBattle.exhibitionTotalNodes || 0;
+      settledWinnerOwner = savedActiveBattle.settledWinnerOwner || null;
 
       const sData = getTargetAIData(exhibitionSenteTarget);
       const gData = getTargetAIData(exhibitionGoteTarget);
@@ -1518,6 +1539,7 @@ function exitReplayMode() {
       awakenedHintCount = savedActiveBattle.awakenedHintCount;
       totalTimeSpentMs = savedActiveBattle.totalTimeSpentMs || { PLAYER: 0, AI: 0 };
       movesCountBySide = savedActiveBattle.movesCountBySide || { PLAYER: 0, AI: 0 };
+      settledWinnerOwner = savedActiveBattle.settledWinnerOwner || null;
 
       savedActiveBattle = null;
       isPastReplayActive = false;
@@ -1546,6 +1568,7 @@ function exitReplayMode() {
     isGameOver = true;
     turn = null;
     reviewingIndex = -1;
+    settledWinnerOwner = null;
     
     const enemyChangeBtn = document.getElementById('btn-enemy-change');
     const playerChangeBtn = document.getElementById('btn-player-change');
@@ -1587,7 +1610,7 @@ function exitReplayMode() {
 }
 
 /* =========================================================
-   【軍師評定：深層分析テキスト生成エンジン】
+   【軍師評定：深層分析テキスト生成エンジン（勝敗完全整合）】
    ========================================================= */
 function generateStrategistEvaluationText() {
   let pData = null, eData = null;
@@ -1607,7 +1630,14 @@ function generateStrategistEvaluationText() {
   const diffPct = pPct - aiPct;
 
   if (isGameOver) {
-    if (pPct > aiPct) {
+    const isPlayerWin = (settledWinnerOwner === 'PLAYER') || (!settledWinnerOwner && pPct > aiPct);
+    const isDraw = (settledWinnerOwner === 'DRAW');
+
+    if (isDraw) {
+      return `【軍師総括】互いに一歩も譲らぬ名局！ 同一局面四回の千日手により、痛み分けの引き分けにござる。`;
+    }
+
+    if (isPlayerWin) {
       if (isExhibitionActive) {
         return `【御前総括】先手・${pData.name}の怒涛の攻勢が実を結び、後手陣の急所を的確に突いて本陣壊滅に至り候。見事なる棋芸にござる。`;
       } else {
@@ -2272,13 +2302,15 @@ function replayFromHistory(recordId, storageKey) {
       historyStates: JSON.parse(JSON.stringify(historyStates)),
       lastMove, hintUsedCount, awakenedHintCount,
       totalTimeSpentMs: JSON.parse(JSON.stringify(totalTimeSpentMs)),
-      movesCountBySide: JSON.parse(JSON.stringify(movesCountBySide))
+      movesCountBySide: JSON.parse(JSON.stringify(movesCountBySide)),
+      settledWinnerOwner
     };
   }
 
   stopAutoReplay();
   stopExhibitionTimer();
   stopTurnTimer();
+  clearAiHardTimeout();
   clearBoardSelection();
   clearTacticsHint();
   playUiClickSound();
@@ -2313,6 +2345,17 @@ function replayFromHistory(recordId, storageKey) {
   }
 
   isGameOver = true;
+  if (rec.result === 'win') settledWinnerOwner = 'PLAYER';
+  else if (rec.result === 'lose') settledWinnerOwner = 'AI';
+  else if (rec.result === 'draw') settledWinnerOwner = 'DRAW';
+  else if (rec.result === 'exhibition') {
+    if (rec.resultLabel?.includes('勝')) {
+      const match = rec.resultLabel.match(/：(.+)勝/);
+      if (match && match[1] === rec.playerWarlordName) settledWinnerOwner = 'PLAYER';
+      else settledWinnerOwner = 'AI';
+    } else settledWinnerOwner = 'DRAW';
+  }
+
   updateTurnLabels();
 
   updateReplayStepDisplay(0, false);
@@ -2573,6 +2616,7 @@ document.getElementById('btn-promote-no').onclick = () => {
    ========================================================= */
 function applyMove(moveObj, moveMetrics = {}) {
   clearBoardSelection(); // 盤面遷移の入口で確実に移動可能マスを消去
+  clearAiHardTimeout();  // 着手確定時にハードタイマーを解除
 
   const spentSec = recordTurnTime(moveObj.owner, moveMetrics.timeSpentMs);
 
@@ -2668,11 +2712,13 @@ function handleCheckmate(winnerOwner) {
   clearBoardSelection();
   clearTacticsHint();
   stopTurnTimer();
+  clearAiHardTimeout();
   stopAutoReplay();
   stopExhibitionTimer();
   updateTurnFocus(null);
   updateButtonStates();
 
+  settledWinnerOwner = winnerOwner;
   const isPlayerWin = (winnerOwner === 'PLAYER');
   showWarlordResultPlaque(winnerOwner);
 
@@ -2765,6 +2811,9 @@ function updateTroopsAndSituation() {
   }
 }
 
+/* =========================================================
+   【軍令高札バッジ統括表示（文字見切れ根絶・公儀観戦2段統一）】
+   ========================================================= */
 function setOrderMessage(msg, isInteractive = false, badgeType = 'player') {
   const line1 = document.getElementById('order-line-primary');
   const line2 = document.getElementById('order-line-sub');
@@ -2788,6 +2837,7 @@ function setOrderMessage(msg, isInteractive = false, badgeType = 'player') {
   if (banner) banner.className = `order-message-banner ${isInteractive ? 'hint-focus' : ''}`;
   if (badge) {
     badge.className = `order-tag-badge badge-tag-${badgeType}`;
+
     if (badgeType === 'hint' || badgeType === 'hint-awakened') {
       badge.style.display = 'none';
       if (faceBox) {
@@ -2796,22 +2846,32 @@ function setOrderMessage(msg, isInteractive = false, badgeType = 'player') {
         if (imgBox) imgBox.innerHTML = getStrategistFaceHtml(p.strategistImgId);
         if (nameTag) nameTag.textContent = p.strategistShort;
       }
-    } else if (badgeType === 'exhibition') {
-      badge.style.display = 'none';
-      if (faceBox) {
-        faceBox.style.display = 'flex';
-        if (imgBox) imgBox.innerHTML = getGunbaiIconHtml();
-        if (nameTag) nameTag.textContent = '公儀';
-      }
     } else {
       if (faceBox) faceBox.style.display = 'none';
       badge.style.display = 'flex';
-      if (badgeType === 'player') { row1.textContent = '自軍'; row2.textContent = '手番'; }
-      else if (badgeType === 'enemy') { row1.textContent = '敵将'; row2.textContent = '思案'; }
-      else if (badgeType === 'alert') { row1.textContent = '危急'; row2.textContent = '伝令'; }
-      else if (badgeType === 'settle') { row1.textContent = '合戦'; row2.textContent = '決着'; }
-      else if (badgeType === 'replay') { row1.textContent = '合戦'; row2.textContent = '再現'; }
-      else { row1.textContent = '伝令'; row2.textContent = '高札'; }
+
+      if (badgeType === 'player') {
+        row1.textContent = '自軍';
+        row2.textContent = '手番';
+      } else if (badgeType === 'enemy') {
+        row1.textContent = '敵将';
+        row2.textContent = '思案';
+      } else if (badgeType === 'exhibition') {
+        row1.textContent = '公儀';
+        row2.textContent = '観戦';
+      } else if (badgeType === 'alert') {
+        row1.textContent = '危急';
+        row2.textContent = '伝令';
+      } else if (badgeType === 'settle') {
+        row1.textContent = '合戦';
+        row2.textContent = '決着';
+      } else if (badgeType === 'replay') {
+        row1.textContent = '合戦';
+        row2.textContent = '再現';
+      } else {
+        row1.textContent = '伝令';
+        row2.textContent = '高札';
+      }
     }
   }
 }
@@ -2933,7 +2993,7 @@ function startBattleAfterFurigoma(firstTurn) {
 }
 
 /* =========================================================
-   【AI思考エンジン連携制御：案C（先手読み上げ完了待機連動）】
+   【AI思考エンジン連携制御：もぐらたたき根絶ステート管理 ＆ 音声待機リミット】
    ========================================================= */
 function scheduleAiMove() {
   if (isGameOver || turn !== 'AI') return;
@@ -2947,6 +3007,17 @@ function scheduleAiMove() {
     hashHistory: getHashHistoryList(),
     isExhibition: false, targetOwner: 'AI', timeLimit: 8500
   };
+
+  // 通常AIハードタイムアウト安全弁（9.5秒で強制解決）
+  clearAiHardTimeout();
+  aiHardTimeoutTimer = setTimeout(() => {
+    if (!isGameOver && turn === 'AI' && isAiThinking) {
+      const legals = getLegalMoves('AI');
+      if (legals.length > 0) {
+        onWorkerMessage({ data: { type: 'done', bestMove: legals[0], depth: 1, targetDepth: 1 } });
+      }
+    }
+  }, 9500);
 
   if (aiWorker) {
     aiWorker.postMessage(payload);
@@ -2962,6 +3033,7 @@ function scheduleAiMove() {
 function onWorkerMessage(e) {
   const data = e.data;
   if (data.type === 'done') {
+    clearAiHardTimeout();
     if (isGameOver) { isAiThinking = false; return; }
 
     const now = Date.now();
@@ -2969,13 +3041,21 @@ function onWorkerMessage(e) {
     const minWait = 1100;
     const remainWait = Math.max(0, minWait - elapsed);
 
-    // 案C：先手の読み上げ完了Promiseおよび思考タイマーが共に満たされるのを待機
-    Promise.all([
+    // 案C安全弁：音声読み上げPromiseに最大1.8秒のタイムアウトレースを適用し、音声スタックによる永久フリーズを根絶
+    const safeKifuVoicePromise = Promise.race([
       currentKifuVoicePromise,
+      new Promise(res => setTimeout(res, 1800))
+    ]);
+
+    Promise.all([
+      safeKifuVoicePromise,
       new Promise(res => setTimeout(res, remainWait))
     ]).then(() => {
       isAiThinking = false;
-      if (isGameOver || turn !== 'AI') return;
+
+      // 【根本治療】：御前試合なら先手・後手問わず常に着手、通常対局ならAI手番（'AI'）の時のみ着手
+      const isLegitimateAiTurn = isExhibitionActive ? (!isGameOver) : (!isGameOver && turn === 'AI');
+      if (!isLegitimateAiTurn) return;
 
       if (data.bestMove) {
         applyMove(data.bestMove, { depth: data.depth, targetDepth: data.targetDepth, timeSpentMs: Date.now() - turnStartTime });
@@ -3075,6 +3155,7 @@ function undoMove() {
   playUiClickSound();
 
   stopTurnTimer();
+  clearAiHardTimeout();
   clearBoardSelection();
   clearTacticsHint();
 
@@ -3134,10 +3215,12 @@ function surrenderGame() {
   clearBoardSelection();
   clearTacticsHint();
   stopTurnTimer();
+  clearAiHardTimeout();
   stopExhibitionTimer();
   updateTurnFocus(null);
   updateButtonStates();
 
+  settledWinnerOwner = 'AI';
   showWarlordResultPlaque('AI');
   saveBattleRecord('lose', '投了');
 
@@ -3226,7 +3309,7 @@ function cycleReplaySpeed() {
 }
 
 /* =========================================================
-   合戦絵巻モーダル制御
+   【合戦絵巻モーダル制御（金タイトルバッジ動的連動化）】
    ========================================================= */
 function updateKifuModalLive() {
   const isPlayerSente = (battleStartTurn === 'PLAYER');
@@ -3260,8 +3343,51 @@ function updateKifuModalLive() {
   if (pOutcomePlaque) pOutcomePlaque.style.display = 'none';
   if (eOutcomePlaque) eOutcomePlaque.style.display = 'none';
 
+  // 【合戦絵巻最上部・金タイトル小判札バッジの完全動的連動】
+  const statusBadgeEl = document.getElementById('kifu-modal-status-badge');
+  const diffPct = pPct - aiPct;
+
+  if (statusBadgeEl) {
+    if (isGameOver) {
+      const isPlayerWin = (settledWinnerOwner === 'PLAYER') || (!settledWinnerOwner && pPct > aiPct);
+      const isDraw = (settledWinnerOwner === 'DRAW');
+
+      if (isDraw) {
+        statusBadgeEl.textContent = '⚖【千日手】痛み分けの引き分け';
+        statusBadgeEl.style.color = '#ffeb3b';
+      } else if (isExhibitionActive) {
+        const winnerData = isPlayerWin ? p : e;
+        statusBadgeEl.textContent = `🏆【決着】${winnerData.name}の御前栄誉`;
+        statusBadgeEl.style.color = '#ffd700';
+      } else if (isPlayerWin) {
+        statusBadgeEl.textContent = '🏆【大勝】天下平定の凱歌';
+        statusBadgeEl.style.color = '#ffd700';
+      } else {
+        statusBadgeEl.textContent = '⚔【無念】本陣陥落の刻';
+        statusBadgeEl.style.color = '#ff5252';
+      }
+    } else {
+      if (diffPct >= 28) {
+        statusBadgeEl.textContent = '🔥【勝勢】敵本陣包囲網完成';
+        statusBadgeEl.style.color = '#ffd700';
+      } else if (diffPct >= 12) {
+        statusBadgeEl.textContent = '⚔【優勢】我が軍怒涛の進撃';
+        statusBadgeEl.style.color = '#a5d6a7';
+      } else if (diffPct <= -28) {
+        statusBadgeEl.textContent = '⚠️【敗勢】本陣防衛急務';
+        statusBadgeEl.style.color = '#ff5252';
+      } else if (diffPct <= -12) {
+        statusBadgeEl.textContent = '🛡【劣勢】堅陣防戦の秋';
+        statusBadgeEl.style.color = '#ffb74d';
+      } else {
+        statusBadgeEl.textContent = '五分五分の総力戦';
+        statusBadgeEl.style.color = '#ffeb3b';
+      }
+    }
+  }
+
   if (isGameOver) {
-    const isPlayerWin = (pPct > aiPct);
+    const isPlayerWin = (settledWinnerOwner === 'PLAYER') || (!settledWinnerOwner && pPct > aiPct);
     const winTxt = isExhibitionActive ? '🏆【御前勝者】' : '🏆【大勝利】';
     const loseTxt = isExhibitionActive ? '⚔【御前敗者】' : '⚔【本陣陥落】';
 
@@ -3285,7 +3411,7 @@ function updateKifuModalLive() {
       if (pOutcomePlaque) {
         pOutcomePlaque.textContent = loseTxt;
         pOutcomePlaque.className = 'kifu-outcome-crown-plaque crown-lose';
-        eOutcomePlaque.style.display = 'inline-flex';
+        pOutcomePlaque.style.display = 'inline-flex';
       }
     }
   }
@@ -3698,6 +3824,21 @@ function executeExhibitionStep() {
 
   const timeLimit = EXHIBITION_TIME_LIMITS[exhibitionSpeed] || 8500;
 
+  // 御前試合思考ハードタイムアウト安全弁（規定時間＋1.2秒で強制着手実行）
+  clearAiHardTimeout();
+  aiHardTimeoutTimer = setTimeout(() => {
+    if (isExhibitionActive && !isGameOver && isAiThinking) {
+      const legals = getLegalMoves(turn);
+      if (legals.length > 0) {
+        if (INSTRUCTORS_DATA[currentTargetKey]) {
+          handleExternalWorkerMessage({ data: { type: 'done', bestMove: legals[0], depth: 1, targetDepth: 1, timeSpentMs: timeLimit } });
+        } else {
+          onWorkerMessage({ data: { type: 'done', bestMove: legals[0], depth: 1, targetDepth: 1, timeSpentMs: timeLimit } });
+        }
+      }
+    }
+  }, timeLimit + 1200);
+
   if (INSTRUCTORS_DATA[currentTargetKey]) {
     const inst = INSTRUCTORS_DATA[currentTargetKey];
     if (externalAiWorker) {
@@ -3752,10 +3893,16 @@ function executeExhibitionStep() {
 
 function handleExternalWorkerMessage(e) {
   const data = e.data;
+  clearAiHardTimeout();
   if (!isExhibitionActive || isGameOver) return;
 
-  // 案C：直前の読み上げが完了するのを待機
-  currentKifuVoicePromise.then(() => {
+  // 案C安全弁：音声読み上げPromiseに最大1.8秒のタイムアウトレースを適用
+  const safeKifuVoicePromise = Promise.race([
+    currentKifuVoicePromise,
+    new Promise(res => setTimeout(res, 1800))
+  ]);
+
+  safeKifuVoicePromise.then(() => {
     isAiThinking = false;
     if (!isExhibitionActive || isGameOver) return;
 
@@ -3771,6 +3918,7 @@ function stopExhibition() {
   playUiClickSound();
   stopExhibitionTimer();
   stopTurnTimer();
+  clearAiHardTimeout();
   clearBoardSelection();
   clearTacticsHint();
   isAiThinking = false;
