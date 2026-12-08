@@ -1,5 +1,5 @@
 
-/* [稼働Ver 作業版 Rev.4] 駒台マージン隙間確保・駒文字サイズ重心補正・移動可能マス視認性刷新 */
+/* [稼働Ver 作業版 Rev.5] タブレット盤面余白黄金比率調律・駒台重なり物理根絶・公儀バッジ意匠適正化 */
 
 @import url('https://fonts.googleapis.com/css2?family=Klee+One:wght@600;900&family=Shippori+Mincho:wght@700;900&family=Yuji+Boku&display=swap');
 
@@ -642,17 +642,19 @@ button:disabled,
 }
 
 /* =========================================================
-   【将棋盤フレーム：アスペクト比 1:1 固定＆絶対不動設計】
+   【将棋盤フレーム：親領域100%自動収縮＆アスペクト比 1:1 保護設計】
    ========================================================= */
 .board-wrapper {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   min-height: 0; min-width: 0; position: relative; padding: 0;
+  max-height: 100%; max-width: 100%;
 }
 .shogi-board-frame {
   display: flex; flex-direction: column; background: var(--border-frame);
   border: 2px solid #cca135; border-radius: 4px; padding: 1px;
   box-shadow: 0 4px 14px rgba(0,0,0,0.98), inset 0 0 8px rgba(0,0,0,0.95);
   flex-shrink: 0; position: relative; box-sizing: border-box !important;
+  aspect-ratio: 1 / 1;
 }
 .shogi-board-frame::after {
   content: ''; position: absolute; inset: 1px; border: 1px solid rgba(255, 215, 0, 0.4); pointer-events: none; border-radius: 2px;
@@ -846,7 +848,11 @@ button:disabled,
 .badge-tag-alert { background: linear-gradient(180deg, #9e1414 0%, #3d0505 100%); border-color: #ff6b6b; color: #ffffff; }
 .badge-tag-settle { background: linear-gradient(180deg, #7a5015 0%, #301f05 100%); border-color: #ffd700; color: #fff3a8; }
 .badge-tag-replay { background: linear-gradient(180deg, #59196b 0%, #200729 100%) !important; border-color: #ffd700 !important; color: #fce8ff !important; }
-.badge-tag-exhibition { background: linear-gradient(180deg, #1b283d 0%, #0a1324 100%) !important; border-color: #ffd700 !important; color: #ffe6aa !important; }
+.badge-tag-exhibition {
+  background: linear-gradient(180deg, #1b283d 0%, #0a1324 100%) !important;
+  border-color: #ffd700 !important;
+  color: #ffe6aa !important;
+}
 
 .order-strategist-face {
   width: 32px; height: 34px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
@@ -858,6 +864,7 @@ button:disabled,
   position: relative; background: radial-gradient(circle at center, #301205 0%, #0d0401 100%);
 }
 .strategist-face-img-box img, .strategist-face-img-box svg { width: 100%; height: 100%; object-fit: cover; object-position: center 10%; display: block; }
+.strategist-face-name-tag,
 .strategist-name-tag {
   width: 100%; height: 11px; background: linear-gradient(180deg, #591e0a 0%, #260a02 100%);
   border-top: 1px solid #ffd700; font-size: 7.5px; font-weight: 900; color: #fff4ba; line-height: 11px; text-align: center; white-space: nowrap; font-family: var(--font-kaisho);
@@ -937,14 +944,14 @@ button:disabled,
    レスポンシブ配置設計（タブレット・PC ＆ スマートフォン）
    ========================================================= */
 
-/* タブレット・PC（幅640px以上）：持ち駒台と武将ゾーンの重なり完全根絶・完全独立レイアウト */
+/* タブレット・PC（幅640px以上）：持ち駒台と武将ゾーンの重なり完全根絶・親領域自動収縮 */
 @media (min-width: 640px) {
   .desktop-tablet-only { display: flex !important; }
   .mobile-only { display: none !important; }
 
   .battle-section-top {
     width: 100%; display: flex; flex-direction: row; align-items: stretch; gap: 8px;
-    min-height: 74px; flex-shrink: 0; margin-bottom: 5px;
+    min-height: 74px; flex-shrink: 0; margin-bottom: 3px;
   }
   
   .battle-section-top .dock-enemy {
@@ -986,17 +993,21 @@ button:disabled,
   }
 
   .battle-section-middle {
-    width: 100%; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative;
-    gap: 4px;
+    width: 100%; flex: 1 1 0 !important; min-height: 0 !important; min-width: 0 !important;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative;
+    gap: 2px; overflow: hidden;
   }
   
+  /* 【黄金比率適正化】：上下固定領域（約510px）を確実に除外し、絶対に上下セクションと衝突しない */
   .shogi-board-frame {
-    width: min(calc(100vw - 32px), calc(100dvh - 355px), 530px) !important;
-    height: min(calc(100vw - 32px), calc(100dvh - 355px), 530px) !important;
+    width: min(calc(100vw - 32px), calc(100dvh - 510px), 480px) !important;
+    height: min(calc(100vw - 32px), calc(100dvh - 510px), 480px) !important;
+    max-height: 100% !important;
+    margin: 0 auto !important;
   }
 
   #replay-bar-slot-tablet {
-    width: 100%; max-width: 530px; height: 28px !important; min-height: 28px !important; max-height: 28px !important;
+    width: 100%; max-width: 480px; height: 26px !important; min-height: 26px !important; max-height: 26px !important;
     margin-top: 2px;
   }
   #replay-controls-tablet {
@@ -1005,7 +1016,7 @@ button:disabled,
 
   .battle-section-bottom {
     width: 100%; display: flex; flex-direction: row; align-items: stretch; gap: 8px;
-    min-height: 74px; flex-shrink: 0; margin-top: 5px;
+    min-height: 74px; flex-shrink: 0; margin-top: 3px;
   }
   
   .battle-section-bottom .player-dock-row {
