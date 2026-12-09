@@ -1,4 +1,5 @@
-// [稼働Ver 作業版 Rev.8] Ver 1.1.4戦況グラフ終局時平坦化バグ根本根絶・支配率純粋関数化・スナップショット永続化
+
+// [稼働Ver 作業版 Rev.10] Ver 1.1.6戦況グラフ支配率パーセント表示クランプ調律・マイナス値根絶・終局格調テキスト統一
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -674,33 +675,38 @@ function getAiMaxTroops() {
 }
 
 /* =========================================================
-   【純粋関数化：勢力支配率計算エンジン（外部状態汚染完全根絶）】
+   【純粋関数化：勢力支配率計算エンジン（加速度型ダイナミック調律版）】
    ========================================================= */
 function calculateTroopsPercentages(bd, hd, stepNum = 0) {
   if (!bd || !hd) return { pPct: 50, aiPct: 50 };
 
-  const isEndGame = (stepNum >= 35) || isCheckState('PLAYER', bd) || isCheckState('AI', bd);
+  const isCheckP = isCheckState('PLAYER', bd);
+  const isCheckAi = isCheckState('AI', bd);
+  const isEndGame = (stepNum >= 30) || isCheckP || isCheckAi;
 
+  // 1. 駒の損得（持ち駒による相手への打撃度）
   let pLostPoints = 0, aiLostPoints = 0;
-  for (const c in (hd.AI || {})) pLostPoints += (hd.AI[c] || 0) * (PIECE_WEIGHTS[c] || 1.5);
-  for (const c in (hd.PLAYER || {})) aiLostPoints += (hd.PLAYER[c] || 0) * (PIECE_WEIGHTS[c] || 1.5);
+  for (const c in (hd.AI || {})) pLostPoints += (hd.AI[c] || 0) * (PIECE_WEIGHTS[c] || 1.5) * 1.6;
+  for (const c in (hd.PLAYER || {})) aiLostPoints += (hd.PLAYER[c] || 0) * (PIECE_WEIGHTS[c] || 1.5) * 1.6;
 
+  // 2. 敵陣突破・成駒（龍・馬・と金・成香・成桂・成銀）の前線進出度
   for (let r = 0; r < 9; r++) {
     for (let c = 0; c < 9; c++) {
       const p = bd[r][c];
       if (!p) continue;
       if (p.owner === 'PLAYER') {
-        if (p.code === 'RY') aiLostPoints += 7;
-        else if (p.code === 'UM') aiLostPoints += 5;
-        else if (r <= 2 && PROMOTED_PIECES.includes(p.code)) aiLostPoints += 3;
+        if (p.code === 'RY') aiLostPoints += 12;
+        else if (p.code === 'UM') aiLostPoints += 9;
+        else if (r <= 2 && PROMOTED_PIECES.includes(p.code)) aiLostPoints += 6;
       } else {
-        if (p.code === 'RY') pLostPoints += 7;
-        else if (p.code === 'UM') pLostPoints += 5;
-        else if (r >= 6 && PROMOTED_PIECES.includes(p.code)) pLostPoints += 3;
+        if (p.code === 'RY') pLostPoints += 12;
+        else if (p.code === 'UM') pLostPoints += 9;
+        else if (r >= 6 && PROMOTED_PIECES.includes(p.code)) pLostPoints += 6;
       }
     }
   }
 
+  // 3. 玉将包囲度・逃げ道の狭さ・周囲の敵包囲軍
   let pSiegePenalty = 0, aiSiegePenalty = 0;
   const pKing = findKing('PLAYER', bd);
   const aiKing = findKing('AI', bd);
@@ -718,8 +724,9 @@ function calculateTroopsPercentages(bd, hd, stepNum = 0) {
         }
       }
     }
-    if (escapes <= 2) pSiegePenalty += 15;
-    pSiegePenalty += surroundingEnemies * 6;
+    if (escapes <= 1) pSiegePenalty += 28;
+    else if (escapes <= 2) pSiegePenalty += 18;
+    pSiegePenalty += surroundingEnemies * 8;
   }
 
   if (aiKing) {
@@ -735,21 +742,34 @@ function calculateTroopsPercentages(bd, hd, stepNum = 0) {
         }
       }
     }
-    if (escapes <= 2) aiSiegePenalty += 15;
-    aiSiegePenalty += surroundingEnemies * 6;
+    if (escapes <= 1) aiSiegePenalty += 28;
+    else if (escapes <= 2) aiSiegePenalty += 18;
+    aiSiegePenalty += surroundingEnemies * 8;
   }
 
-  if (isCheckState('PLAYER', bd)) pLostPoints += 20;
-  if (isCheckState('AI', bd)) aiLostPoints += 20;
+  // 4. 王手状態の強烈なダメージ（防御を強制される局面）
+  if (isCheckP) pLostPoints += 25;
+  if (isCheckAi) aiLostPoints += 25;
 
   if (isEndGame) {
-    pLostPoints += pSiegePenalty;
-    aiLostPoints += aiSiegePenalty;
+    pLostPoints += pSiegePenalty * 1.3;
+    aiLostPoints += aiSiegePenalty * 1.3;
+  } else {
+    pLostPoints += pSiegePenalty * 0.5;
+    aiLostPoints += aiSiegePenalty * 0.5;
   }
 
-  const basePoints = (typeof TOTAL_FORCE_POINTS === 'number' && TOTAL_FORCE_POINTS > 0) ? TOTAL_FORCE_POINTS : 100;
-  let pPct = Math.max(25, Math.min(100, Math.round(100 - (pLostPoints / basePoints) * 75)));
-  let aiPct = Math.max(25, Math.min(100, Math.round(100 - (aiLostPoints / basePoints) * 75)));
+  // 5. 手数進行に応じた加速度スケーリング（序盤は品格ある互角、中終盤で大きく躍動）
+  const rawDiff = aiLostPoints - pLostPoints; // プラスならPLAYER優勢、マイナスならAI優勢
+  let progressFactor = 0.55; // 序盤（1〜12手）は緩やか（45〜55%）
+  if (stepNum > 35) progressFactor = 1.35; // 終盤は急激に差が開く（80〜90%超）
+  else if (stepNum > 18) progressFactor = 0.95; // 中盤白兵戦（60〜75%）
+  else if (stepNum > 12) progressFactor = 0.75;
+
+  const scaledDiff = rawDiff * progressFactor;
+  let pPct = Math.round(50 + (scaledDiff * 1.25));
+  pPct = Math.max(5, Math.min(95, pPct)); // 数学的安全クランプ（最大95%〜最小5%）
+  let aiPct = 100 - pPct;
 
   return { pPct, aiPct };
 }
@@ -1122,7 +1142,7 @@ function checkSennichite(targetNextTurn = turn) {
     const gData = isExhibitionActive ? getTargetAIData(exhibitionGoteTarget) : null;
 
     if (stepsInCycle >= 6 && playerAlwaysChecking && !aiAlwaysChecking) {
-      currentSnap.pPct = 20; currentSnap.aiPct = 85; currentSnap.evalScore = -65;
+      currentSnap.pPct = 5; currentSnap.aiPct = 95; currentSnap.evalScore = -90;
       if (isExhibitionActive) {
         triggerCutin(`先手・${sData.name}の連続王手反則！ 後手の勝利！`, true);
         setOrderMessage({ line1: `【御前試合 決着】先手の連続王手千日手違反に候！`, line2: `後手・<b>${gData.name}</b>の反則勝ちとなりました！` }, false, 'settle');
@@ -1135,7 +1155,7 @@ function checkSennichite(targetNextTurn = turn) {
         saveBattleRecord('lose', '反則負け');
       }
     } else if (stepsInCycle >= 6 && aiAlwaysChecking && !playerAlwaysChecking) {
-      currentSnap.pPct = 85; currentSnap.aiPct = 20; currentSnap.evalScore = 65;
+      currentSnap.pPct = 95; currentSnap.aiPct = 5; currentSnap.evalScore = 90;
       if (isExhibitionActive) {
         triggerCutin(`後手・${gData.name}の連続王手反則！ 先手の勝利！`, true);
         setOrderMessage({ line1: `【御前試合 決着】後手の連続王手千日手違反に候！`, line2: `先手・<b>${sData.name}</b>の反則勝ちとなりました！` }, false, 'settle');
@@ -2740,13 +2760,13 @@ function handleCheckmate(winnerOwner) {
   settledWinnerOwner = winnerOwner;
   const isPlayerWin = (winnerOwner === 'PLAYER');
 
-  // 最終手スナップショットの決着スコア確定反映
+  // 最終手スナップショットの決着スコア適正反映（勝者95% / 敗者5% の圧倒的決着値を焼き付け）
   if (historyStates.length > 0) {
     const finalSnap = historyStates[historyStates.length - 1];
     if (isPlayerWin) {
-      finalSnap.pPct = 85; finalSnap.aiPct = 20; finalSnap.evalScore = 65;
+      finalSnap.pPct = 95; finalSnap.aiPct = 5; finalSnap.evalScore = 90;
     } else {
-      finalSnap.pPct = 20; finalSnap.aiPct = 85; finalSnap.evalScore = -65;
+      finalSnap.pPct = 5; finalSnap.aiPct = 95; finalSnap.evalScore = -90;
     }
   }
 
@@ -3255,10 +3275,10 @@ function surrenderGame() {
 
   settledWinnerOwner = 'AI';
 
-  // 投了時の最終手スナップショットの敗北スコア確定反映
+  // 投了時の最終手スナップショットの敗北スコア確定反映（勝者95% / 敗者5%）
   if (historyStates.length > 0) {
     const finalSnap = historyStates[historyStates.length - 1];
-    finalSnap.pPct = 20; finalSnap.aiPct = 85; finalSnap.evalScore = -65;
+    finalSnap.pPct = 5; finalSnap.aiPct = 95; finalSnap.evalScore = -90;
   }
 
   showWarlordResultPlaque('AI');
@@ -3531,6 +3551,11 @@ function openKifuModal() {
   stopAutoReplay();
   clearBoardSelection();
 
+  // 過去局面鑑賞中（isReviewingPast）でない限り、最新局面（最終手）へ確実にフォーカスを合わせる
+  if (!isReviewingPast() && historyStates.length > 0) {
+    reviewingIndex = historyStates.length - 1;
+  }
+
   const isPlayerSente = (battleStartTurn === 'PLAYER');
   let p = null, e = null;
 
@@ -3603,7 +3628,7 @@ function closeKifuModal() {
 }
 
 /* =========================================================
-   【戦況推移グラフ描画（スナップショット確定値ダイレクトプロット）】
+   【戦況推移グラフ描画（スナップショット確定値ダイレクトプロット ＆ パーセント安全クランプ調律版）】
    ========================================================= */
 function drawTerritoryChart() {
   const cvs = document.getElementById('chart-canvas');
@@ -3689,15 +3714,34 @@ function drawTerritoryChart() {
   ctx.fill();
   ctx.stroke();
 
+  // 【支配率パーセント数値の数学的安全クランプ（最大95%〜最小5%、マイナス値・100%超を完全根絶）】
   const topEl = document.getElementById('chart-eval-num-top');
   const btmEl = document.getElementById('chart-eval-num-bottom');
-  const lastPt = points[points.length - 1];
-  const playerDominancePct = Math.round(50 + (lastPt.diff / 150) * 100);
+  const activeSnap = historyStates[activeIdx] || points[activeIdx];
+
+  let rawPlayerPct = (typeof activeSnap.pPct === 'number') 
+    ? activeSnap.pPct 
+    : Math.round(50 + (activePt.diff / 150) * 100);
+
+  // 厳格な安全クランプ（5%〜95%）
+  const playerDominancePct = Math.max(5, Math.min(95, rawPlayerPct));
   const enemyDominancePct = 100 - playerDominancePct;
 
-  if (topEl) topEl.textContent = `後手側支配 ${enemyDominancePct}%`;
+  if (topEl) {
+    let enemyNotice = '';
+    if (isGameOver && activeIdx === points.length - 1) {
+      enemyNotice = (settledWinnerOwner === 'AI') ? '（天下平定！）' : '（本陣陥落）';
+    }
+    topEl.textContent = `後手側支配 ${enemyDominancePct}% ${enemyNotice}`;
+  }
+
   if (btmEl) {
-    const advNotice = playerDominancePct >= 65 ? '（本陣へ肉薄！）' : (playerDominancePct <= 35 ? '（本陣防衛急務！）' : '（互角）');
+    let advNotice = '';
+    if (isGameOver && activeIdx === points.length - 1) {
+      advNotice = (settledWinnerOwner === 'PLAYER') ? '（天下平定！）' : '（本陣陥落）';
+    } else {
+      advNotice = playerDominancePct >= 65 ? '（本陣へ肉薄！）' : (playerDominancePct <= 35 ? '（本陣防衛急務！）' : '（互角）');
+    }
     btmEl.textContent = `先手側支配 ${playerDominancePct}% ${advNotice}`;
   }
 }
