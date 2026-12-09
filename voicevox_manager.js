@@ -1,8 +1,8 @@
-// [稼働Ver 作業版 Rev.3] 対局音声連動化・VOICEVOX未接続環境での棋譜声ボタントグル保護
+// [稼働Ver 作業版 Rev.4] Tailscale網クロスデバイスVOICEVOX動的自動検知・疎通判定強化
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    VOICEVOX音声統括 ＆ Gemini兵法調律モジュール (voicevox_manager.js)
-   【厳選十傑話者 ＆ 先手後手個別朗読 ＆ 先行合成パイプライン ＆ PC/スマホ自動判定】
+   【厳選十傑話者 ＆ 先手後手個別朗読 ＆ 先行合成パイプライン ＆ Tailscale/PC/スマホ自動判定】
    ========================================================= */
 
 (function(global) {
@@ -72,7 +72,27 @@
 
   let isConnected = false;
   let voicevoxVersion = '';
-  let apiBaseUrl = 'http://127.0.0.1:50021';
+
+  // Tailscale等のアクセス元ホスト自動検出による初期URL構築
+  function detectDefaultBaseUrl() {
+    try {
+      const savedCustom = localStorage.getItem('shogi_voicevox_custom_url');
+      if (savedCustom && savedCustom.trim()) {
+        let u = savedCustom.trim();
+        if (u.endsWith('/')) u = u.slice(0, -1);
+        return u;
+      }
+      if (typeof window !== 'undefined' && window.location && window.location.hostname) {
+        const host = window.location.hostname;
+        if (host !== 'localhost' && host !== '127.0.0.1' && host !== '') {
+          return `http://${host}:50021`;
+        }
+      }
+    } catch (e) {}
+    return 'http://127.0.0.1:50021';
+  }
+
+  let apiBaseUrl = detectDefaultBaseUrl();
 
   // 3系統の厳選話者ID（初期設定）
   let speakerRoles = {
@@ -116,7 +136,7 @@
   }
 
   // =========================================================
-  // 3. 通信・接続確認
+  // 3. 通信・接続確認（Tailscale動的自動判定対応）
   // =========================================================
 
   function getApiBaseUrl() {
@@ -124,13 +144,46 @@
   }
 
   function setApiBaseUrl(url) {
+    if (!url) return;
     if (url.endsWith('/')) url = url.slice(0, -1);
     apiBaseUrl = url;
+    try {
+      localStorage.setItem('shogi_voicevox_custom_url', url);
+    } catch (e) {}
   }
 
   async function checkVoicevoxConnection() {
-    const endpoints = [apiBaseUrl, 'http://127.0.0.1:50021', 'http://localhost:50021'];
-    for (const url of endpoints) {
+    const candidateEndpoints = [];
+
+    // 1. 手動指定URL（LocalStorage保存値）
+    try {
+      const customUrl = localStorage.getItem('shogi_voicevox_custom_url');
+      if (customUrl && customUrl.trim()) {
+        let cu = customUrl.trim();
+        if (cu.endsWith('/')) cu = cu.slice(0, -1);
+        if (!candidateEndpoints.includes(cu)) candidateEndpoints.push(cu);
+      }
+    } catch (e) {}
+
+    // 2. ブラウザアクセス元ホスト（Tailscale IP / プライベートLAN IP）
+    if (typeof window !== 'undefined' && window.location && window.location.hostname) {
+      const host = window.location.hostname;
+      if (host && host !== 'localhost' && host !== '127.0.0.1') {
+        const remoteHostUrl = `http://${host}:50021`;
+        if (!candidateEndpoints.includes(remoteHostUrl)) candidateEndpoints.push(remoteHostUrl);
+      }
+    }
+
+    // 3. 現在設定中のURL
+    if (apiBaseUrl && !candidateEndpoints.includes(apiBaseUrl)) {
+      candidateEndpoints.push(apiBaseUrl);
+    }
+
+    // 4. ローカルフォールバック
+    if (!candidateEndpoints.includes('http://127.0.0.1:50021')) candidateEndpoints.push('http://127.0.0.1:50021');
+    if (!candidateEndpoints.includes('http://localhost:50021')) candidateEndpoints.push('http://localhost:50021');
+
+    for (const url of candidateEndpoints) {
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 2000);
@@ -160,9 +213,20 @@
       statusLamp.className = online ? 'status-lamp online' : 'status-lamp offline';
     }
     if (statusText) {
-      statusText.innerText = online 
-        ? `交信良好（VOICEVOX Ver ${voicevoxVersion} 稼働中）`
-        : `VOICEVOX未接続（PCローカル外：標準音声・駒音連動モード）`;
+      if (online) {
+        let isRemote = false;
+        try {
+          const u = new URL(apiBaseUrl);
+          if (u.hostname !== 'localhost' && u.hostname !== '127.0.0.1') {
+            isRemote = true;
+          }
+        } catch (e) {}
+
+        const connType = isRemote ? '遠隔交信良好（Tailscale/LAN接続' : '交信良好（VOICEVOX';
+        statusText.innerText = `${connType} Ver ${voicevoxVersion} 稼働中）`;
+      } else {
+        statusText.innerText = `VOICEVOX未接続（PCローカル外：標準音声・駒音連動モード）`;
+      }
     }
     if (kifuBtn) {
       kifuBtn.disabled = false; // 未接続時でも対局音声（駒音＋標準音声）トグルとして常時有効化
