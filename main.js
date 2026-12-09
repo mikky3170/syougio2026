@@ -1,5 +1,4 @@
-
-// [稼働Ver 作業版 Rev.7] 御前試合AI手番フリーズ根本解消・絵巻バッジ動的連動・勝敗軍師総括整合・安全タイムアウト
+// [稼働Ver 作業版 Rev.8] Ver 1.1.4戦況グラフ終局時平坦化バグ根本根絶・支配率純粋関数化・スナップショット永続化
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -407,6 +406,8 @@ function rebuildHistoryStatesFromMoves(moves = [], metrics = [], startTurn = 'PL
     inCheck: false,
     move: null,
     metrics: { timeSec: '0.0', depth: 0, targetDepth: 0 },
+    pPct: 50,
+    aiPct: 50,
     evalScore: 0
   });
 
@@ -428,14 +429,15 @@ function rebuildHistoryStatesFromMoves(moves = [], metrics = [], startTurn = 'PL
     const nextTurn = (m.owner === 'PLAYER') ? 'AI' : 'PLAYER';
     curTurn = nextTurn;
 
-    const { pPct, aiPct } = calculateTroopsPercentages(rBoard, rHands);
+    const currentStepNum = idx + 1;
+    const { pPct, aiPct } = calculateTroopsPercentages(rBoard, rHands, currentStepNum);
     const evalScore = pPct - aiPct;
     const hash = getBoardHash(rBoard, rHands, nextTurn);
     const inCheck = isCheckState(nextTurn, rBoard);
     const metric = metrics[idx] || { timeSec: '1.0', depth: 1, targetDepth: 1 };
 
     states.push({
-      step: idx + 1,
+      step: currentStepNum,
       board: cloneBoardState(rBoard),
       hands: JSON.parse(JSON.stringify(rHands)),
       turn: nextTurn,
@@ -443,6 +445,8 @@ function rebuildHistoryStatesFromMoves(moves = [], metrics = [], startTurn = 'PL
       inCheck: inCheck,
       move: m,
       metrics: metric,
+      pPct: pPct,
+      aiPct: aiPct,
       evalScore: evalScore
     });
   });
@@ -669,21 +673,17 @@ function getAiMaxTroops() {
   return WARLORDS_DATA[currentAiLevel]?.maxTroops || 3000;
 }
 
-function calculateTroopsPercentages(bd, hd) {
-  if (isGameOver) {
-    const pKingDead = checkGameOverState('PLAYER', bd) || (turn === 'PLAYER' && getLegalMoves('PLAYER').length === 0);
-    const aiKingDead = checkGameOverState('AI', bd) || (turn === 'AI' && getLegalMoves('AI').length === 0);
+/* =========================================================
+   【純粋関数化：勢力支配率計算エンジン（外部状態汚染完全根絶）】
+   ========================================================= */
+function calculateTroopsPercentages(bd, hd, stepNum = 0) {
+  if (!bd || !hd) return { pPct: 50, aiPct: 50 };
 
-    if (aiKingDead && !pKingDead) return { pPct: 85, aiPct: 20 };
-    if (pKingDead && !aiKingDead) return { pPct: 20, aiPct: 85 };
-  }
-
-  const totalMoves = getMoveCount();
-  const isEndGame = (totalMoves >= 35) || (isCheckState('PLAYER', bd) || isCheckState('AI', bd));
+  const isEndGame = (stepNum >= 35) || isCheckState('PLAYER', bd) || isCheckState('AI', bd);
 
   let pLostPoints = 0, aiLostPoints = 0;
-  for (const c in hd.AI) pLostPoints += (hd.AI[c] || 0) * (PIECE_WEIGHTS[c] || 1.5);
-  for (const c in hd.PLAYER) aiLostPoints += (hd.PLAYER[c] || 0) * (PIECE_WEIGHTS[c] || 1.5);
+  for (const c in (hd.AI || {})) pLostPoints += (hd.AI[c] || 0) * (PIECE_WEIGHTS[c] || 1.5);
+  for (const c in (hd.PLAYER || {})) aiLostPoints += (hd.PLAYER[c] || 0) * (PIECE_WEIGHTS[c] || 1.5);
 
   for (let r = 0; r < 9; r++) {
     for (let c = 0; c < 9; c++) {
@@ -747,8 +747,9 @@ function calculateTroopsPercentages(bd, hd) {
     aiLostPoints += aiSiegePenalty;
   }
 
-  let pPct = Math.max(25, Math.min(100, Math.round(100 - (pLostPoints / TOTAL_FORCE_POINTS) * 75)));
-  let aiPct = Math.max(25, Math.min(100, Math.round(100 - (aiLostPoints / TOTAL_FORCE_POINTS) * 75)));
+  const basePoints = (typeof TOTAL_FORCE_POINTS === 'number' && TOTAL_FORCE_POINTS > 0) ? TOTAL_FORCE_POINTS : 100;
+  let pPct = Math.max(25, Math.min(100, Math.round(100 - (pLostPoints / basePoints) * 75)));
+  let aiPct = Math.max(25, Math.min(100, Math.round(100 - (aiLostPoints / basePoints) * 75)));
 
   return { pPct, aiPct };
 }
@@ -758,9 +759,13 @@ function updateWarlordQuotes() {
   const aiQuoteEl = document.getElementById('ai-quote-disp');
   if (!pQuoteEl || !aiQuoteEl) return;
 
-  const curBoard = (reviewingIndex >= 0 && historyStates[reviewingIndex]) ? historyStates[reviewingIndex].board : board;
-  const curHands = (reviewingIndex >= 0 && historyStates[reviewingIndex]) ? historyStates[reviewingIndex].hands : hands;
-  const { pPct, aiPct } = calculateTroopsPercentages(curBoard, curHands);
+  const currentSnap = (reviewingIndex >= 0 && historyStates[reviewingIndex]) 
+    ? historyStates[reviewingIndex] 
+    : (historyStates[historyStates.length - 1] || null);
+
+  const curBoard = currentSnap ? currentSnap.board : board;
+  const pPct = currentSnap ? currentSnap.pPct : 50;
+  const aiPct = currentSnap ? currentSnap.aiPct : 50;
 
   const playerInCheck = isCheckState('PLAYER', curBoard);
   const aiInCheck = isCheckState('AI', curBoard);
@@ -1038,7 +1043,8 @@ window.addEventListener('storage', function(e) {
         const pMax = getPlayerMaxTroops();
         const pDisp = document.getElementById('player-troops-disp');
         if (pDisp) {
-          const { pPct } = calculateTroopsPercentages(board, hands);
+          const latestSnap = historyStates[historyStates.length - 1] || null;
+          const pPct = latestSnap ? latestSnap.pPct : 50;
           const pCurrent = Math.round(pMax * (pPct / 100));
           pDisp.textContent = `${pCurrent.toLocaleString()} / ${pMax.toLocaleString()} 兵`;
         }
@@ -1116,6 +1122,7 @@ function checkSennichite(targetNextTurn = turn) {
     const gData = isExhibitionActive ? getTargetAIData(exhibitionGoteTarget) : null;
 
     if (stepsInCycle >= 6 && playerAlwaysChecking && !aiAlwaysChecking) {
+      currentSnap.pPct = 20; currentSnap.aiPct = 85; currentSnap.evalScore = -65;
       if (isExhibitionActive) {
         triggerCutin(`先手・${sData.name}の連続王手反則！ 後手の勝利！`, true);
         setOrderMessage({ line1: `【御前試合 決着】先手の連続王手千日手違反に候！`, line2: `後手・<b>${gData.name}</b>の反則勝ちとなりました！` }, false, 'settle');
@@ -1128,6 +1135,7 @@ function checkSennichite(targetNextTurn = turn) {
         saveBattleRecord('lose', '反則負け');
       }
     } else if (stepsInCycle >= 6 && aiAlwaysChecking && !playerAlwaysChecking) {
+      currentSnap.pPct = 85; currentSnap.aiPct = 20; currentSnap.evalScore = 65;
       if (isExhibitionActive) {
         triggerCutin(`後手・${gData.name}の連続王手反則！ 先手の勝利！`, true);
         setOrderMessage({ line1: `【御前試合 決着】後手の連続王手千日手違反に候！`, line2: `先手・<b>${sData.name}</b>の反則勝ちとなりました！` }, false, 'settle');
@@ -1142,6 +1150,7 @@ function checkSennichite(targetNextTurn = turn) {
         saveBattleRecord('win', '反則勝ち');
       }
     } else {
+      currentSnap.pPct = 50; currentSnap.aiPct = 50; currentSnap.evalScore = 0;
       triggerCutin('千日手！ 痛み分けの引き分け！');
       setOrderMessage('同一局面四回にて引き分け（痛み分け）に候。', false, 'alert');
       clearWarlordResultPlaques();
@@ -1233,7 +1242,7 @@ function initBoardState() {
   board[7][1] = {code:'KA',owner:'PLAYER'}; board[7][7] = {code:'HI',owner:'PLAYER'};
   board[8] = [{code:'KY',owner:'PLAYER'},{code:'KE',owner:'PLAYER'},{code:'GI',owner:'PLAYER'},{code:'KI',owner:'PLAYER'},{code:'OU',owner:'PLAYER'},{code:'KI',owner:'PLAYER'},{code:'GI',owner:'PLAYER'},{code:'KE',owner:'PLAYER'},{code:'KY',owner:'PLAYER'}];
 
-  // 第0手（初期配置スナップショット）
+  // 第0手（初期配置スナップショット：支配率50%完全固定）
   historyStates.push({
     step: 0,
     board: cloneBoardState(board),
@@ -1243,6 +1252,8 @@ function initBoardState() {
     inCheck: false,
     move: null,
     metrics: { timeSec: '0.0', depth: 0, targetDepth: 0 },
+    pPct: 50,
+    aiPct: 50,
     evalScore: 0
   });
 
@@ -1341,9 +1352,9 @@ function updateReviewModeUI() {
     sitBadge.className = 'situation-badge badge-gokaku';
     sitBadge.textContent = '【鑑賞】';
     const curStep = (reviewingIndex >= 0) ? reviewingIndex : (historyStates.length - 1);
-    const curBoard = (reviewingIndex >= 0 && historyStates[reviewingIndex]) ? historyStates[reviewingIndex].board : board;
-    const curHands = (reviewingIndex >= 0 && historyStates[reviewingIndex]) ? historyStates[reviewingIndex].hands : hands;
-    const { pPct, aiPct } = calculateTroopsPercentages(curBoard, curHands);
+    const curSnap = (reviewingIndex >= 0 && historyStates[reviewingIndex]) ? historyStates[reviewingIndex] : (historyStates[historyStates.length - 1] || null);
+    const pPct = curSnap ? curSnap.pPct : 50;
+    const aiPct = curSnap ? curSnap.aiPct : 50;
     const pCur = Math.round(getPlayerMaxTroops() * (pPct / 100));
     const aiCur = Math.round(getAiMaxTroops() * (aiPct / 100));
     sitText.textContent = `第${curStep}手 ［残存兵力：我が軍 ${pCur.toLocaleString()} 兵 vs 敵軍 ${aiCur.toLocaleString()} 兵］`;
@@ -1423,7 +1434,8 @@ function updateReplayStepDisplay(stepIdx, shouldPlaySound = false) {
   }
 
   const isEndStep = (stepIdx === historyStates.length - 1);
-  const { pPct, aiPct } = calculateTroopsPercentages(board, hands);
+  const pPct = snap.pPct || 50;
+  const aiPct = snap.aiPct || 50;
   const pCur = Math.round(getPlayerMaxTroops() * (pPct / 100));
   const aiCur = Math.round(getAiMaxTroops() * (aiPct / 100));
 
@@ -1623,9 +1635,13 @@ function generateStrategistEvaluationText() {
     eData = WARLORDS_DATA[currentAiLevel] || WARLORDS_DATA[1];
   }
 
-  const curBoard = (reviewingIndex >= 0 && historyStates[reviewingIndex]) ? historyStates[reviewingIndex].board : board;
-  const curHands = (reviewingIndex >= 0 && historyStates[reviewingIndex]) ? historyStates[reviewingIndex].hands : hands;
-  const { pPct, aiPct } = calculateTroopsPercentages(curBoard, curHands);
+  const currentSnap = (reviewingIndex >= 0 && historyStates[reviewingIndex]) 
+    ? historyStates[reviewingIndex] 
+    : (historyStates[historyStates.length - 1] || null);
+
+  const curBoard = currentSnap ? currentSnap.board : board;
+  const pPct = currentSnap ? currentSnap.pPct : 50;
+  const aiPct = currentSnap ? currentSnap.aiPct : 50;
   const totalMoves = (reviewingIndex >= 0) ? reviewingIndex : getMoveCount();
   const diffPct = pPct - aiPct;
 
@@ -2612,7 +2628,7 @@ document.getElementById('btn-promote-no').onclick = () => {
 };
 
 /* =========================================================
-   【指し手適用エンジン（駒音物理先行発声 ＆ 案C棋譜同期保持）】
+   【指し手適用エンジン（スナップショット支配率完全永続化）】
    ========================================================= */
 function applyMove(moveObj, moveMetrics = {}) {
   clearBoardSelection(); // 盤面遷移の入口で確実に移動可能マスを消去
@@ -2654,13 +2670,14 @@ function applyMove(moveObj, moveMetrics = {}) {
   const nextTurn = (moveObj.owner === 'PLAYER') ? 'AI' : 'PLAYER';
   turn = nextTurn;
 
-  const { pPct, aiPct } = calculateTroopsPercentages(board, hands);
+  const nextStepNum = historyStates.length;
+  const { pPct, aiPct } = calculateTroopsPercentages(board, hands, nextStepNum);
   const evalScore = pPct - aiPct;
   const hash = getBoardHash(board, hands, nextTurn);
   const inCheck = isCheckState(nextTurn, board);
 
   const newSnapshot = {
-    step: historyStates.length,
+    step: nextStepNum,
     board: cloneBoardState(board),
     hands: JSON.parse(JSON.stringify(hands)),
     turn: nextTurn,
@@ -2668,6 +2685,8 @@ function applyMove(moveObj, moveMetrics = {}) {
     inCheck: inCheck,
     move: moveObj,
     metrics: { timeSec: spentSec, depth: appliedDepth, targetDepth: appliedTargetDepth },
+    pPct: pPct,
+    aiPct: aiPct,
     evalScore: evalScore
   };
   historyStates.push(newSnapshot);
@@ -2720,6 +2739,17 @@ function handleCheckmate(winnerOwner) {
 
   settledWinnerOwner = winnerOwner;
   const isPlayerWin = (winnerOwner === 'PLAYER');
+
+  // 最終手スナップショットの決着スコア確定反映
+  if (historyStates.length > 0) {
+    const finalSnap = historyStates[historyStates.length - 1];
+    if (isPlayerWin) {
+      finalSnap.pPct = 85; finalSnap.aiPct = 20; finalSnap.evalScore = 65;
+    } else {
+      finalSnap.pPct = 20; finalSnap.aiPct = 85; finalSnap.evalScore = -65;
+    }
+  }
+
   showWarlordResultPlaque(winnerOwner);
 
   if (isExhibitionActive) {
@@ -2758,14 +2788,17 @@ function handleCheckmate(winnerOwner) {
   }
 
   renderBoard();
+  updateTroopsAndSituation();
   updateReviewModeUI();
 }
 
 function updateTroopsAndSituation() {
-  const curBoard = (reviewingIndex >= 0 && historyStates[reviewingIndex]) ? historyStates[reviewingIndex].board : board;
-  const curHands = (reviewingIndex >= 0 && historyStates[reviewingIndex]) ? historyStates[reviewingIndex].hands : hands;
+  const currentSnap = (reviewingIndex >= 0 && historyStates[reviewingIndex]) 
+    ? historyStates[reviewingIndex] 
+    : (historyStates[historyStates.length - 1] || null);
 
-  const { pPct, aiPct } = calculateTroopsPercentages(curBoard, curHands);
+  const pPct = currentSnap ? currentSnap.pPct : 50;
+  const aiPct = currentSnap ? currentSnap.aiPct : 50;
   const pMax = getPlayerMaxTroops();
   const aiMax = getAiMaxTroops();
 
@@ -3221,6 +3254,13 @@ function surrenderGame() {
   updateButtonStates();
 
   settledWinnerOwner = 'AI';
+
+  // 投了時の最終手スナップショットの敗北スコア確定反映
+  if (historyStates.length > 0) {
+    const finalSnap = historyStates[historyStates.length - 1];
+    finalSnap.pPct = 20; finalSnap.aiPct = 85; finalSnap.evalScore = -65;
+  }
+
   showWarlordResultPlaque('AI');
   saveBattleRecord('lose', '投了');
 
@@ -3231,6 +3271,7 @@ function surrenderGame() {
   }, false, 'settle');
 
   renderBoard();
+  updateTroopsAndSituation();
   updateReviewModeUI();
 }
 
@@ -3327,7 +3368,8 @@ function updateKifuModalLive() {
   const aiMax = getAiMaxTroops();
 
   const finalSnap = historyStates[historyStates.length - 1] || historyStates[0];
-  const { pPct, aiPct } = calculateTroopsPercentages(finalSnap.board, finalSnap.hands);
+  const pPct = (finalSnap && typeof finalSnap.pPct === 'number') ? finalSnap.pPct : 50;
+  const aiPct = (finalSnap && typeof finalSnap.aiPct === 'number') ? finalSnap.aiPct : 50;
 
   const pCurrent = Math.round(pMax * (pPct / 100));
   const aiCurrent = Math.round(aiMax * (aiPct / 100));
@@ -3560,6 +3602,9 @@ function closeKifuModal() {
   if (modalEl) modalEl.style.display = 'none';
 }
 
+/* =========================================================
+   【戦況推移グラフ描画（スナップショット確定値ダイレクトプロット）】
+   ========================================================= */
 function drawTerritoryChart() {
   const cvs = document.getElementById('chart-canvas');
   if (!cvs) return;
@@ -3595,9 +3640,12 @@ function drawTerritoryChart() {
 
   const count = historyStates.length;
   const step = w / Math.max(1, count - 1);
+
+  // スナップショットに完全永続化された確定値をダイレクトに読み出し（再計算による汚染を完全排除）
   const points = historyStates.map((snap, idx) => {
-    const { pPct, aiPct } = calculateTroopsPercentages(snap.board, snap.hands);
-    const diff = pPct - aiPct;
+    const pPct = (typeof snap.pPct === 'number') ? snap.pPct : 50;
+    const aiPct = (typeof snap.aiPct === 'number') ? snap.aiPct : 50;
+    const diff = (typeof snap.evalScore === 'number') ? snap.evalScore : (pPct - aiPct);
     const clampedDiff = Math.max(-75, Math.min(75, diff));
     const y = midY - (clampedDiff / 75) * (midY * 0.85);
     const x = idx * step;
@@ -3630,9 +3678,11 @@ function drawTerritoryChart() {
   ctx.stroke();
   ctx.shadowBlur = 0;
 
-  const lastPt = points[points.length - 1];
+  const activeIdx = (reviewingIndex >= 0 && reviewingIndex < points.length) ? reviewingIndex : (points.length - 1);
+  const activePt = points[activeIdx];
+
   ctx.beginPath();
-  ctx.arc(lastPt.x, lastPt.y, 5 * dpr, 0, Math.PI * 2);
+  ctx.arc(activePt.x, activePt.y, 5 * dpr, 0, Math.PI * 2);
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#ffd700';
   ctx.lineWidth = 2.5 * dpr;
@@ -3641,6 +3691,7 @@ function drawTerritoryChart() {
 
   const topEl = document.getElementById('chart-eval-num-top');
   const btmEl = document.getElementById('chart-eval-num-bottom');
+  const lastPt = points[points.length - 1];
   const playerDominancePct = Math.round(50 + (lastPt.diff / 150) * 100);
   const enemyDominancePct = 100 - playerDominancePct;
 
