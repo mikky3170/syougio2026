@@ -1,5 +1,4 @@
-
-/* [稼働Ver 作業版 Rev.5] タブレット盤面余白黄金比率調律・駒台重なり物理根絶・公儀バッジ意匠適正化 */
+/* [稼働Ver 作業版 Rev.7] 音響ヘッダー集約・戦況バーテキスト拡張・最下部スマートコマンドバー配置パターンA対応 */
 
 @import url('https://fonts.googleapis.com/css2?family=Klee+One:wght@600;900&family=Shippori+Mincho:wght@700;900&family=Yuji+Boku&display=swap');
 
@@ -175,7 +174,7 @@ button:disabled,
   animation: none !important;
 }
 
-/* 最上部ヘッダー＆4つの小判札ボタン */
+/* 最上部ヘッダー＆左右2段小判札ボタン（音響右側集約） */
 .top-header {
   width: 100%; max-width: min(99vw, 820px);
   height: clamp(44px, 5.6dvh, 52px);
@@ -204,6 +203,17 @@ button:disabled,
 .btn-book { background: linear-gradient(180deg, #704c16 0%, #301f05 100%); border-color: #ffd700; color: #fff2d6; }
 .btn-theme-switch { background: linear-gradient(180deg, #523112 0%, #241304 100%); border-color: #ffca28; color: #fff5c0; }
 .btn-snd { background: linear-gradient(180deg, #442554 0%, #1c0c24 100%); border-color: #c98eeb; color: #f5e4ff; }
+
+/* 右側集約：棋譜声ボタン（ヘッダー小判札規格化） */
+.header-right-col .btn-kifu-voice {
+  background: linear-gradient(180deg, #1f3a57 0%, #0d1e30 100%) !important;
+  border-color: #4da6ff !important;
+  color: #dcf0ff !important;
+}
+.header-right-col .btn-kifu-voice:hover {
+  background: linear-gradient(180deg, #2b4e73 0%, #132a42 100%) !important;
+  border-color: #ffffff !important;
+}
 
 .header-title-plaque {
   flex: 1; height: 100%; min-width: 0;
@@ -251,12 +261,12 @@ button:disabled,
   margin-top: 1px; text-shadow: 0 0.8px 0 rgba(255, 255, 255, 0.6);
 }
 
-/* ① 戦況評定スリムバー */
+/* ① 戦況評定スリムバー（テキスト領域大幅拡張） */
 .situation-banner {
   width: 100%; height: clamp(26px, 3.4dvh, 32px); min-height: 26px; max-height: 32px;
   background: linear-gradient(90deg, #1f0f06 0%, #44210c 50%, #1f0f06 100%);
   border: 1.3px solid #b88a32; border-radius: 4px;
-  display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 0 6px;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 6px;
   box-shadow: 0 2px 5px rgba(0,0,0,0.85); flex-shrink: 0; transition: background 0.3s ease;
 }
 .situation-label-group { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
@@ -278,26 +288,15 @@ button:disabled,
 
 .situation-text {
   font-size: clamp(9.2px, 1.4dvh, 11px); font-weight: 900; color: #fffbf0; line-height: 1.25;
-  flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 3px; text-shadow: 0 1px 2px #000;
+  flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; text-shadow: 0 1px 2px #000;
 }
 
 .btn-situation-kifu {
   font-family: var(--font-ui); font-size: clamp(9.2px, 1.4dvh, 10.8px) !important; font-weight: 900;
-  height: clamp(20px, 2.7dvh, 23px) !important; padding: 0 7px !important; border-radius: 3px; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  height: clamp(20px, 2.7dvh, 23px) !important; padding: 0 8px !important; border-radius: 3px; cursor: pointer; white-space: nowrap; flex-shrink: 0;
   background: linear-gradient(180deg, #704c16 0%, #301f05 100%) !important; border: 1.2px solid #ffd700 !important; color: #fff2d6 !important;
   line-height: 1; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 2px 4px rgba(0,0,0,0.85);
   text-shadow: 0 1px 2px rgba(0,0,0,0.9);
-}
-
-/* 案C：独立棋譜声トグルボタン */
-.btn-kifu-voice {
-  background: linear-gradient(180deg, #1f3a57 0%, #0d1e30 100%) !important;
-  border-color: #4da6ff !important;
-  color: #dcf0ff !important;
-}
-.btn-kifu-voice:hover {
-  background: linear-gradient(180deg, #2b4e73 0%, #132a42 100%) !important;
-  border-color: #ffffff !important;
 }
 
 /* 主ステージレイアウト */
@@ -919,21 +918,35 @@ button:disabled,
 }
 
 /* =========================================================
-   【最下部コマンドバー：高さ拡大 38px〜44px ＆ タップ感劇的向上】
+   【最下部コマンドバー：配置パターンA・フェーズ連動スマート設計】
    ========================================================= */
 .bottom-command-bar {
   width: 100%; max-width: min(99vw, 820px);
   height: clamp(38px, 5.0dvh, 44px) !important;
-  display: grid; grid-template-columns: 1fr 1fr 1.35fr 1fr 1fr 1fr; gap: 4px; padding: 2px 3px; flex-shrink: 0;
+  display: flex; align-items: stretch; justify-content: center; padding: 2px 3px; flex-shrink: 0;
   background: linear-gradient(180deg, rgba(22, 9, 3, 0.95) 0%, rgba(8, 3, 1, 0.98) 100%);
   border: 1.5px solid #8e6c31; border-radius: 5px; box-shadow: 0 -2px 6px rgba(0,0,0,0.9), 0 2px 6px rgba(0,0,0,0.95);
   box-sizing: border-box !important;
 }
+
+.cmd-bar-phase-group {
+  width: 100%; height: 100%; display: grid; gap: 4px;
+}
+/* ① 対局前・終局後：ゆったり4分割（幅約85〜95px） */
+.cmd-bar-phase-group.phase-standby {
+  grid-template-columns: 1fr 1fr 1.35fr 1fr;
+}
+/* ② 対局中：特大3分割（幅約115〜130px） */
+.cmd-bar-phase-group.phase-playing {
+  grid-template-columns: 1.1fr 1fr 1fr;
+}
+
 .cmd-btn {
   font-family: var(--font-ui); font-size: clamp(9.5px, 1.4dvh, 11.5px) !important; font-weight: 900; border-radius: 4px;
   cursor: pointer; display: flex; align-items: center; justify-content: center; white-space: nowrap; padding: 0 2px;
   text-shadow: 0 1px 2px rgba(0,0,0,0.95); height: 100%;
 }
+.btn-conquest-cmd { background: linear-gradient(180deg, #704c16 0%, #301f05 100%); border: 1.3px solid #ffd700; color: #fff2d6; }
 .btn-hint { background: linear-gradient(180deg, #195228 0%, #07240f 100%); border: 1.3px solid #6ee08b; color: #e5ffe9; }
 .btn-undo { background: linear-gradient(180deg, #591b4f 0%, #260a22 100%); border: 1.3px solid #e094f7; color: #fce8ff; }
 .btn-exhibition-cmd { background: linear-gradient(180deg, #1b283d 0%, #0a1324 100%); border: 1.3px solid #d4aa50; color: #fff3c4; }
@@ -944,14 +957,14 @@ button:disabled,
    レスポンシブ配置設計（タブレット・PC ＆ スマートフォン）
    ========================================================= */
 
-/* タブレット・PC（幅640px以上）：持ち駒台と武将ゾーンの重なり完全根絶・親領域自動収縮 */
+/* タブレット・PC（幅640px以上）：大盤ダイナミック最大化・上下余白極小化 */
 @media (min-width: 640px) {
   .desktop-tablet-only { display: flex !important; }
   .mobile-only { display: none !important; }
 
   .battle-section-top {
     width: 100%; display: flex; flex-direction: row; align-items: stretch; gap: 8px;
-    min-height: 74px; flex-shrink: 0; margin-bottom: 3px;
+    min-height: 74px; flex-shrink: 0; margin-bottom: 2px !important;
   }
   
   .battle-section-top .dock-enemy {
@@ -998,16 +1011,16 @@ button:disabled,
     gap: 2px; overflow: hidden;
   }
   
-  /* 【黄金比率適正化】：上下固定領域（約510px）を確実に除外し、絶対に上下セクションと衝突しない */
+  /* 【迫力大盤調律】：上下固定控除値を適正化し上限480px制限を撤廃、最大640pxまでダイナミック拡大 */
   .shogi-board-frame {
-    width: min(calc(100vw - 32px), calc(100dvh - 510px), 480px) !important;
-    height: min(calc(100vw - 32px), calc(100dvh - 510px), 480px) !important;
+    width: min(calc(100vw - 24px), calc(100dvh - 340px), 640px) !important;
+    height: min(calc(100vw - 24px), calc(100dvh - 340px), 640px) !important;
     max-height: 100% !important;
     margin: 0 auto !important;
   }
 
   #replay-bar-slot-tablet {
-    width: 100%; max-width: 480px; height: 26px !important; min-height: 26px !important; max-height: 26px !important;
+    width: 100%; max-width: 640px; height: 26px !important; min-height: 26px !important; max-height: 26px !important;
     margin-top: 2px;
   }
   #replay-controls-tablet {
@@ -1016,7 +1029,7 @@ button:disabled,
 
   .battle-section-bottom {
     width: 100%; display: flex; flex-direction: row; align-items: stretch; gap: 8px;
-    min-height: 74px; flex-shrink: 0; margin-top: 3px;
+    min-height: 74px; flex-shrink: 0; margin-top: 2px !important;
   }
   
   .battle-section-bottom .player-dock-row {
