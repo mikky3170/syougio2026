@@ -1,5 +1,5 @@
 
-// [稼働Ver 作業版 Rev.10] Ver 1.1.6戦況グラフ支配率パーセント表示クランプ調律・マイナス値根絶・終局格調テキスト統一
+// [稼働Ver 作業版 Rev.11] 最下部スマートコマンドバー動的フェーズ切替・配置パターンA完全連動
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -549,25 +549,47 @@ function formatOfficialKifuMove(m, idx, isKifFile = false) {
   return `${markChar}${squareTxt}${actionTxt}`;
 }
 
+/* =========================================================
+   【最下部コマンドバー：フェーズ連動スマート切替（配置パターンA）】
+   ========================================================= */
 function updateButtonStates() {
   const isPlayingBattle = !isGameOver && !isReviewingPast() && !isExhibitionActive;
   const isStandby = isGameOver && !isReviewingPast() && !isExhibitionActive;
 
+  // 1. 最下部コマンドバーのフェーズグループ動的切替
+  const grpStandby = document.getElementById('cmd-group-standby');
+  const grpPlaying = document.getElementById('cmd-group-playing');
+  if (grpStandby && grpPlaying) {
+    if (isPlayingBattle) {
+      grpStandby.style.display = 'none';
+      grpPlaying.style.display = 'grid';
+    } else {
+      grpStandby.style.display = 'grid';
+      grpPlaying.style.display = 'none';
+    }
+  }
+
+  // 2. 対局前・終局後ボタングループの制御
   const furigomaBtn = document.getElementById('furigoma-btn');
   if (furigomaBtn) furigomaBtn.disabled = !isStandby || isFurigomaRunning;
+
+  const conquestCmdBtn = document.getElementById('btn-cmd-conquest');
+  if (conquestCmdBtn) conquestCmdBtn.disabled = !isStandby;
 
   const exhBtn = document.getElementById('btn-cmd-exhibition');
   if (exhBtn) exhBtn.disabled = !isStandby;
 
-  const surrenderBtn = document.getElementById('btn-cmd-surrender');
-  if (surrenderBtn) surrenderBtn.disabled = !isPlayingBattle;
-
+  // 3. 対局中ボタングループの制御
   const hintBtn = document.getElementById('btn-master-hint');
   if (hintBtn) hintBtn.disabled = !(isPlayingBattle && turn === 'PLAYER' && !isAiThinking);
 
   const undoBtn = document.getElementById('btn-cmd-undo');
   if (undoBtn) undoBtn.disabled = !(isPlayingBattle && turn === 'PLAYER' && getMoveCount() > 0 && !isAiThinking);
 
+  const surrenderBtn = document.getElementById('btn-cmd-surrender');
+  if (surrenderBtn) surrenderBtn.disabled = !isPlayingBattle;
+
+  // 4. 武将パネル変更ボタンの制御
   const enemyChangeBtn = document.getElementById('btn-enemy-change');
   const playerChangeBtn = document.getElementById('btn-player-change');
   if (enemyChangeBtn) enemyChangeBtn.style.display = isExhibitionActive ? 'none' : 'inline-flex';
@@ -575,6 +597,7 @@ function updateButtonStates() {
   if (enemyChangeBtn) enemyChangeBtn.disabled = !isStandby;
   if (playerChangeBtn) playerChangeBtn.disabled = !isStandby;
 
+  // 5. モーダル内決定ボタンの制御
   const conquestConfirmBtn = document.getElementById('btn-conquest-confirm');
   const conquestPlayerLinkBtn = document.getElementById('btn-conquest-player-link');
   const playerWarlordConfirmBtn = document.getElementById('btn-player-warlord-confirm');
