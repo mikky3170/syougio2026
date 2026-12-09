@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.4] Tailscale網クロスデバイスVOICEVOX動的自動検知・疎通判定強化
+// [稼働Ver 作業版 Rev.6] 公式棋譜読み上げ作法完全準拠（オナジク調律・相対位置成り語順正規化）
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    VOICEVOX音声統括 ＆ Gemini兵法調律モジュール (voicevox_manager.js)
@@ -241,7 +241,7 @@
   }
 
   // =========================================================
-  // 4. 将棋・戦国用語調律 ＆ 公式棋譜カナ変換
+  // 4. 将棋・戦国用語調律 ＆ 公式棋譜正規構文パース（日本将棋連盟・公式記録係作法完全準拠）
   // =========================================================
 
   function convertKifuToVoicevoxText(rawKifu) {
@@ -251,93 +251,133 @@
     let isSente = true;
     let prefix = "";
 
+    // 1. 手番判定（▲: せんて / △: ごて）
     if (s.startsWith("▲") || s.startsWith("☗")) {
       isSente = true;
       prefix = "センテ、";
-      s = s.slice(1);
+      s = s.slice(1).trim();
     } else if (s.startsWith("△") || s.startsWith("☖")) {
       isSente = false;
       prefix = "ゴテ、";
-      s = s.slice(1);
+      s = s.slice(1).trim();
     }
 
-    const sujiMap = {
+    // 2. 筋・段の読み辞書（公式棋戦特有の長音節回しを完全再現）
+    const sujiKanaMap = {
       "１": "イチ", "２": "ニイ", "３": "サン", "４": "ヨン", "５": "ゴー",
       "６": "ロク", "７": "ナナ", "８": "ハチ", "９": "キュウ",
       "1": "イチ", "2": "ニイ", "3": "サン", "4": "ヨン", "5": "ゴー",
       "6": "ロク", "7": "ナナ", "8": "ハチ", "9": "キュウ"
     };
 
-    const danMap = {
+    const danKanaMap = {
       "一": "イチ", "二": "ニイ", "三": "サン", "四": "ヨン", "五": "ゴー",
-      "六": "ロク", "七": "ナナ", "八": "ハチ", "九": "キュウ"
+      "六": "ロク", "七": "ナナ", "八": "ハチ", "九": "キュウ",
+      "1": "イチ", "2": "ニイ", "3": "サン", "4": "ヨン", "5": "ゴー",
+      "6": "ロク", "7": "ナナ", "8": "ハチ", "9": "キュウ",
+      "１": "イチ", "２": "ニイ", "３": "サン", "４": "ヨン", "５": "ゴー",
+      "６": "ロク", "７": "ナナ", "８": "ハチ", "９": "キュウ"
     };
 
-    const pieceMap = {
-      "成香": "ナリキョウ", "成桂": "ナリケイ", "成銀": "ナリギン",
-      "竜王": "リュウ", "竜": "リュウ", "竜馬": "ウマ", "馬": "ウマ",
-      "歩": "フ", "と": "ト", "香": "キョウ", "桂": "ケイ",
-      "銀": "ギン", "金": "キン", "角": "カク", "飛": "ヒシャ",
-      "玉": "ギョク", "王": "オウ"
-    };
+    // 3. 駒名テーブル（成駒を優先配置し誤読を完全防止。「飛」は形態素でヒシヤ化しない「ひしゃ」を適用）
+    const pieceTokenList = [
+      { key: "成香", kana: "ナリキョウ" },
+      { key: "成桂", kana: "ナリケイ" },
+      { key: "成銀", kana: "ナリギン" },
+      { key: "竜王", kana: "リュウ" },
+      { key: "龍王", kana: "リュウ" },
+      { key: "竜馬", kana: "ウマ" },
+      { key: "龍馬", kana: "ウマ" },
+      { key: "と金", kana: "トキン" },
+      { key: "と",   kana: "ト" },
+      { key: "竜",   kana: "リュウ" },
+      { key: "龍",   kana: "リュウ" },
+      { key: "馬",   kana: "ウマ" },
+      { key: "飛車", kana: "ひしゃ" },
+      { key: "飛",   kana: "ひしゃ" },
+      { key: "角行", kana: "カク" },
+      { key: "角",   kana: "カク" },
+      { key: "金将", kana: "キン" },
+      { key: "金",   kana: "キン" },
+      { key: "銀将", kana: "ギン" },
+      { key: "銀",   kana: "ギン" },
+      { key: "桂馬", kana: "ケイ" },
+      { key: "桂",   kana: "ケイ" },
+      { key: "香車", kana: "キョウ" },
+      { key: "香",   kana: "キョウ" },
+      { key: "歩兵", kana: "フ" },
+      { key: "歩",   kana: "フ" },
+      { key: "玉将", kana: "ギョク" },
+      { key: "王将", kana: "オウ" },
+      { key: "玉",   kana: "ギョク" },
+      { key: "王",   kana: "オウ" }
+    ];
 
-    let action = "";
-    if (s.includes("不成")) {
-      action = "ナラズ";
-      s = s.replace("不成", "");
-    } else if (s.includes("成")) {
-      action = "ナリ";
-      s = s.replace("成", "");
-    }
+    let placeKana = "";
+    let restStr = s;
 
-    if (s.includes("打")) { action += "ウチ"; s = s.replace("打", ""); }
-    if (s.includes("引")) { action += "ヒク"; s = s.replace("引", ""); }
-    if (s.includes("寄")) { action += "ヨル"; s = s.replace("寄", ""); }
-    if (s.includes("上")) { action += "アガル"; s = s.replace("上", ""); }
-    if (s.includes("直")) { action += "スグ"; s = s.replace("直", ""); }
-    if (s.includes("右")) { action += "ミギ"; s = s.replace("右", ""); }
-    if (s.includes("左")) { action += "ヒダリ"; s = s.replace("左", ""); }
-
-    let moveCore = "";
-    if (s.includes("同")) {
-      s = s.replace(/同\s*[\u3000]?/, "");
-      let pieceText = "";
-      for (const [k, v] of Object.entries(pieceMap)) {
-        if (s.includes(k)) {
-          pieceText = v;
-          break;
-        }
-      }
-      moveCore = `ドウ${pieceText}${action}`;
+    // 4. 着手先（同 or 筋段）の正規構文パース（公式棋戦本格作法「オナジク」を適用）
+    const douMatch = restStr.match(/^同\s*[\u3000]?/);
+    if (douMatch) {
+      placeKana = "オナジク";
+      restStr = restStr.slice(douMatch[0].length);
     } else {
-      let sujiText = "";
-      for (const [k, v] of Object.entries(sujiMap)) {
-        if (s.includes(k)) {
-          sujiText = v;
-          s = s.replace(k, "");
-          break;
-        }
+      const coordMatch = restStr.match(/^([１-９1-9])([一二三四五六七八九1-9１-９])/);
+      if (coordMatch) {
+        const sujiChar = coordMatch[1];
+        const danChar = coordMatch[2];
+        const sujiK = sujiKanaMap[sujiChar] || "ナナ";
+        const danK = danKanaMap[danChar] || "ロク";
+        placeKana = `${sujiK}${danK}`;
+        restStr = restStr.slice(coordMatch[0].length);
       }
-
-      let danText = "";
-      for (const [k, v] of Object.entries(danMap)) {
-        if (s.includes(k)) {
-          danText = v;
-          s = s.replace(k, "");
-          break;
-        }
-      }
-
-      let pieceText = "";
-      for (const [k, v] of Object.entries(pieceMap)) {
-        if (s.includes(k)) {
-          pieceText = v;
-          break;
-        }
-      }
-
-      moveCore = `${sujiText}${danText}${pieceText}${action}`;
     }
+
+    // 5. 駒名の抽出（成駒優先パースで誤解を完全防止）
+    let pieceKana = "";
+    for (const item of pieceTokenList) {
+      if (restStr.startsWith(item.key)) {
+        pieceKana = item.kana;
+        restStr = restStr.slice(item.key.length);
+        break;
+      }
+    }
+    // 先頭一致で見つからない場合の安全フォールバック
+    if (!pieceKana) {
+      for (const item of pieceTokenList) {
+        const idx = restStr.indexOf(item.key);
+        if (idx !== -1) {
+          pieceKana = item.kana;
+          restStr = restStr.slice(0, idx) + restStr.slice(idx + item.key.length);
+          break;
+        }
+      }
+    }
+
+    // 6. 相対動作・成/不成の抽出（公式棋戦厳格順序：駒 ＋ 相対位置 ＋ 打 ＋ 成/不成）
+    // ① 相対位置（右・左・直・引・寄・上）
+    let posKana = "";
+    if (restStr.includes("引")) { posKana += "ヒク"; }
+    else if (restStr.includes("寄")) { posKana += "ヨル"; }
+    else if (restStr.includes("上")) { posKana += "アガル"; }
+    else if (restStr.includes("直")) { posKana += "スグ"; }
+    else if (restStr.includes("右")) { posKana += "ミギ"; }
+    else if (restStr.includes("左")) { posKana += "ヒダリ"; }
+
+    // ② 打
+    let uchiKana = "";
+    if (restStr.includes("打")) { uchiKana = "ウチ"; }
+
+    // ③ 成 / 不成
+    let promoteKana = "";
+    if (restStr.includes("不成")) {
+      promoteKana = "ナラズ";
+    } else if (restStr.includes("成")) {
+      promoteKana = "ナリ";
+    }
+
+    // 公式規格に則り、自然なテンポで結合
+    const moveCore = `${placeKana}${pieceKana}${posKana}${uchiKana}${promoteKana}`;
 
     return {
       text: `${prefix}${moveCore}`,
