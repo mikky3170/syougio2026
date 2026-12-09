@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.6] 黄金駒インラインSVGファビコン埋め込み・404エラー完全根絶・軍令高札構造適正化 -->
+<!-- [稼働Ver 作業版 Rev.7] 音響右上集約・戦況バーテキスト拡張・最下部スマートコマンドバー配置パターンA対応 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -22,7 +22,7 @@
 <canvas id="celebration-canvas"></canvas>
 <audio id="bgm-audio" src="nobunaga_song.mp3" loop preload="auto"></audio>
 
-<!-- 最上部：本丸大扁額・鍛造純金立体プレート ＆ 左右完全対称小判札ヘッダー -->
+<!-- 最上部：本丸大扁額・鍛造純金立体プレート ＆ 左右完全対称小判札ヘッダー（音響右側集約） -->
 <div class="top-header">
   <div class="header-actions-col header-left-col">
     <button class="header-btn btn-3d btn-guide" onclick="openGuideModal()" title="天下布武・兵法指南絵巻">📜 指南書</button>
@@ -43,13 +43,13 @@
   </div>
 
   <div class="header-actions-col header-right-col">
-    <button class="header-btn btn-3d btn-book" id="btn-header-conquest" onclick="openConquestMapModal()" title="全国地図・国盗り進軍先">🗺 天下絵巻</button>
-    <button class="header-btn btn-3d btn-snd" id="sound-toggle" onclick="toggleSound()" title="音響・奏楽の切替">♪ 奏楽入</button>
+    <button class="header-btn btn-3d btn-snd" id="sound-toggle" onclick="toggleSound()" title="音響・奏楽（BGM）の切替">♪ 奏楽入</button>
+    <button class="header-btn btn-3d btn-kifu-voice" id="kifu-voice-toggle" onclick="toggleKifuVoice()" title="対局音声（駒音＋公式棋譜読み上げ）の切替">📣 棋譜声入</button>
   </div>
 </div>
 
 <div class="main-wrapper" id="main-wrapper">
-  <!-- ① 戦況評定スリムバー（案C：独立棋譜声ボタン配備） -->
+  <!-- ① 戦況評定スリムバー（テキスト領域拡張 ＆ 合戦絵巻独立） -->
   <div class="situation-banner" id="situation-banner">
     <div class="situation-label-group">
       <span class="situation-tag-title">戦況</span>
@@ -57,7 +57,6 @@
     </div>
     <div class="situation-text" id="situation-text">両軍ともに布陣堅牢、白兵戦の機を伺っております。</div>
     <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
-      <button class="btn-situation-kifu btn-3d btn-kifu-voice" id="kifu-voice-toggle" onclick="toggleKifuVoice()" title="公式棋譜読み上げ音声（VOICEVOX）の切替">📣 棋譜声入</button>
       <button class="btn-situation-kifu btn-3d" id="btn-situation-kifu" onclick="openKifuModal()" title="当局の全棋譜と前線進撃マップを展開">📖 合戦絵巻</button>
     </div>
   </div>
@@ -271,14 +270,22 @@
 
 </div>
 
-<!-- 最下部コマンドバー（初期状態連動設定） -->
+<!-- 最下部コマンドバー：【配置パターンA・フェーズ連動スマートコマンドバー】 -->
 <div class="bottom-command-bar" id="bottom-command-bar">
-  <button class="cmd-btn btn-3d btn-hint" id="btn-master-hint" onclick="showMasterHint()" title="専属軍師に次の一手を問う" disabled>💡 軍師進言</button>
-  <button class="cmd-btn btn-3d btn-undo" id="btn-cmd-undo" onclick="undoMove()" title="局面を二手前まで巻き戻す" disabled>🪭 待った</button>
-  <button class="cmd-btn btn-3d btn-start-hero" id="furigoma-btn" onclick="openFurigomaModal()" title="振り駒の儀を執り行い合戦を開始">⚜ 対局開始</button>
-  <button class="cmd-btn btn-3d btn-exhibition-cmd" id="btn-cmd-exhibition" onclick="openExhibitionModal()" title="武芸観戦">⚔ 御前試合</button>
-  <button class="cmd-btn btn-3d btn-history" onclick="openHistoryModal()" title="天下合戦勲功録（対戦戦歴絵巻）">📜 勲功録</button>
-  <button class="cmd-btn btn-3d btn-surrender" id="btn-cmd-surrender" onclick="surrenderGame()" title="潔く負けを認める" disabled>🏳 投了</button>
+  <!-- ① 対局前・終局後：ゆったり4分割（天下絵巻・勲功録・対局開始・御前試合） -->
+  <div class="cmd-bar-phase-group phase-standby" id="cmd-group-standby">
+    <button class="cmd-btn btn-3d btn-conquest-cmd" id="btn-cmd-conquest" onclick="openConquestMapModal()" title="全国城郭地図・国盗り進軍先">🗺 天下絵巻</button>
+    <button class="cmd-btn btn-3d btn-history" id="btn-cmd-history" onclick="openHistoryModal()" title="天下合戦勲功録（対戦戦歴絵巻）">📜 勲功録</button>
+    <button class="cmd-btn btn-3d btn-start-hero" id="furigoma-btn" onclick="openFurigomaModal()" title="振り駒の儀を執り行い合戦を開始">✦ 対局開始</button>
+    <button class="cmd-btn btn-3d btn-exhibition-cmd" id="btn-cmd-exhibition" onclick="openExhibitionModal()" title="武芸観戦">⚔ 御前試合</button>
+  </div>
+
+  <!-- ② 対局中：特大3分割（軍師進言・待った・投了） -->
+  <div class="cmd-bar-phase-group phase-playing" id="cmd-group-playing" style="display:none;">
+    <button class="cmd-btn btn-3d btn-hint" id="btn-master-hint" onclick="showMasterHint()" title="専属軍師に次の一手を問う" disabled>💡 軍師進言</button>
+    <button class="cmd-btn btn-3d btn-undo" id="btn-cmd-undo" onclick="undoMove()" title="局面を二手前まで巻き戻す" disabled>🪭 待った</button>
+    <button class="cmd-btn btn-3d btn-surrender" id="btn-cmd-surrender" onclick="surrenderGame()" title="潔く負けを認める" disabled>🏳 投了</button>
+  </div>
 </div>
 
 <!-- 振り駒モーダル（二文字化「歩兵」「と金」対応） -->
@@ -677,7 +684,7 @@
             <button class="card-speech-btn btn-3d" onclick="toggleCardSpeech('guide-card-step-1')">🔊 朗読</button>
           </div>
           1. <b class="kw-gold">陣容の選定</b>：上下のパネルより「自将」と進軍先の「敵国」を決定します。敵将を討ち取るごとに兵力を吸収し、最大動員力が増強されます！<br>
-          2. <b class="kw-gold">振り駒の儀</b>：「⚜ 対局開始」を押すと、五枚の歩兵が一斉に舞い散り天運により<span class="kw-green">先手・後手</span>を定めます。<br>
+          2. <b class="kw-gold">振り駒の儀</b>：「✦ 対局開始」を押すと、五枚の歩兵が一斉に舞い散り天運により<span class="kw-green">先手・後手</span>を定めます。<br>
           3. <b class="kw-gold">布陣と進撃</b>：盤上または手駒をタップすると、進めるマスが鮮やかな<span class="kw-green">若草色</span>、敵駒を取れるマスが<span class="kw-crimson">真金色</span>に輝きます。<br>
           4. <b class="kw-gold">成り（昇格）</b>：敵陣へ突入、敵陣内での移動、または敵陣から出る際、駒がひっくり返り流麗な<span class="kw-crimson">行書体の成駒（龍王・龍馬など）</span>へと覚醒します。<br>
           5. <b class="kw-gold">敵玉撃破（兵力壊滅）</b>：敵将の玉将を討ち取る（詰ます）ことで敵兵力を壊滅させ、天下平定へ一歩前進します！
@@ -698,9 +705,9 @@
             <h4>🪭 二、采配ボタンの解説</h4>
             <button class="card-speech-btn btn-3d" onclick="toggleCardSpeech('guide-card-step-2')">🔊 朗読</button>
           </div>
-          ・<b class="kw-gold">💡 軍師進言 / 🔥 覚醒進言</b>：自将専属の軍師が次の一手を指南。「🪭 別の策」ボタンで王道・強襲・堅陣の策を切り替えられます。<br>
+          ・<b class="kw-gold">💡 軍師進言</b>：自将専属の軍師が次の一手を指南。「🪭 別の策」ボタンで王道・強襲・堅陣の策を切り替えられます。<br>
           ・<b class="kw-gold">🪭 待った</b>：局面を二手前まで巻き戻す秘技。<br>
-          ・<b class="kw-gold">⚜ 対局開始</b>：振り駒を行い、合戦の火蓋を切って落とします。<br>
+          ・<b class="kw-gold">✦ 対局開始</b>：振り駒を行い、合戦の火蓋を切って落とします。<br>
           ・<b class="kw-blue">⚔ 御前試合</b>：先手・後手それぞれに客分英傑・戦国武将・初代名人を自由に選定し、特等席で観戦できます。<br>
           ・<b class="kw-gold">🏳 投了</b>：形勢覆し難きとき、潔く負けを認めて陣を引きます。<br>
           ・<b class="kw-gold">📜 勲功録</b>：これまでの全対戦記録を確認・盤上再現できます。「我が合戦録」と「御前試合録」の二大タブで整理可能。<br>
@@ -715,7 +722,7 @@
             <button class="card-speech-btn btn-3d" onclick="toggleCardSpeech('guide-card-step-replay')">🔊 朗読</button>
           </div>
           過去の全合戦は、いつでも盤上にタイムスリップして鑑賞・研究できます。<br><br>
-          1. <b class="kw-gold">勲功録を開く</b>：画面右上の「<span class="kw-gold">📜 勲功録</span>」を押します。<br>
+          1. <b class="kw-gold">勲功録を開く</b>：画面下の「<span class="kw-gold">📜 勲功録</span>」を押します。<br>
           2. <b class="kw-gold">盤上再現を押す</b>：振り返りたい合戦カードの「<span class="kw-gold">盤上再現</span>」を押すと、盤面が瞬時にその合戦の初期配置へと復元されます。<br>
           3. <b class="kw-crimson">自動再生を楽しむ</b>：盤の直下の「<span class="kw-crimson">▶ 自動</span>」を1回押すだけで、流れるように一手ずつ自動で局面が再現されます。<br>
           4. <b class="kw-blue">変速切替（1x/2x/4x）</b>：「<span class="kw-blue">1x</span>」を押すごとに等速・二倍速・四倍速へ切り替わります（※等速時は駒音も鳴り響きます）。<br>
