@@ -1,5 +1,4 @@
-
-// [稼働Ver 作業版 Rev.11] 最下部スマートコマンドバー動的フェーズ切替・配置パターンA完全連動
+// [稼働Ver 作業版 Rev.12] 御前試合一時停止・一手オートセーブ＆陣中復帰・軍令帳一括保存/読込・Gemini疎通テスト統合
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -256,7 +255,8 @@ function updateExhibitionThinkingDisplay(isThinking = true) {
     if (isThinking) {
       targetThinkingDisp.style.display = 'inline-flex';
       targetThinkingDisp.className = 'warlord-thinking-inline timer-gold-box';
-      targetThinkingDisp.innerHTML = `🧠 熟慮 <b>${elapsedSec}秒</b> (深さ${charTargetDepth})`;
+      const pauseStatusStr = isExhibitionPaused ? ' ［⏸一時停止中］' : '';
+      targetThinkingDisp.innerHTML = `🧠 熟慮 <b>${elapsedSec}秒</b> (深さ${charTargetDepth})${pauseStatusStr}`;
     } else {
       const mySide = isPlayerSide ? 'PLAYER' : 'AI';
       if (lastSettledMoveInfo[mySide]) {
@@ -278,7 +278,10 @@ function updateExhibitionThinkingDisplay(isThinking = true) {
   let commentatorLine1 = '', commentatorLine2 = '';
   const speedNotice = isFast ? '（※早指し戦につき即断即決・波乱あり）' : '';
 
-  if (inCheck) {
+  if (isExhibitionPaused) {
+    commentatorLine1 = `第${currentStep}手 ── <b>【御前観戦 一時停止中】</b>`;
+    commentatorLine2 = `「局面の呼吸を止めております。盤上を検分し、［▶ 再開］を押されよ。」`;
+  } else if (inCheck) {
     commentatorLine1 = `第${currentStep}手 ── <b>【急転直下】王手の一撃が放たれましたぞ！</b>`;
     commentatorLine2 = `「本陣に迫る刃をどう凌ぐか、${currentThinkingName}の受けの妙手に刮目めされよ！」`;
   } else if (currentStep <= 12) {
@@ -470,6 +473,10 @@ const EXHIBITION_TIME_LIMITS = { normal: 8500, fast: 2500 };
 let exhibitionSenteTarget = 'sanada', exhibitionGoteTarget = 'lvl_10';
 let exhibitionMobileCurrentTab = 'sente';
 let exhibitionAchievedDepth = 1, exhibitionTargetDepth = 3, exhibitionTotalNodes = 0;
+
+// 御前試合一時停止ステート
+let isExhibitionPaused = false;
+let pendingExhibitionMove = null;
 
 let isPieceAnimating = false, currentHistoryTab = 'player';
 let isFurigomaRunning = false;
@@ -1122,6 +1129,278 @@ function getBoardHash(b, h, t) {
 }
 
 /* =========================================================
+   【一手ごと完全自動保存（オートセーブ）＆ 陣中復帰エンジン】
+   ========================================================= */
+function saveAutoSaveState() {
+  if (isGameOver || isReviewingPast() || isExhibitionActive) return;
+  if (getMoveCount() === 0) return;
+
+  try {
+    const autoSaveData = {
+      timestamp: Date.now(),
+      currentMyWarlordId,
+      currentAiLevel,
+      battleStartTurn,
+      turn,
+      board: cloneBoardState(board),
+      hands: JSON.parse(JSON.stringify(hands)),
+      historyStates: JSON.parse(JSON.stringify(historyStates)),
+      lastMove: lastMove ? { ...lastMove } : null,
+      hintUsedCount,
+      awakenedHintCount,
+      totalTimeSpentMs: { ...totalTimeSpentMs },
+      movesCountBySide: { ...movesCountBySide },
+      lastSettledMoveInfo: JSON.parse(JSON.stringify(lastSettledMoveInfo))
+    };
+    localStorage.setItem('shogi_autosave_state', JSON.stringify(autoSaveData));
+  } catch (e) {}
+}
+
+function clearAutoSaveState() {
+  try {
+    localStorage.removeItem('shogi_autosave_state');
+  } catch (e) {}
+}
+
+function checkAutoSaveOnStartup() {
+  try {
+    const raw = localStorage.getItem('shogi_autosave_state');
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || !saved.historyStates || saved.historyStates.length <= 1) {
+      clearAutoSaveState();
+      return;
+    }
+
+    const modal = document.getElementById('resume-battle-modal');
+    const stepDisp = document.getElementById('resume-step-disp');
+    const infoTxt = document.getElementById('resume-info-txt');
+    const pBox = document.getElementById('resume-player-avatar');
+    const eBox = document.getElementById('resume-enemy-avatar');
+
+    const pData = PLAYER_WARLORDS[saved.currentMyWarlordId] || PLAYER_WARLORDS['sanada'];
+    const eData = WARLORDS_DATA[saved.currentAiLevel] || WARLORDS_DATA[1];
+
+    if (stepDisp) stepDisp.textContent = saved.historyStates.length - 1;
+    if (infoTxt) {
+      infoTxt.innerHTML = `<b>${pData.name}</b>（自軍）<br>vs <b>${eData.name}</b>（Lv.${saved.currentAiLevel}）`;
+    }
+    if (pBox) pBox.innerHTML = getWarlordPortraitHtml(pData, false);
+    if (eBox) eBox.innerHTML = getWarlordPortraitHtml(eData, false);
+
+    if (modal) modal.style.display = 'flex';
+  } catch (e) {
+    clearAutoSaveState();
+  }
+}
+
+function confirmResumeBattle() {
+  playUiClickSound();
+  const modal = document.getElementById('resume-battle-modal');
+  if (modal) modal.style.display = 'none';
+
+  try {
+    const raw = localStorage.getItem('shogi_autosave_state');
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+
+    currentMyWarlordId = saved.currentMyWarlordId;
+    currentAiLevel = saved.currentAiLevel;
+    battleStartTurn = saved.battleStartTurn || 'PLAYER';
+    turn = saved.turn;
+
+    board = cloneBoardState(saved.board);
+    hands = JSON.parse(JSON.stringify(saved.hands));
+    historyStates = JSON.parse(JSON.stringify(saved.historyStates));
+    reviewingIndex = historyStates.length - 1;
+
+    lastMove = saved.lastMove;
+    hintUsedCount = saved.hintUsedCount || 0;
+    awakenedHintCount = saved.awakenedHintCount || 0;
+    totalTimeSpentMs = saved.totalTimeSpentMs || { PLAYER: 0, AI: 0 };
+    movesCountBySide = saved.movesCountBySide || { PLAYER: 0, AI: 0 };
+    lastSettledMoveInfo = saved.lastSettledMoveInfo || { PLAYER: null, AI: null };
+
+    isGameOver = false;
+    isPastReplayActive = false;
+    isExhibitionActive = false;
+
+    setPlayerWarlord(currentMyWarlordId);
+    selectConquestProvince(currentAiLevel);
+
+    updateTurnLabels();
+    updateTurnFocus(turn);
+    renderBoard();
+    updateTroopsAndSituation();
+    updateWarlordQuotes();
+    updateReviewModeUI();
+    updateButtonStates();
+
+    triggerCutin('前回の陣中へ復帰いたし候！', true);
+
+    if (turn === 'AI') {
+      const eName = WARLORDS_DATA[currentAiLevel].name;
+      startTurnTimer('AI', eName);
+      scheduleAiMove();
+    } else {
+      const pName = PLAYER_WARLORDS[currentMyWarlordId].name;
+      startTurnTimer('PLAYER', pName);
+    }
+  } catch (e) {
+    clearAutoSaveState();
+  }
+}
+
+function dismissResumeBattle() {
+  playUiClickSound();
+  clearAutoSaveState();
+  const modal = document.getElementById('resume-battle-modal');
+  if (modal) modal.style.display = 'none';
+  triggerCutin('前回の軍令帳を破棄し、新戦へ備え候', false);
+}
+
+/* =========================================================
+   【対戦データ・軍令帳の一括保存（エクスポート）＆読込（インポート）】
+   ========================================================= */
+function generateFullBackupObject() {
+  const backup = {
+    schemaVersion: 1,
+    appVersion: (typeof APP_VERSION_CONFIG !== 'undefined') ? APP_VERSION_CONFIG.version : '1.2.0',
+    exportDate: new Date().toISOString(),
+    data: {
+      clearedProvinces: JSON.parse(localStorage.getItem('shogi_cleared_provinces') || '[]'),
+      recordsPlayer: JSON.parse(localStorage.getItem('shogi_battle_records_player') || '[]'),
+      recordsExhibition: JSON.parse(localStorage.getItem('shogi_battle_records_exhibition') || '[]'),
+      myWarlord: localStorage.getItem('shogi_my_warlord') || 'sanada',
+      boardTheme: localStorage.getItem('shogi_board_theme') || 'kaya',
+      voicevoxRoles: JSON.parse(localStorage.getItem('shogi_voicevox_roles') || '{}'),
+      voicevoxCustomUrl: localStorage.getItem('shogi_voicevox_custom_url') || '',
+      geminiApiKey: localStorage.getItem('shogi_gemini_api_key') || ''
+    }
+  };
+  return backup;
+}
+
+function exportBackupDataFile() {
+  playUiClickSound();
+  const backup = generateFullBackupObject();
+  const jsonStr = JSON.stringify(backup, null, 2);
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}${(now.getMonth()+1).toString().padStart(2,'0')}${now.getDate().toString().padStart(2,'0')}_${now.getHours().toString().padStart(2,'0')}${now.getMinutes().toString().padStart(2,'0')}`;
+  const filename = `将棋王2026_軍令帳バックアップ_${dateStr}.json`;
+
+  const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  triggerCutin('軍令帳を保存（書き出し）いたし候！', true);
+}
+
+function triggerImportFileInput() {
+  playUiClickSound();
+  const fileInput = document.getElementById('backup-file-input');
+  if (fileInput) fileInput.click();
+}
+
+function handleBackupFileSelect(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      restoreFromBackupObject(parsed);
+    } catch (err) {
+      triggerCutin('軍令帳の読み込みに失敗仕候（ファイル破損）', true);
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = ''; // リセット
+}
+
+function restoreFromBackupObject(backupObj) {
+  if (!backupObj || (!backupObj.data && !backupObj.clearedProvinces)) {
+    triggerCutin('軍令帳の形式が異なります！', true);
+    return;
+  }
+
+  const d = backupObj.data || backupObj;
+  try {
+    if (Array.isArray(d.clearedProvinces)) {
+      localStorage.setItem('shogi_cleared_provinces', JSON.stringify(d.clearedProvinces));
+    }
+    if (Array.isArray(d.recordsPlayer)) {
+      localStorage.setItem('shogi_battle_records_player', JSON.stringify(d.recordsPlayer));
+    }
+    if (Array.isArray(d.recordsExhibition)) {
+      localStorage.setItem('shogi_battle_records_exhibition', JSON.stringify(d.recordsExhibition));
+    }
+    if (d.myWarlord) {
+      localStorage.setItem('shogi_my_warlord', d.myWarlord);
+    }
+    if (d.boardTheme) {
+      localStorage.setItem('shogi_board_theme', d.boardTheme);
+    }
+    if (d.voicevoxRoles && typeof d.voicevoxRoles === 'object') {
+      localStorage.setItem('shogi_voicevox_roles', JSON.stringify(d.voicevoxRoles));
+    }
+    if (d.voicevoxCustomUrl) {
+      localStorage.setItem('shogi_voicevox_custom_url', d.voicevoxCustomUrl);
+    }
+    if (d.geminiApiKey) {
+      localStorage.setItem('shogi_gemini_api_key', d.geminiApiKey);
+    }
+
+    loadProgress();
+    loadSavedBoardTheme();
+    if (window.VOICEVOX_ENGINE && typeof window.VOICEVOX_ENGINE.checkVoicevoxConnection === 'function') {
+      window.VOICEVOX_ENGINE.checkVoicevoxConnection();
+    }
+    renderBattleHistoryList();
+    syncVoiceConfigUI();
+
+    triggerCutin('御意！ 軍令帳の継承が完了いたし候！', true);
+  } catch (err) {
+    triggerCutin('軍令帳復元中に不具合が生じ候', true);
+  }
+}
+
+function copyBackupTextFromInput(type = 'history') {
+  playUiClickSound();
+  const backup = generateFullBackupObject();
+  const jsonStr = JSON.stringify(backup);
+  const targetInput = document.getElementById(`backup-text-input-${type}`);
+  if (targetInput) targetInput.value = jsonStr;
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(jsonStr).then(() => {
+      triggerCutin('軍令帳の呪文を写本（複製）いたし候！', false);
+    }).catch(() => {
+      triggerCutin('枠内の呪文を直接複写されよ', false);
+    });
+  } else {
+    triggerCutin('枠内の呪文を直接複写されよ', false);
+  }
+}
+
+function importFromTextInput(type = 'history') {
+  playUiClickSound();
+  const targetInput = document.getElementById(`backup-text-input-${type}`);
+  if (!targetInput || !targetInput.value.trim()) {
+    triggerCutin('貼り付ける呪文が空にござる！', true);
+    return;
+  }
+  try {
+    const parsed = JSON.parse(targetInput.value.trim());
+    restoreFromBackupObject(parsed);
+  } catch (e) {
+    triggerCutin('呪文の解読に失敗仕候（構文不正）', true);
+  }
+}
+
+/* =========================================================
    【無矛盾千日手判定エンジン（一元化スナップショット直結）】
    ========================================================= */
 function checkSennichite(targetNextTurn = turn) {
@@ -1150,6 +1429,7 @@ function checkSennichite(targetNextTurn = turn) {
     }
 
     isGameOver = true;
+    clearAutoSaveState();
     clearBoardSelection();
     clearTacticsHint();
     playCheckSound();
@@ -1234,6 +1514,15 @@ function initBoardState() {
   lastSettledMoveInfo = { PLAYER: null, AI: null };
   settledWinnerOwner = null;
   currentKifuVoicePromise = Promise.resolve();
+
+  isExhibitionPaused = false;
+  pendingExhibitionMove = null;
+
+  const pauseBtn = document.getElementById('btn-exhibition-pause');
+  if (pauseBtn) {
+    pauseBtn.innerHTML = '⏸ 一時停止';
+    pauseBtn.classList.remove('paused');
+  }
 
   const pLastMove = document.getElementById('player-last-move-disp');
   const aiLastMove = document.getElementById('ai-last-move-disp');
@@ -2671,7 +2960,7 @@ document.getElementById('btn-promote-no').onclick = () => {
 };
 
 /* =========================================================
-   【指し手適用エンジン（スナップショット支配率完全永続化）】
+   【指し手適用エンジン（スナップショット支配率完全永続化 ＆ オートセーブ連動）】
    ========================================================= */
 function applyMove(moveObj, moveMetrics = {}) {
   clearBoardSelection(); // 盤面遷移の入口で確実に移動可能マスを消去
@@ -2745,6 +3034,9 @@ function applyMove(moveObj, moveMetrics = {}) {
   updateTroopsAndSituation();
   updateWarlordQuotes();
 
+  // 対局中オートセーブ（指し手毎に不変スナップショットを退避）
+  saveAutoSaveState();
+
   if (checkSennichite(nextTurn)) return;
 
   const nextLegals = getLegalMoves(nextTurn);
@@ -2771,6 +3063,7 @@ function applyMove(moveObj, moveMetrics = {}) {
 
 function handleCheckmate(winnerOwner) {
   isGameOver = true;
+  clearAutoSaveState(); // 終局時はオートセーブを安全消去
   clearBoardSelection();
   clearTacticsHint();
   stopTurnTimer();
@@ -3134,6 +3427,15 @@ function onWorkerMessage(e) {
       if (!isLegitimateAiTurn) return;
 
       if (data.bestMove) {
+        if (isExhibitionActive && isExhibitionPaused) {
+          // 御前試合が一時停止中の場合は保留キューに退避
+          pendingExhibitionMove = {
+            move: data.bestMove,
+            metrics: { depth: data.depth, targetDepth: data.targetDepth, timeSpentMs: Date.now() - turnStartTime }
+          };
+          updateExhibitionThinkingDisplay(false);
+          return;
+        }
         applyMove(data.bestMove, { depth: data.depth, targetDepth: data.targetDepth, timeSpentMs: Date.now() - turnStartTime });
       } else {
         handleCheckmate((turn === 'PLAYER') ? 'AI' : 'PLAYER');
@@ -3279,6 +3581,8 @@ function undoMove() {
   updateWarlordQuotes();
   updateButtonStates();
 
+  saveAutoSaveState();
+
   const pName = PLAYER_WARLORDS[currentMyWarlordId].name;
   startTurnTimer('PLAYER', pName);
 }
@@ -3288,6 +3592,7 @@ function surrenderGame() {
   playUiClickSound();
 
   isGameOver = true;
+  clearAutoSaveState();
   clearBoardSelection();
   clearTacticsHint();
   stopTurnTimer();
@@ -3770,7 +4075,7 @@ function drawTerritoryChart() {
 }
 
 /* =========================================================
-   御前試合（武芸観戦モード）全統制システム
+   御前試合（武芸観戦モード）全統制システム ＆ 一時停止/再開制御
    ========================================================= */
 function openExhibitionModal() {
   if (!isGameOver && !isReviewingPast()) return;
@@ -3887,6 +4192,8 @@ function startExhibitionMatch() {
   initBoardState();
   isExhibitionActive = true;
   isGameOver = false;
+  isExhibitionPaused = false;
+  pendingExhibitionMove = null;
   turn = 'PLAYER';
   battleStartTurn = 'PLAYER';
 
@@ -3908,7 +4215,13 @@ function startExhibitionMatch() {
   if (enemyChangeBtn) enemyChangeBtn.style.display = 'none';
   if (playerChangeBtn) playerChangeBtn.style.display = 'none';
 
+  const pauseBtn = document.getElementById('btn-exhibition-pause');
   const quitBtn = document.getElementById('btn-exhibition-quit');
+  if (pauseBtn) {
+    pauseBtn.style.display = 'inline-block';
+    pauseBtn.innerHTML = '⏸ 一時停止';
+    pauseBtn.classList.remove('paused');
+  }
   if (quitBtn) quitBtn.style.display = 'inline-block';
 
   updateTurnLabels();
@@ -3923,15 +4236,55 @@ function startExhibitionMatch() {
   scheduleNextExhibitionTurn();
 }
 
+/**
+ * 御前試合：一時停止 / 再開トグル
+ */
+function toggleExhibitionPause() {
+  if (!isExhibitionActive || isGameOver) return;
+  playUiClickSound();
+
+  const pauseBtn = document.getElementById('btn-exhibition-pause');
+
+  if (isExhibitionPaused) {
+    // 再開
+    isExhibitionPaused = false;
+    if (pauseBtn) {
+      pauseBtn.innerHTML = '⏸ 一時停止';
+      pauseBtn.classList.remove('paused');
+    }
+    triggerCutin('御前試合を再開いたし候！', false);
+
+    if (pendingExhibitionMove) {
+      const pm = pendingExhibitionMove;
+      pendingExhibitionMove = null;
+      applyMove(pm.move, pm.metrics);
+    } else if (!isAiThinking) {
+      scheduleNextExhibitionTurn();
+    }
+    updateExhibitionThinkingDisplay(isAiThinking);
+  } else {
+    // 一時停止
+    isExhibitionPaused = true;
+    stopExhibitionTimer();
+    stopTurnTimer();
+    if (pauseBtn) {
+      pauseBtn.innerHTML = '▶ 再開';
+      pauseBtn.classList.add('paused');
+    }
+    triggerCutin('御前試合を一時停止仕候', false);
+    updateExhibitionThinkingDisplay(isAiThinking);
+  }
+}
+
 function scheduleNextExhibitionTurn() {
-  if (isGameOver || !isExhibitionActive) return;
+  if (isGameOver || !isExhibitionActive || isExhibitionPaused) return;
   stopExhibitionTimer();
   const delay = EXHIBITION_DELAYS[exhibitionSpeed] || 1200;
   exhibitionTimer = setTimeout(executeExhibitionStep, delay);
 }
 
 function executeExhibitionStep() {
-  if (isGameOver || !isExhibitionActive) return;
+  if (isGameOver || !isExhibitionActive || isExhibitionPaused) return;
 
   const isSenteTurn = (turn === 'PLAYER');
   const currentTargetKey = isSenteTurn ? exhibitionSenteTarget : exhibitionGoteTarget;
@@ -3945,7 +4298,7 @@ function executeExhibitionStep() {
   // 御前試合思考ハードタイムアウト安全弁（規定時間＋1.2秒で強制着手実行）
   clearAiHardTimeout();
   aiHardTimeoutTimer = setTimeout(() => {
-    if (isExhibitionActive && !isGameOver && isAiThinking) {
+    if (isExhibitionActive && !isGameOver && isAiThinking && !isExhibitionPaused) {
       const legals = getLegalMoves(turn);
       if (legals.length > 0) {
         if (INSTRUCTORS_DATA[currentTargetKey]) {
@@ -4025,6 +4378,14 @@ function handleExternalWorkerMessage(e) {
     if (!isExhibitionActive || isGameOver) return;
 
     if (data.bestMove) {
+      if (isExhibitionPaused) {
+        pendingExhibitionMove = {
+          move: data.bestMove,
+          metrics: { depth: data.depth, targetDepth: data.targetDepth, timeSpentMs: data.timeSpentMs }
+        };
+        updateExhibitionThinkingDisplay(false);
+        return;
+      }
       applyMove(data.bestMove, { depth: data.depth, targetDepth: data.targetDepth, timeSpentMs: data.timeSpentMs });
     } else {
       handleCheckmate((turn === 'PLAYER') ? 'AI' : 'PLAYER');
@@ -4040,6 +4401,8 @@ function stopExhibition() {
   clearBoardSelection();
   clearTacticsHint();
   isAiThinking = false;
+  isExhibitionPaused = false;
+  pendingExhibitionMove = null;
 
   initAiWorker();
   initExternalAiWorker();
@@ -4048,7 +4411,9 @@ function stopExhibition() {
   isGameOver = true;
   turn = null;
 
+  const pauseBtn = document.getElementById('btn-exhibition-pause');
   const quitBtn = document.getElementById('btn-exhibition-quit');
+  if (pauseBtn) pauseBtn.style.display = 'none';
   if (quitBtn) quitBtn.style.display = 'none';
 
   setPlayerWarlord(currentMyWarlordId);
@@ -4138,7 +4503,11 @@ function syncVoiceConfigUI() {
   }
   const keyInput = document.getElementById('gemini-guide-api-key');
   if (keyInput) {
-    keyInput.value = window.VOICEVOX_ENGINE.getStoredGeminiApiKey();
+    const key = window.VOICEVOX_ENGINE.getStoredGeminiApiKey();
+    keyInput.value = key;
+    if (key && window.VOICEVOX_ENGINE.updateGeminiStatusUI) {
+      window.VOICEVOX_ENGINE.updateGeminiStatusUI('checking', '交信確認待機中');
+    }
   }
 }
 
@@ -4149,6 +4518,16 @@ function saveGeminiKeyFromGuide() {
     window.VOICEVOX_ENGINE.setStoredGeminiApiKey(key);
     playUiClickSound();
     triggerCutin('Gemini API Key を登録いたし候', false);
+    runGeminiConnectivityTest();
+  }
+}
+
+async function runGeminiConnectivityTest() {
+  if (!window.VOICEVOX_ENGINE || typeof window.VOICEVOX_ENGINE.testGeminiConnection !== 'function') return;
+  playUiClickSound();
+  const res = await window.VOICEVOX_ENGINE.testGeminiConnection();
+  if (typeof triggerCutin === 'function') {
+    triggerCutin(`Gemini交信：${res.message}`, !res.success);
   }
 }
 
@@ -4210,3 +4589,11 @@ initVoicevoxConnectionCheck();
 if (typeof renderAppVersionUI === 'function') {
   renderAppVersionUI();
 }
+
+// 起動時：前回の未決着オートセーブ存在チェック
+window.addEventListener('DOMContentLoaded', () => {
+  checkAutoSaveOnStartup();
+});
+setTimeout(() => {
+  checkAutoSaveOnStartup();
+}, 250);
