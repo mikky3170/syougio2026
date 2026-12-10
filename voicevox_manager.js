@@ -1,8 +1,8 @@
-// [稼働Ver 作業版 Rev.6] 公式棋譜読み上げ作法完全準拠（オナジク調律・相対位置成り語順正規化）
+// [稼働Ver 作業版 Rev.7] Gemini疎通テストエンジン新設・ステータスランプ同期・規定モデル（gemini-3.5-flash-lite）厳格遵守
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    VOICEVOX音声統括 ＆ Gemini兵法調律モジュール (voicevox_manager.js)
-   【厳選十傑話者 ＆ 先手後手個別朗読 ＆ 先行合成パイプライン ＆ Tailscale/PC/スマホ自動判定】
+   【厳選十傑話者 ＆ 先手後手個別朗読 ＆ 先行合成パイプライン ＆ Gemini疎通検証 ＆ Tailscale/PC/スマホ自動判定】
    ========================================================= */
 
 (function(global) {
@@ -72,6 +72,10 @@
 
   let isConnected = false;
   let voicevoxVersion = '';
+
+  // Gemini疎通状態管理（'none' | 'checking' | 'online' | 'error'）
+  let geminiConnectionState = 'none';
+  let geminiStatusMessage = '未設定（内蔵戦国辞書モード）';
 
   // Tailscale等のアクセス元ホスト自動検出による初期URL構築
   function detectDefaultBaseUrl() {
@@ -395,7 +399,7 @@
   }
 
   // =========================================================
-  // 5. Gemini API連携・戦国兵法調律エンジン
+  // 5. Gemini API連携・戦国兵法調律 ＆ 疎通検証エンジン
   // =========================================================
 
   function getStoredGeminiApiKey() {
@@ -410,6 +414,74 @@
     try {
       localStorage.setItem('shogi_gemini_api_key', key.trim());
     } catch (e) {}
+  }
+
+  function updateGeminiStatusUI(state, message) {
+    geminiConnectionState = state;
+    geminiStatusMessage = message || '';
+
+    const lamp = document.getElementById('gemini-status-lamp');
+    const txt = document.getElementById('gemini-status-text');
+
+    if (lamp) {
+      lamp.className = `status-lamp ${state}`;
+    }
+    if (txt) {
+      txt.textContent = geminiStatusMessage;
+    }
+  }
+
+  /**
+   * Gemini API 疎通テスト（極小トークン検証・モデル固定厳守）
+   * 第1優先: gemini-3.5-flash-lite, 第2優先: gemini-flash-lite-latest
+   */
+  async function testGeminiConnection(keyToTest = null) {
+    const key = (typeof keyToTest === 'string') ? keyToTest.trim() : getStoredGeminiApiKey();
+
+    if (!key) {
+      updateGeminiStatusUI('none', '未設定（内蔵戦国辞書モード）');
+      return { success: false, state: 'none', message: 'APIキーが未入力にござる' };
+    }
+
+    updateGeminiStatusUI('checking', '交信検証中（Gemini 3.5 Flash Lite）…');
+
+    const models = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
+    let lastErrorMsg = '通信遮断';
+
+    for (const model of models) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: "ping" }] }],
+            generationConfig: { maxOutputTokens: 2 }
+          }),
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          const successMsg = `交信良好（Gemini 3.5 Flash Lite 稼働中）`;
+          updateGeminiStatusUI('online', successMsg);
+          return { success: true, state: 'online', message: successMsg };
+        } else if (res.status === 400 || res.status === 403) {
+          lastErrorMsg = `認証失敗（APIキー無効 HTTP ${res.status}）`;
+          break; // キー不正はリトライ不要
+        } else {
+          lastErrorMsg = `交信不成立（HTTP ${res.status}）`;
+        }
+      } catch (err) {
+        lastErrorMsg = (err.name === 'AbortError') ? '交信時間超過（タイムアウト）' : '通信網遮断（ネットワーク障害）';
+      }
+    }
+
+    updateGeminiStatusUI('error', `接続失敗（${lastErrorMsg}）`);
+    return { success: false, state: 'error', message: lastErrorMsg };
   }
 
   async function tuneReadingTextWithGemini(srcText) {
@@ -642,7 +714,7 @@ ${srcText}`;
     }
     if (typeof playUiClickSound === 'function') playUiClickSound();
     if (typeof triggerCutin === 'function') {
-      const modeDesc = isConnected ? '駒音＋VOICEVOX朗読' : '駒音＋標準朗読';
+      const modeDesc = isConnected ? '駒音＋VOICEVOX公式棋譜' : '駒音＋標準棋譜朗読';
       triggerCutin(`対局音声（${modeDesc}）：【${isKifuVoiceEnabled ? '入' : '切'}】`, false);
     }
   }
@@ -753,6 +825,8 @@ ${srcText}`;
     setApiBaseUrl,
     getStoredGeminiApiKey,
     setStoredGeminiApiKey,
+    testGeminiConnection,
+    updateGeminiStatusUI,
     tuneReadingTextWithGemini,
     convertKifuToVoicevoxText,
     convertTextWithLocalDictionary,
@@ -775,5 +849,6 @@ ${srcText}`;
   global.toggleKifuVoice = toggleKifuVoice;
   global.switchVoiceRoleTab = switchVoiceRoleTab;
   global.playCurrentVoiceSample = playCurrentVoiceSample;
+  global.testGeminiConnection = testGeminiConnection;
 
 })(typeof window !== 'undefined' ? window : this);
