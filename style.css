@@ -1,4 +1,4 @@
-/* [稼働Ver 作業版 Rev.7] 音響ヘッダー集約・戦況バーテキスト拡張・最下部スマートコマンドバー配置パターンA対応 */
+/* [稼働Ver 作業版 Rev.8] 持ち駒台・武将パネル黄金比率吸着・御前観戦一時停止・Gemini疎通ランプ・軍令帳バックアップ・陣中復帰モーダル装飾 */
 
 @import url('https://fonts.googleapis.com/css2?family=Klee+One:wght@600;900&family=Shippori+Mincho:wght@700;900&family=Yuji+Boku&display=swap');
 
@@ -135,7 +135,8 @@ body {
 #btn-conquest-confirm,
 #btn-player-warlord-confirm,
 #btn-promote-yes,
-#btn-guide-sortie-confirm {
+#btn-guide-sortie-confirm,
+.btn-resume-act {
   background: linear-gradient(135deg, #ffffff 0%, #fff29e 20%, #ffd700 48%, #e69d00 78%, #fff5a8 100%) !important;
   border: 1.8px solid #ffffff !important;
   color: #1a0800 !important;
@@ -912,6 +913,18 @@ button:disabled,
   font-family: var(--font-ui); font-size: 8px; font-weight: 900; background: linear-gradient(180deg, #b81414 0%, #4a0808 100%);
   border: 1.1px solid #ffd700; border-radius: 3px; color: #fff9db; padding: 1.5px 5px; white-space: nowrap; cursor: pointer; line-height: 1.1;
 }
+
+/* 御前試合：一時停止／再開ボタン（高札内） */
+.btn-exhibition-pause-inline {
+  font-family: var(--font-ui); font-size: 8px; font-weight: 900; padding: 1.5px 6px; border: 1.1px solid #ffd700; border-radius: 3px;
+  background: linear-gradient(180deg, #8a5716 0%, #381f03 100%); color: #fff8d6; cursor: pointer; white-space: nowrap;
+}
+.btn-exhibition-pause-inline.paused {
+  background: linear-gradient(180deg, #2e7d32 0%, #0f3d13 100%) !important;
+  border-color: #81c784 !important;
+  color: #ffffff !important;
+}
+
 .btn-exhibition-quit-inline {
   font-family: var(--font-ui); font-size: 8px; font-weight: 900; padding: 1.5px 5px; border: 1.1px solid #ffd700; border-radius: 3px;
   background: linear-gradient(180deg, #d41717 0%, #610505 100%); color: #ffffff; cursor: pointer; white-space: nowrap;
@@ -955,15 +968,16 @@ button:disabled,
 
 /* =========================================================
    レスポンシブ配置設計（タブレット・PC ＆ スマートフォン）
+   【持ち駒台 ＆ 武将パネル ぴったり吸着・黄金比率化】
    ========================================================= */
 
-/* タブレット・PC（幅640px以上）：大盤ダイナミック最大化・上下余白極小化 */
+/* タブレット・PC（幅640px以上）：大盤ダイナミック最大化・吸着整列 */
 @media (min-width: 640px) {
   .desktop-tablet-only { display: flex !important; }
   .mobile-only { display: none !important; }
 
   .battle-section-top {
-    width: 100%; display: flex; flex-direction: row; align-items: stretch; gap: 8px;
+    width: 100%; display: flex; flex-direction: row; align-items: stretch; gap: 6px;
     min-height: 74px; flex-shrink: 0; margin-bottom: 2px !important;
   }
   
@@ -977,7 +991,7 @@ button:disabled,
     flex-direction: row !important;
     align-items: center !important;
     justify-content: flex-start !important;
-    gap: 5px !important;
+    gap: 4px !important;
   }
   .battle-section-top .dock-enemy .dock-label {
     flex-shrink: 0 !important;
@@ -1011,7 +1025,6 @@ button:disabled,
     gap: 2px; overflow: hidden;
   }
   
-  /* 【迫力大盤調律】：上下固定控除値を適正化し上限480px制限を撤廃、最大640pxまでダイナミック拡大 */
   .shogi-board-frame {
     width: min(calc(100vw - 24px), calc(100dvh - 340px), 640px) !important;
     height: min(calc(100vw - 24px), calc(100dvh - 340px), 640px) !important;
@@ -1028,7 +1041,7 @@ button:disabled,
   }
 
   .battle-section-bottom {
-    width: 100%; display: flex; flex-direction: row; align-items: stretch; gap: 8px;
+    width: 100%; display: flex; flex-direction: row; align-items: stretch; gap: 6px;
     min-height: 74px; flex-shrink: 0; margin-top: 2px !important;
   }
   
@@ -1051,7 +1064,7 @@ button:disabled,
     flex-direction: row !important;
     align-items: center !important;
     justify-content: flex-end !important;
-    gap: 5px !important;
+    gap: 4px !important;
   }
   .battle-section-bottom .dock-player .dock-label {
     flex-shrink: 0 !important;
@@ -1091,7 +1104,7 @@ button:disabled,
   }
 }
 
-/* スマートフォン最適化（幅639px以下）：将棋盤と駒台の間に優雅な隙間を設け、被りを完全解消 */
+/* スマートフォン最適化（幅639px以下）：持ち駒台と武将パネルの吸着一体化 */
 @media (max-width: 639px) {
   .desktop-tablet-only { display: none !important; }
   .mobile-only { display: flex !important; }
@@ -1108,23 +1121,23 @@ button:disabled,
     align-items: center !important;
   }
 
+  /* 上陣：武将パネルと駒台を隙間なく一体化 */
   .battle-section-top {
-    width: 100%; display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; margin: 0 !important;
+    width: 100%; display: flex; flex-direction: column; gap: 2px !important; flex-shrink: 0; margin: 0 !important;
   }
   .battle-section-top #ai-panel {
     order: 1; width: 100%;
-    min-height: 68px !important; height: auto !important;
+    min-height: 66px !important; height: auto !important;
     border-radius: 5px;
     padding: 3px 6px !important;
     overflow: visible !important;
   }
   
-  /* 敵軍持ち駒台：将棋盤との間に5pxのマージン隙間を確保 */
   .battle-section-top #dock-enemy-wrapper {
     order: 2; width: 100%;
-    height: clamp(38px, 5.0dvh, 46px) !important; min-height: 38px;
+    height: clamp(36px, 4.8dvh, 44px) !important; min-height: 36px;
     display: flex; justify-content: flex-start; align-self: flex-start;
-    margin: 0 0 5px 0 !important;
+    margin: 1px 0 3px 0 !important;
     background: #070301 !important;
   }
 
@@ -1143,24 +1156,23 @@ button:disabled,
     align-items: center; justify-content: center; position: relative;
     margin: 0 !important;
   }
-  /* 盤面サイズ計算：隙間分（上下計10px〜12px）を引いた calc(100dvh - 368px) で完全縦収まり */
   .shogi-board-frame {
-    width: min(calc(100vw - 12px), calc(100dvh - 368px), 395px) !important;
-    height: min(calc(100vw - 12px), calc(100dvh - 368px), 395px) !important;
+    width: min(calc(100vw - 12px), calc(100dvh - 364px), 395px) !important;
+    height: min(calc(100vw - 12px), calc(100dvh - 364px), 395px) !important;
     margin: 0 !important;
   }
 
+  /* 下陣：駒台と武将パネルを隙間なく一体化 */
   .battle-section-bottom {
     width: 100%; display: flex; flex-direction: column; gap: 2px !important; flex-shrink: 0; margin: 0 !important;
     position: relative;
   }
   
-  /* 自軍持ち駒台：将棋盤との間に5pxのマージン隙間を確保 */
   .battle-section-bottom .player-dock-row {
     order: 1; width: 100%;
-    height: clamp(40px, 5.2dvh, 48px) !important; min-height: 40px;
+    height: clamp(38px, 5.0dvh, 46px) !important; min-height: 38px;
     display: flex; flex-direction: row; align-items: stretch; justify-content: space-between;
-    margin: 5px 0 0 0 !important; gap: 4px; z-index: 10;
+    margin: 3px 0 1px 0 !important; gap: 4px; z-index: 10;
     background: #070301 !important;
   }
 
@@ -1209,7 +1221,7 @@ button:disabled,
 
   .battle-section-bottom #player-panel {
     order: 2; width: 100%;
-    min-height: 68px !important; height: auto !important;
+    min-height: 66px !important; height: auto !important;
     border-radius: 5px !important;
     padding: 3px 6px !important;
     margin: 0 !important;
@@ -1501,6 +1513,55 @@ button:disabled,
 .btn-history-clear { background: #591515; border: 1.1px solid #ff7777; color: #ffdddd; font-size: 9px; padding: 3px 8px; border-radius: 3px; }
 
 /* =========================================================
+   【軍令帳の保存・継承（一括バックアップ＆復元）デザイン】
+   ========================================================= */
+.backup-box-gold {
+  background: linear-gradient(180deg, rgba(38, 17, 7, 0.98) 0%, rgba(18, 7, 2, 0.98) 100%);
+  border: 1.4px solid #d4aa50; border-radius: 5px; padding: 6px 8px; margin-top: 6px; flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.9), inset 0 0 8px rgba(255,215,0,0.15);
+}
+.backup-box-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  border-bottom: 1px dashed rgba(255, 215, 0, 0.3); padding-bottom: 3px; margin-bottom: 5px;
+}
+.backup-box-title { font-size: 11px; font-weight: 900; color: #ffd700; }
+.backup-actions-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 4px;
+}
+.btn-backup-act {
+  font-family: var(--font-ui); font-size: 9.8px; font-weight: 900; padding: 4px 6px; border-radius: 3px;
+  border: 1.2px solid #ffd700; cursor: pointer; text-align: center; white-space: nowrap;
+}
+.btn-backup-export {
+  background: linear-gradient(180deg, #6e4310 0%, #291402 100%); color: #fff4ba;
+}
+.btn-backup-import {
+  background: linear-gradient(180deg, #1f3a57 0%, #0d1e30 100%); color: #dcf0ff; border-color: #4da6ff;
+}
+.backup-text-input {
+  width: 100%; height: 24px; background: #0c0502; border: 1px solid #73511f; border-radius: 3px;
+  color: #fff3c9; font-family: monospace; font-size: 8.5px; padding: 2px 4px; outline: none; box-sizing: border-box;
+}
+
+/* =========================================================
+   【陣中復帰の儀（オートセーブ復元モーダル）デザイン】
+   ========================================================= */
+.resume-modal-box {
+  width: 90vw !important; max-width: 380px !important; text-align: center;
+  background: radial-gradient(circle at center, #381a0b 0%, #0d0401 100%) !important;
+}
+.resume-warlord-preview {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  background: rgba(10, 4, 1, 0.8); border: 1.2px solid #a67c33; border-radius: 5px; padding: 6px 10px; margin: 10px 0;
+}
+.resume-avatar-mini {
+  width: 38px; height: 48px; border-radius: 3px; border: 1.2px solid #ffd700; overflow: hidden;
+}
+.resume-info-txt {
+  font-size: 11px; font-weight: 900; color: #fff3cc; text-align: left; line-height: 1.4;
+}
+
+/* =========================================================
    【振り駒モーダル：二文字表示（「歩兵」「と金」）対応設計】
    ========================================================= */
 .furigoma-modal {
@@ -1743,7 +1804,7 @@ button:disabled,
 .guide-modal-box { width: 96vw; max-width: 580px; height: 90dvh; display: flex; flex-direction: column; padding: 6px 8px !important; }
 .guide-modal-header { display: flex; flex-direction: column; gap: 3px; margin-bottom: 4px; flex-shrink: 0; }
 
-/* VOICEVOX接続ステータスバー */
+/* VOICEVOX ＆ Gemini 接続ステータスバー共通 */
 .voicevox-status-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   background: rgba(14, 7, 3, 0.95); border: 1px solid #73511f; border-radius: 4px;
@@ -1759,7 +1820,14 @@ button:disabled,
 .status-lamp.online {
   background: #2ecc71; box-shadow: 0 0 6px #2ecc71;
 }
-.status-lamp.offline {
+.status-lamp.checking {
+  background: #ffd700; box-shadow: 0 0 6px #ffd700;
+  animation: pulse-lamp 0.8s infinite;
+}
+.status-lamp.none {
+  background: #888888; box-shadow: none;
+}
+.status-lamp.offline, .status-lamp.error {
   background: #e74c3c; box-shadow: 0 0 5px #e74c3c;
   animation: pulse-lamp 1.5s infinite;
 }
@@ -1826,19 +1894,29 @@ button:disabled,
 .voicevox-char-role { font-size: 6.8px; color: #ffd8d8; background: rgba(166,36,36,0.6); border-radius: 2px; padding: 0.5px 2px; width: fit-content; margin-bottom: 1px; white-space: nowrap; }
 .voicevox-char-name { font-size: 8.2px; font-weight: 900; color: #fff8e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Gemini兵法調律バー */
+/* Gemini兵法調律＆疎通確認バー */
 .gemini-tuning-strip {
-  display: flex; align-items: center; gap: 5px; background: rgba(12, 22, 33, 0.85);
-  border: 1px solid #234d75; border-radius: 3px; padding: 2px 5px; margin-top: 2px;
+  display: flex; flex-direction: column; gap: 3px; background: rgba(12, 22, 33, 0.92);
+  border: 1px solid #234d75; border-radius: 4px; padding: 4px 6px; margin-top: 2px;
 }
-.gemini-strip-label { font-size: 7.8px; color: #9cd2ff; font-weight: 900; white-space: nowrap; }
+.gemini-tuning-top {
+  display: flex; align-items: center; gap: 5px; width: 100%;
+}
+.gemini-strip-label { font-size: 8px; color: #9cd2ff; font-weight: 900; white-space: nowrap; }
 .gemini-key-input {
   background: #070c12; border: 1px solid #234d75; color: #9cd2ff; border-radius: 2px;
-  padding: 1px 4px; font-family: monospace; font-size: 8px; flex: 1; min-width: 0; outline: none;
+  padding: 2px 4px; font-family: monospace; font-size: 8.5px; flex: 1; min-width: 0; outline: none;
 }
 .btn-gemini-save {
-  font-family: var(--font-ui); font-size: 7.8px; font-weight: 900; padding: 1px 6px; border-radius: 2px;
+  font-family: var(--font-ui); font-size: 8px; font-weight: 900; padding: 2px 6px; border-radius: 2px;
   border: 1px solid #4da6ff; background: linear-gradient(180deg, #1b3a57 0%, #0d1e2e 100%); color: #d8ecff; cursor: pointer; white-space: nowrap;
+}
+.btn-gemini-test {
+  font-family: var(--font-ui); font-size: 8px; font-weight: 900; padding: 2px 6px; border-radius: 2px;
+  border: 1px solid #ffd700; background: linear-gradient(180deg, #59310d 0%, #291402 100%); color: #fffceb; cursor: pointer; white-space: nowrap;
+}
+.gemini-status-line {
+  display: flex; align-items: center; gap: 5px; font-size: 7.8px; color: #bcd8f5; padding-left: 2px;
 }
 
 .guide-tab-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-bottom: 5px; flex-shrink: 0; }
