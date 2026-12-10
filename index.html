@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.7] 音響右上集約・戦況バーテキスト拡張・最下部スマートコマンドバー配置パターンA対応 -->
+<!-- [稼働Ver 作業版 Rev.8] 御前観戦一時停止・Gemini疎通ランプ・軍令帳バックアップ・陣中復帰モーダル新設 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -256,6 +256,7 @@
         <div class="order-line-primary" id="order-line-primary">「自将」と「敵将」を選び、「対局開始」を押されよ。</div>
         <div class="order-actions-slot" id="order-actions-slot">
           <button class="alt-tactic-btn btn-3d" id="btn-alt-tactic" onclick="cycleNextTacticsHint()" style="display:none;" title="別の策を問う">🪭 別の策</button>
+          <button class="btn-exhibition-pause-inline btn-3d" id="btn-exhibition-pause" onclick="toggleExhibitionPause()" style="display:none;" title="御前試合を一時停止/再開">⏸ 一時停止</button>
           <button class="btn-exhibition-quit-inline btn-3d" id="btn-exhibition-quit" onclick="stopExhibition()" style="display:none;" title="御前試合終了">⚔ 観戦終了</button>
         </div>
       </div>
@@ -285,6 +286,34 @@
     <button class="cmd-btn btn-3d btn-hint" id="btn-master-hint" onclick="showMasterHint()" title="専属軍師に次の一手を問う" disabled>💡 軍師進言</button>
     <button class="cmd-btn btn-3d btn-undo" id="btn-cmd-undo" onclick="undoMove()" title="局面を二手前まで巻き戻す" disabled>🪭 待った</button>
     <button class="cmd-btn btn-3d btn-surrender" id="btn-cmd-surrender" onclick="surrenderGame()" title="潔く負けを認める" disabled>🏳 投了</button>
+  </div>
+</div>
+
+<!-- 隠しファイル読み込み input（軍令帳バックアップ復元用） -->
+<input type="file" id="backup-file-input" accept=".json,application/json" style="display:none;" onchange="handleBackupFileSelect(event)">
+
+<!-- 陣中復帰モーダル（一手ごとオートセーブ復元ダイアログ） -->
+<div id="resume-battle-modal" class="modal-overlay" style="display: none;">
+  <div class="modal-content resume-modal-box">
+    <div class="modal-gold-plaque">
+      <div class="plaque-corner plaque-tl"></div>
+      <div class="plaque-corner plaque-tr"></div>
+      <div class="plaque-corner plaque-bl"></div>
+      <div class="plaque-corner plaque-br"></div>
+      <h3 class="modal-title-shikkoku">⚔ 陣中復帰の儀（前回の合戦）</h3>
+    </div>
+    <div style="font-size:11px; color:#f7eed8; margin:6px 0;">
+      前回の未決着軍令帳（第<b id="resume-step-disp" style="color:#ffd700;">-</b>手）が陣中に保管されております。<br>布陣を再開されますか？
+    </div>
+    <div class="resume-warlord-preview" id="resume-warlord-preview">
+      <div class="resume-avatar-mini" id="resume-player-avatar"></div>
+      <div class="resume-info-txt" id="resume-info-txt">我が軍 vs 敵軍</div>
+      <div class="resume-avatar-mini" id="resume-enemy-avatar"></div>
+    </div>
+    <div class="modal-buttons" style="justify-content:space-between; margin-top:8px;">
+      <button class="btn-3d modal-action-btn btn-resume-act" onclick="confirmResumeBattle()">⚔ 陣中復帰（再開）</button>
+      <button class="btn-3d modal-close-btn" onclick="dismissResumeBattle()">🏳 陣を解く（破棄）</button>
+    </div>
   </div>
 </div>
 
@@ -441,7 +470,7 @@
   </div>
 </div>
 
-<!-- 合戦戦歴帳モーダル -->
+<!-- 合戦戦歴帳モーダル（軍令帳バックアップセクション配備） -->
 <div id="battle-history-modal" class="modal-overlay" style="display: none;">
   <div class="modal-content battle-history-modal-box">
     <div class="history-header-box">
@@ -507,7 +536,23 @@
       <div style="text-align:center; padding:20px; color:#d6be89;">合戦の記録はまだござらぬ。</div>
     </div>
 
-    <div class="modal-buttons" style="justify-content:space-between;">
+    <!-- 軍令帳の保存・継承（一括バックアップ＆復元セクション） -->
+    <div class="backup-box-gold">
+      <div class="backup-box-header">
+        <span class="backup-box-title">🛡️ 軍令帳の保存・継承（一括バックアップ＆復元）</span>
+      </div>
+      <div class="backup-actions-grid">
+        <button class="btn-3d btn-backup-act btn-backup-export" onclick="exportBackupDataFile()">💾 軍令帳を保存 (JSON)</button>
+        <button class="btn-3d btn-backup-act btn-backup-import" onclick="triggerImportFileInput()">📂 軍令帳を読込 (復元)</button>
+      </div>
+      <div style="display:flex; gap:4px; align-items:center;">
+        <input type="text" id="backup-text-input-history" class="backup-text-input" placeholder="バックアップ呪文の貼付または複製">
+        <button class="btn-3d" style="font-size:8px; padding:2px 6px; white-space:nowrap; background:#5a3c16; color:#ffe899; border:1px solid #ffd700;" onclick="copyBackupTextFromInput('history')">写本複製</button>
+        <button class="btn-3d" style="font-size:8px; padding:2px 6px; white-space:nowrap; background:#1b3a57; color:#d8ecff; border:1px solid #4da6ff;" onclick="importFromTextInput('history')">呪文復元</button>
+      </div>
+    </div>
+
+    <div class="modal-buttons" style="justify-content:space-between; margin-top:5px;">
       <button class="btn-3d btn-history-clear" onclick="clearBattleHistory()">絵巻全消去</button>
       <button class="btn-3d modal-close-btn" onclick="closeHistoryModal()">閉じる</button>
     </div>
@@ -654,11 +699,18 @@
         <!-- 厳選十傑話者カード一覧（クリックで即時割当） -->
         <div class="voicevox-char-grid" id="voicevox-char-grid"></div>
 
-        <!-- Gemini API連携・兵法調律設定バー -->
+        <!-- Gemini API連携・兵法調律＆疎通確認バー -->
         <div class="gemini-tuning-strip">
-          <span class="gemini-strip-label">✨ Gemini兵法調律:</span>
-          <input type="password" id="gemini-guide-api-key" class="gemini-key-input" placeholder="Gemini API Key を入力（省略時は内蔵辞書）" onchange="saveGeminiKeyFromGuide()">
-          <button class="btn-3d btn-gemini-save" onclick="saveGeminiKeyFromGuide()">保存</button>
+          <div class="gemini-tuning-top">
+            <span class="gemini-strip-label">✨ Gemini兵法調律:</span>
+            <input type="password" id="gemini-guide-api-key" class="gemini-key-input" placeholder="Gemini API Key を入力" onchange="saveGeminiKeyFromGuide()">
+            <button class="btn-3d btn-gemini-save" onclick="saveGeminiKeyFromGuide()">保存</button>
+            <button class="btn-3d btn-gemini-test" onclick="runGeminiConnectivityTest()">疎通確認</button>
+          </div>
+          <div class="gemini-status-line">
+            <div class="status-lamp none" id="gemini-status-lamp"></div>
+            <span id="gemini-status-text">未設定（内蔵戦国辞書モード）</span>
+          </div>
         </div>
       </div>
     </div>
@@ -697,7 +749,8 @@
           </div>
           客分英傑や戦国武将たちの武芸観戦「御前試合」では、二つの対局方式を選べます：<br><br>
           ・<b class="kw-gold">通常本将棋（じっくり・深慮）</b>：思考時間の上限は<span class="kw-gold">8.5秒</span>。織田信長・徳川家康・初代名人・大橋宗桂らが本来の神算鬼謀と最高峰の妙技を遺憾なく発揮します。<br>
-          ・<b class="kw-crimson">早指し戦（即断・切れ味）</b>：思考時間の上限は<span class="kw-crimson">2.5秒に短縮</span>されます。探索深度が浅くなり、最強AIでも即断即決による思わぬ波乱や下克上が起きやすくなります。
+          ・<b class="kw-crimson">早指し戦（即断・切れ味）</b>：思考時間の上限は<span class="kw-crimson">2.5秒に短縮</span>されます。探索深度が浅くなり、最強AIでも即断即決による思わぬ波乱や下克上が起きやすくなります。<br>
+          ※観戦中は高札内の［⏸ 一時停止］ボタンでいつでも進行を止め、じっくり局面を観察できます。
         </div>
 
         <div class="guide-card-box" id="guide-card-step-2">
@@ -710,7 +763,7 @@
           ・<b class="kw-gold">✦ 対局開始</b>：振り駒を行い、合戦の火蓋を切って落とします。<br>
           ・<b class="kw-blue">⚔ 御前試合</b>：先手・後手それぞれに客分英傑・戦国武将・初代名人を自由に選定し、特等席で観戦できます。<br>
           ・<b class="kw-gold">🏳 投了</b>：形勢覆し難きとき、潔く負けを認めて陣を引きます。<br>
-          ・<b class="kw-gold">📜 勲功録</b>：これまでの全対戦記録を確認・盤上再現できます。「我が合戦録」と「御前試合録」の二大タブで整理可能。<br>
+          ・<b class="kw-gold">📜 勲功録</b>：これまでの全対戦記録を確認・盤上再現・一括バックアップ保存できます。<br>
           ・<b class="kw-gold">🗺 天下絵巻</b>：全国平定状況と城郭地図を確認・進軍先を選定。<br>
           ・<b class="kw-gold">📖 合戦絵巻</b>：戦況バー右端より開き、陣地争奪グラフと全棋譜（思考時間・確定深さ）を確認・KIF保存可能。<br>
           ・<b class="kw-gold">🏯 盤替</b>：最上部左ボタンより、本榧（ほんがや）・黒漆塗（くろうるし）・神代杉（じんだいすぎ）の三大名盤を自由に着せ替え可能です。
