@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.12] 御前試合一時停止・一手オートセーブ＆陣中復帰・軍令帳一括保存/読込・Gemini疎通テスト統合
+// [稼働Ver 作業版 Rev.13] 陣中一時保存手動ボタン・beforeunload安全退避・御前試合吸着レイアウト同期・成駒字体統一
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -576,7 +576,13 @@ function updateButtonStates() {
     }
   }
 
-  // 2. 対局前・終局後ボタングループの制御
+  // 2. 対局中：陣中一時保存ボタンの表示制御
+  const saveBattleBtn = document.getElementById('btn-save-battle-inline');
+  if (saveBattleBtn) {
+    saveBattleBtn.style.display = isPlayingBattle ? 'inline-block' : 'none';
+  }
+
+  // 3. 対局前・終局後ボタングループの制御
   const furigomaBtn = document.getElementById('furigoma-btn');
   if (furigomaBtn) furigomaBtn.disabled = !isStandby || isFurigomaRunning;
 
@@ -586,7 +592,7 @@ function updateButtonStates() {
   const exhBtn = document.getElementById('btn-cmd-exhibition');
   if (exhBtn) exhBtn.disabled = !isStandby;
 
-  // 3. 対局中ボタングループの制御
+  // 4. 対局中ボタングループの制御
   const hintBtn = document.getElementById('btn-master-hint');
   if (hintBtn) hintBtn.disabled = !(isPlayingBattle && turn === 'PLAYER' && !isAiThinking);
 
@@ -596,7 +602,7 @@ function updateButtonStates() {
   const surrenderBtn = document.getElementById('btn-cmd-surrender');
   if (surrenderBtn) surrenderBtn.disabled = !isPlayingBattle;
 
-  // 4. 武将パネル変更ボタンの制御
+  // 5. 武将パネル変更ボタンの制御
   const enemyChangeBtn = document.getElementById('btn-enemy-change');
   const playerChangeBtn = document.getElementById('btn-player-change');
   if (enemyChangeBtn) enemyChangeBtn.style.display = isExhibitionActive ? 'none' : 'inline-flex';
@@ -604,7 +610,7 @@ function updateButtonStates() {
   if (enemyChangeBtn) enemyChangeBtn.disabled = !isStandby;
   if (playerChangeBtn) playerChangeBtn.disabled = !isStandby;
 
-  // 5. モーダル内決定ボタンの制御
+  // 6. モーダル内決定ボタンの制御
   const conquestConfirmBtn = document.getElementById('btn-conquest-confirm');
   const conquestPlayerLinkBtn = document.getElementById('btn-conquest-player-link');
   const playerWarlordConfirmBtn = document.getElementById('btn-player-warlord-confirm');
@@ -790,10 +796,10 @@ function calculateTroopsPercentages(bd, hd, stepNum = 0) {
   }
 
   // 5. 手数進行に応じた加速度スケーリング（序盤は品格ある互角、中終盤で大きく躍動）
-  const rawDiff = aiLostPoints - pLostPoints; // プラスならPLAYER優勢、マイナスならAI優勢
-  let progressFactor = 0.55; // 序盤（1〜12手）は緩やか（45〜55%）
-  if (stepNum > 35) progressFactor = 1.35; // 終盤は急激に差が開く（80〜90%超）
-  else if (stepNum > 18) progressFactor = 0.95; // 中盤白兵戦（60〜75%）
+  const rawDiff = aiLostPoints - pLostPoints;
+  let progressFactor = 0.55;
+  if (stepNum > 35) progressFactor = 1.35;
+  else if (stepNum > 18) progressFactor = 0.95;
   else if (stepNum > 12) progressFactor = 0.75;
 
   const scaledDiff = rawDiff * progressFactor;
@@ -1129,7 +1135,7 @@ function getBoardHash(b, h, t) {
 }
 
 /* =========================================================
-   【一手ごと完全自動保存（オートセーブ）＆ 陣中復帰エンジン】
+   【一手ごと完全自動保存（オートセーブ）＆ 陣中一時保存エンジン】
    ========================================================= */
 function saveAutoSaveState() {
   if (isGameOver || isReviewingPast() || isExhibitionActive) return;
@@ -1154,6 +1160,20 @@ function saveAutoSaveState() {
     };
     localStorage.setItem('shogi_autosave_state', JSON.stringify(autoSaveData));
   } catch (e) {}
+}
+
+/**
+ * 手動「陣中保存」小判札ボタン押下時の実行関数
+ */
+function manualSaveBattleState() {
+  if (isGameOver || isReviewingPast() || isExhibitionActive) return;
+  if (getMoveCount() === 0) {
+    triggerCutin('初手を指してから保存されよ', false);
+    return;
+  }
+  playUiClickSound();
+  saveAutoSaveState();
+  triggerCutin('現在の陣中局面を軍令帳へ保管いたし候！', true);
 }
 
 function clearAutoSaveState() {
@@ -1265,7 +1285,7 @@ function dismissResumeBattle() {
 function generateFullBackupObject() {
   const backup = {
     schemaVersion: 1,
-    appVersion: (typeof APP_VERSION_CONFIG !== 'undefined') ? APP_VERSION_CONFIG.version : '1.2.0',
+    appVersion: (typeof APP_VERSION_CONFIG !== 'undefined') ? APP_VERSION_CONFIG.version : '1.2.1',
     exportDate: new Date().toISOString(),
     data: {
       clearedProvinces: JSON.parse(localStorage.getItem('shogi_cleared_provinces') || '[]'),
@@ -1317,7 +1337,7 @@ function handleBackupFileSelect(event) {
     }
   };
   reader.readAsText(file);
-  event.target.value = ''; // リセット
+  event.target.value = '';
 }
 
 function restoreFromBackupObject(backupObj) {
@@ -1663,7 +1683,6 @@ function isReviewingPast() {
   return isPastReplayActive || (reviewingIndex !== -1 && reviewingIndex !== historyStates.length - 1);
 }
 
-/* 枠領域を常時維持するゼロシフトUI同期 */
 function updateReviewModeUI() {
   const sitBadge = document.getElementById('situation-badge');
   const sitText = document.getElementById('situation-text');
@@ -1694,9 +1713,6 @@ function updateReviewModeUI() {
   updateButtonStates();
 }
 
-/* =========================================================
-   【合戦鑑賞時：一手連動完全表示エンジン】
-   ========================================================= */
 function updateReplayStepDisplay(stepIdx, shouldPlaySound = false) {
   if (stepIdx < 0 || stepIdx >= historyStates.length) return;
   clearBoardSelection();
@@ -1795,9 +1811,6 @@ function updateReplayStepDisplay(stepIdx, shouldPlaySound = false) {
   }
 }
 
-/* =========================================================
-   【対局へ戻る：完全一元化復元システム】
-   ========================================================= */
 function exitReplayMode() {
   playUiClickSound();
   stopAutoReplay();
@@ -1953,9 +1966,6 @@ function exitReplayMode() {
   }
 }
 
-/* =========================================================
-   【軍師評定：深層分析テキスト生成エンジン（勝敗完全整合）】
-   ========================================================= */
 function generateStrategistEvaluationText() {
   let pData = null, eData = null;
 
@@ -2808,9 +2818,6 @@ function renderBoard() {
   renderHands(curHands);
 }
 
-/* =========================================================
-   【持ち駒レンダラー：五角形シェイプと枚数バッジを完全分離】
-   ========================================================= */
 function renderHands(curHands = hands) {
   const pHandBox = document.getElementById('player-hand');
   const aiHandBox = document.getElementById('ai-hand');
@@ -2906,14 +2913,11 @@ function onHandPieceClick(owner, code) {
   renderBoard();
 }
 
-/**
- * プレイヤー着手確定処理（選択状態の先行破棄により合法手残存バグを根絶）
- */
 function executePlayerMove(targetCoord) {
   if (!selectedPos) return;
 
   const currentSelection = selectedPos;
-  clearBoardSelection(); // applyMove および renderBoard が走る前に必ず選択状態を初期化
+  clearBoardSelection();
 
   if (currentSelection.type === 'board') {
     const from = { r: currentSelection.r, c: currentSelection.c };
@@ -2963,8 +2967,8 @@ document.getElementById('btn-promote-no').onclick = () => {
    【指し手適用エンジン（スナップショット支配率完全永続化 ＆ オートセーブ連動）】
    ========================================================= */
 function applyMove(moveObj, moveMetrics = {}) {
-  clearBoardSelection(); // 盤面遷移の入口で確実に移動可能マスを消去
-  clearAiHardTimeout();  // 着手確定時にハードタイマーを解除
+  clearBoardSelection();
+  clearAiHardTimeout();
 
   const spentSec = recordTurnTime(moveObj.owner, moveMetrics.timeSpentMs);
 
@@ -3063,7 +3067,7 @@ function applyMove(moveObj, moveMetrics = {}) {
 
 function handleCheckmate(winnerOwner) {
   isGameOver = true;
-  clearAutoSaveState(); // 終局時はオートセーブを安全消去
+  clearAutoSaveState();
   clearBoardSelection();
   clearTacticsHint();
   stopTurnTimer();
@@ -3076,7 +3080,6 @@ function handleCheckmate(winnerOwner) {
   settledWinnerOwner = winnerOwner;
   const isPlayerWin = (winnerOwner === 'PLAYER');
 
-  // 最終手スナップショットの決着スコア適正反映（勝者95% / 敗者5% の圧倒的決着値を焼き付け）
   if (historyStates.length > 0) {
     const finalSnap = historyStates[historyStates.length - 1];
     if (isPlayerWin) {
@@ -3180,9 +3183,6 @@ function updateTroopsAndSituation() {
   }
 }
 
-/* =========================================================
-   【軍令高札バッジ統括表示（文字見切れ根絶・公儀観戦2段統一）】
-   ========================================================= */
 function setOrderMessage(msg, isInteractive = false, badgeType = 'player') {
   const line1 = document.getElementById('order-line-primary');
   const line2 = document.getElementById('order-line-sub');
@@ -3254,9 +3254,6 @@ function clearTacticsHint() {
   renderBoard();
 }
 
-/* =========================================================
-   対局開始・振り駒の儀（二文字化「歩兵」「と金」対応）
-   ========================================================= */
 function openFurigomaModal() {
   if (!isGameOver && !isReviewingPast()) return;
   if (isFurigomaRunning) return;
@@ -3377,7 +3374,6 @@ function scheduleAiMove() {
     isExhibition: false, targetOwner: 'AI', timeLimit: 8500
   };
 
-  // 通常AIハードタイムアウト安全弁（9.5秒で強制解決）
   clearAiHardTimeout();
   aiHardTimeoutTimer = setTimeout(() => {
     if (!isGameOver && turn === 'AI' && isAiThinking) {
@@ -3410,7 +3406,6 @@ function onWorkerMessage(e) {
     const minWait = 1100;
     const remainWait = Math.max(0, minWait - elapsed);
 
-    // 案C安全弁：音声読み上げPromiseに最大1.8秒のタイムアウトレースを適用し、音声スタックによる永久フリーズを根絶
     const safeKifuVoicePromise = Promise.race([
       currentKifuVoicePromise,
       new Promise(res => setTimeout(res, 1800))
@@ -3422,13 +3417,11 @@ function onWorkerMessage(e) {
     ]).then(() => {
       isAiThinking = false;
 
-      // 【根本治療】：御前試合なら先手・後手問わず常に着手、通常対局ならAI手番（'AI'）の時のみ着手
       const isLegitimateAiTurn = isExhibitionActive ? (!isGameOver) : (!isGameOver && turn === 'AI');
       if (!isLegitimateAiTurn) return;
 
       if (data.bestMove) {
         if (isExhibitionActive && isExhibitionPaused) {
-          // 御前試合が一時停止中の場合は保留キューに退避
           pendingExhibitionMove = {
             move: data.bestMove,
             metrics: { depth: data.depth, targetDepth: data.targetDepth, timeSpentMs: Date.now() - turnStartTime }
@@ -3448,9 +3441,6 @@ function onWorkerMessage(e) {
   }
 }
 
-/* =========================================================
-   軍師進言エンジン（【☗７六歩】1行目最強調デザイン完全対応）
-   ========================================================= */
 function showMasterHint() {
   if (isGameOver || isReviewingPast() || isAiThinking || isHintThinking || turn !== 'PLAYER') return;
   initAudio();
@@ -3525,9 +3515,6 @@ function cycleNextTacticsHint() {
   displayTacticsHint(currentTacticIndex);
 }
 
-/* =========================================================
-   【待った機能（一元化スナップショットの無矛盾巻き戻し）】
-   ========================================================= */
 function undoMove() {
   if (isGameOver || isReviewingPast() || isAiThinking || turn !== 'PLAYER' || getMoveCount() === 0) return;
   playUiClickSound();
@@ -3603,7 +3590,6 @@ function surrenderGame() {
 
   settledWinnerOwner = 'AI';
 
-  // 投了時の最終手スナップショットの敗北スコア確定反映（勝者95% / 敗者5%）
   if (historyStates.length > 0) {
     const finalSnap = historyStates[historyStates.length - 1];
     finalSnap.pPct = 5; finalSnap.aiPct = 95; finalSnap.evalScore = -90;
@@ -3623,9 +3609,6 @@ function surrenderGame() {
   updateReviewModeUI();
 }
 
-/* =========================================================
-   合戦絵巻ステップ鑑賞 ＆ 自動再生（1x時着手音連動）
-   ========================================================= */
 function stepReview(dir, fromAuto = false) {
   if (!fromAuto) {
     playUiClickSound();
@@ -3697,9 +3680,6 @@ function cycleReplaySpeed() {
   document.querySelectorAll('.kifu-speed-btn').forEach(b => b.textContent = label);
 }
 
-/* =========================================================
-   【合戦絵巻モーダル制御（金タイトルバッジ動的連動化）】
-   ========================================================= */
 function updateKifuModalLive() {
   const isPlayerSente = (battleStartTurn === 'PLAYER');
   let p = null, e = null;
@@ -3733,7 +3713,6 @@ function updateKifuModalLive() {
   if (pOutcomePlaque) pOutcomePlaque.style.display = 'none';
   if (eOutcomePlaque) eOutcomePlaque.style.display = 'none';
 
-  // 【合戦絵巻最上部・金タイトル小判札バッジの完全動的連動】
   const statusBadgeEl = document.getElementById('kifu-modal-status-badge');
   const diffPct = pPct - aiPct;
 
@@ -3879,7 +3858,6 @@ function openKifuModal() {
   stopAutoReplay();
   clearBoardSelection();
 
-  // 過去局面鑑賞中（isReviewingPast）でない限り、最新局面（最終手）へ確実にフォーカスを合わせる
   if (!isReviewingPast() && historyStates.length > 0) {
     reviewingIndex = historyStates.length - 1;
   }
@@ -3955,9 +3933,6 @@ function closeKifuModal() {
   if (modalEl) modalEl.style.display = 'none';
 }
 
-/* =========================================================
-   【戦況推移グラフ描画（スナップショット確定値ダイレクトプロット ＆ パーセント安全クランプ調律版）】
-   ========================================================= */
 function drawTerritoryChart() {
   const cvs = document.getElementById('chart-canvas');
   if (!cvs) return;
@@ -3994,7 +3969,6 @@ function drawTerritoryChart() {
   const count = historyStates.length;
   const step = w / Math.max(1, count - 1);
 
-  // スナップショットに完全永続化された確定値をダイレクトに読み出し（再計算による汚染を完全排除）
   const points = historyStates.map((snap, idx) => {
     const pPct = (typeof snap.pPct === 'number') ? snap.pPct : 50;
     const aiPct = (typeof snap.aiPct === 'number') ? snap.aiPct : 50;
@@ -4042,7 +4016,6 @@ function drawTerritoryChart() {
   ctx.fill();
   ctx.stroke();
 
-  // 【支配率パーセント数値の数学的安全クランプ（最大95%〜最小5%、マイナス値・100%超を完全根絶）】
   const topEl = document.getElementById('chart-eval-num-top');
   const btmEl = document.getElementById('chart-eval-num-bottom');
   const activeSnap = historyStates[activeIdx] || points[activeIdx];
@@ -4051,7 +4024,6 @@ function drawTerritoryChart() {
     ? activeSnap.pPct 
     : Math.round(50 + (activePt.diff / 150) * 100);
 
-  // 厳格な安全クランプ（5%〜95%）
   const playerDominancePct = Math.max(5, Math.min(95, rawPlayerPct));
   const enemyDominancePct = 100 - playerDominancePct;
 
@@ -4236,9 +4208,6 @@ function startExhibitionMatch() {
   scheduleNextExhibitionTurn();
 }
 
-/**
- * 御前試合：一時停止 / 再開トグル
- */
 function toggleExhibitionPause() {
   if (!isExhibitionActive || isGameOver) return;
   playUiClickSound();
@@ -4246,7 +4215,6 @@ function toggleExhibitionPause() {
   const pauseBtn = document.getElementById('btn-exhibition-pause');
 
   if (isExhibitionPaused) {
-    // 再開
     isExhibitionPaused = false;
     if (pauseBtn) {
       pauseBtn.innerHTML = '⏸ 一時停止';
@@ -4263,7 +4231,6 @@ function toggleExhibitionPause() {
     }
     updateExhibitionThinkingDisplay(isAiThinking);
   } else {
-    // 一時停止
     isExhibitionPaused = true;
     stopExhibitionTimer();
     stopTurnTimer();
@@ -4295,7 +4262,6 @@ function executeExhibitionStep() {
 
   const timeLimit = EXHIBITION_TIME_LIMITS[exhibitionSpeed] || 8500;
 
-  // 御前試合思考ハードタイムアウト安全弁（規定時間＋1.2秒で強制着手実行）
   clearAiHardTimeout();
   aiHardTimeoutTimer = setTimeout(() => {
     if (isExhibitionActive && !isGameOver && isAiThinking && !isExhibitionPaused) {
@@ -4367,7 +4333,6 @@ function handleExternalWorkerMessage(e) {
   clearAiHardTimeout();
   if (!isExhibitionActive || isGameOver) return;
 
-  // 案C安全弁：音声読み上げPromiseに最大1.8秒のタイムアウトレースを適用
   const safeKifuVoicePromise = Promise.race([
     currentKifuVoicePromise,
     new Promise(res => setTimeout(res, 1800))
@@ -4486,7 +4451,6 @@ function renderDynamicTactics() {
 /* =========================================================
    VOICEVOX ＆ Gemini兵法調律UI統括連携（先手/後手/指南役）
    ========================================================= */
-
 function initVoicevoxConnectionCheck() {
   if (window.VOICEVOX_ENGINE && typeof window.VOICEVOX_ENGINE.checkVoicevoxConnection === 'function') {
     window.VOICEVOX_ENGINE.checkVoicevoxConnection();
@@ -4574,6 +4538,13 @@ function openRivalryInGuide() {
     setTimeout(() => cardEl.classList.remove('highlight-rivalry-card'), 2500);
   }
 }
+
+/* =========================================================
+   ブラウザ終了時ライフサイクル保護（beforeunload）
+   ========================================================= */
+window.addEventListener('beforeunload', () => {
+  saveAutoSaveState();
+});
 
 /* =========================================================
    起動初期化シーケンス
