@@ -1,4 +1,5 @@
-/* [稼働Ver 作業版 Rev.9] PC御前試合吸着適正化・成駒字体統一・カットイン欧文調律＆スマホはみ出し防止・陣中保存ボタンスタイル配備 */
+
+/* [稼働Ver 作業版 Rev.13] 御前試合下陣駒台オーバーフロー完全解消・武将パネル右端ハイライト枠線完全露出・左右独立整流化 */
 
 @import url('https://fonts.googleapis.com/css2?family=Klee+One:wght@600;900&family=Montserrat:wght@700;900&family=Shippori+Mincho:wght@700;900&family=Yuji+Boku&display=swap');
 
@@ -598,14 +599,14 @@ button:disabled,
   transform: rotate(180deg);
 }
 
-/* 駒本体シェイプ（下部にゆとりを持たせた重心補正） */
+/* 駒本体シェイプ（正統黄金比率 1 : 1.18 復元） */
 .hand-piece-shape {
   width: 100%; height: 100%;
   background: var(--piece-bg); border: 1.2px solid #5a3813;
   clip-path: polygon(50% 0%, 88% 18%, 100% 100%, 0% 100%, 12% 18%);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   font-family: var(--font-kaisho); font-weight: 900;
-  font-size: 14px; line-height: 0.92; box-shadow: 0 1.5px 3px rgba(0,0,0,0.7);
+  font-size: 13.5px; line-height: 0.92; box-shadow: 0 1.5px 3px rgba(0,0,0,0.7);
   text-align: center; padding: 0.5px 0 2.5px 0;
 }
 .hand-piece.player .hand-piece-shape { color: var(--player-color); }
@@ -688,7 +689,7 @@ button:disabled,
   animation: pulse-last-to 2.2s infinite ease-in-out !important; border: 2px solid #ffffff !important; z-index: 2;
 }
 
-/* 移動可能マスの高品位刷新：盤面テーマ（神代杉等）と混同しない金箔光彩＆中央ゴールドマーカー */
+/* 移動可能マスの高品位刷新 */
 .cell.target-move {
   background: radial-gradient(circle at center, rgba(255, 235, 140, 0.40) 0%, rgba(212, 175, 55, 0.22) 70%, transparent 100%) !important;
   box-shadow: inset 0 0 6px rgba(255, 215, 0, 0.65) !important;
@@ -746,7 +747,7 @@ button:disabled,
 .file-index-col { width: clamp(8px, 1.15dvh, 10.5px); flex-shrink: 0; display: grid; grid-template-rows: repeat(9, 1fr); margin-left: 1px; }
 .file-cell { display: flex; align-items: center; justify-content: center; font-size: clamp(7.2px, 1.05dvh, 9px); font-weight: 900; color: #ffe57f; text-shadow: 0 1px 2px #000; }
 
-/* 盤上の駒：五角形重心（上が狭く下が広い）に合わせた文字縮小＆下部余白確保 */
+/* 盤上の駒 */
 .piece {
   width: 92%; height: 94%; background: var(--piece-bg); border: 1.1px solid #5a3813;
   clip-path: polygon(50% 0%, 88% 18%, 100% 100%, 0% 100%, 12% 18%);
@@ -782,7 +783,6 @@ button:disabled,
   background: linear-gradient(180deg, rgba(45, 12, 0, 0.98) 0%, rgba(200, 70, 0, 0.98) 50%, rgba(45, 12, 0, 0.98) 100%) !important; border-color: #ffea70 !important;
 }
 .cutin-text {
-  /* 欧文フォント（Montserrat/Arial）を優先し、漢字・ひらがな・数字は重厚な毛筆体のまま維持 */
   font-family: 'Montserrat', 'Arial', var(--font-gyosho);
   font-size: clamp(10px, 3.2vw, 15px); font-weight: 900; color: #fffdf5;
   text-shadow: 0 0 10px #ffd700, 0 2px 4px #000000;
@@ -986,57 +986,66 @@ button:disabled,
 
 /* =========================================================
    レスポンシブ配置設計（タブレット・PC ＆ スマートフォン）
-   【持ち駒台 ＆ 武将パネル ぴったり吸着・黄金比率化】
+   【正統黄金比率 駒台 ＆ 武将パネル シンプル横並び完全整流化】
    ========================================================= */
 
-/* タブレット・PC（幅640px以上）：大盤ダイナミック最大化・吸着整列 */
+/* タブレット・PC（幅640px以上）：大盤ダイナミック最大化・ゴミ全廃シンプル横並び */
 @media (min-width: 640px) {
   .desktop-tablet-only { display: flex !important; }
   .mobile-only { display: none !important; }
 
+  /* 上陣：横並び（左：駒台自動フィット、右：武将パネル 残り全幅） */
   .battle-section-top {
-    width: 100%; display: flex; flex-direction: row; align-items: stretch; gap: 4px;
-    min-height: 74px; flex-shrink: 0; margin-bottom: 2px !important;
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    min-height: 78px !important;
+    flex-shrink: 0 !important;
+    margin-bottom: 3px !important;
+    box-sizing: border-box !important;
   }
   
-  /* 上陣駒台：適正幅（実寸約155px）へスリム化し、突き抜け重なりを根本排除 */
+  /* 上陣駒台：文字数に応じて自然適応し武将パネルへのオーバーフローを物理的に100%防止 */
   .battle-section-top .dock-enemy {
     flex: 0 0 auto !important;
     width: auto !important;
     min-width: 0 !important;
-    max-width: 165px !important;
     height: 100% !important;
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
     justify-content: flex-start !important;
-    gap: 3px !important;
+    gap: 4px !important;
+    box-sizing: border-box !important;
   }
   .battle-section-top .dock-enemy .dock-label {
     flex-shrink: 0 !important;
+    padding: 2.5px 5px !important;
   }
   .battle-section-top .dock-enemy .warlord-hand-box {
-    width: 138px !important;
-    min-width: 138px !important;
-    max-width: 138px !important;
+    width: 140px !important;
+    min-width: 140px !important;
+    max-width: 140px !important;
     height: 100% !important;
     display: grid !important;
     grid-template-columns: repeat(4, 31px) !important;
-    grid-template-rows: repeat(2, 38px) !important;
+    grid-template-rows: repeat(2, 37px) !important;
     gap: 2px !important;
-    padding: 2px 3px !important;
-    align-content: center;
-    justify-content: center;
+    padding: 2px !important;
+    align-content: center !important;
+    justify-content: center !important;
     box-sizing: border-box !important;
   }
   
-  /* 上陣武将パネル：min-width: 0 と柔軟な縮小クランプにより駒台との重なりを100%根絶 */
+  /* 上陣武将パネル：残りの全幅を素直に使い切り、ハイライト光彩を均等に放つ */
   .battle-section-top #ai-panel {
     flex: 1 1 0 !important;
     min-width: 0 !important;
-    width: 0 !important;
     height: auto !important;
-    overflow: hidden !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
   }
 
   .battle-section-middle {
@@ -1060,73 +1069,81 @@ button:disabled,
     width: 100%; height: 100%; padding: 1px 8px; gap: 6px;
   }
 
+  /* 下陣：横並び（左：武将パネル 残り全幅、右：駒台自動フィット） */
   .battle-section-bottom {
-    width: 100%; display: flex; flex-direction: row; align-items: stretch; gap: 4px;
-    min-height: 74px; flex-shrink: 0; margin-top: 2px !important;
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    min-height: 78px !important;
+    flex-shrink: 0 !important;
+    margin-top: 3px !important;
+    box-sizing: border-box !important;
   }
-  
-  /* 下陣駒台：適正幅へスリム化 */
+
+  /* 下陣武将パネル：残りの全幅を素直に使い切り、右端のハイライト枠線を完全に露出 */
+  .battle-section-bottom #player-panel {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 下陣駒台行ラッパー：幅を中身に完全フィットさせ、左側の武将パネルへのオーバーフローを100%根絶 */
   .battle-section-bottom .player-dock-row {
-    order: 2 !important;
     flex: 0 0 auto !important;
     width: auto !important;
     min-width: 0 !important;
-    max-width: 165px !important;
     height: 100% !important;
     display: flex !important;
     align-items: stretch !important;
+    justify-content: flex-end !important;
+    box-sizing: border-box !important;
   }
   .battle-section-bottom .dock-player {
-    width: 100% !important;
-    min-width: 0 !important;
-    max-width: 165px !important;
+    width: auto !important;
     height: 100% !important;
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
     justify-content: flex-end !important;
-    gap: 3px !important;
+    gap: 4px !important;
+    box-sizing: border-box !important;
   }
   .battle-section-bottom .dock-player .dock-label {
     flex-shrink: 0 !important;
+    padding: 2.5px 5px !important;
   }
   .battle-section-bottom .dock-player .warlord-hand-box {
-    width: 138px !important;
-    min-width: 138px !important;
-    max-width: 138px !important;
+    width: 140px !important;
+    min-width: 140px !important;
+    max-width: 140px !important;
     height: 100% !important;
     display: grid !important;
     grid-template-columns: repeat(4, 31px) !important;
-    grid-template-rows: repeat(2, 38px) !important;
+    grid-template-rows: repeat(2, 37px) !important;
     gap: 2px !important;
-    padding: 2px 3px !important;
-    align-content: center;
-    justify-content: center;
+    padding: 2px !important;
+    align-content: center !important;
+    justify-content: center !important;
     box-sizing: border-box !important;
   }
 
-  /* 下陣武将パネル：min-width: 0 により右側の駒台に絶対に食い込まない */
-  .battle-section-bottom #player-panel {
-    order: 1 !important;
-    flex: 1 1 0 !important;
-    min-width: 0 !important;
-    width: 0 !important;
-    height: auto !important;
-    overflow: hidden !important;
-  }
-
+  /* 持ち駒の美しい正統黄金比率（幅31px × 高さ37px ＝ 比率約 1 : 1.19） */
   .hand-piece {
     width: 31px !important;
-    height: 38px !important;
+    height: 37px !important;
   }
   .hand-piece-shape {
-    font-size: clamp(12.5px, 1.6dvh, 15px) !important;
+    font-size: 13.5px !important;
     line-height: 0.92 !important;
     padding: 0.5px 0 2.5px 0 !important;
   }
 }
 
-/* スマートフォン最適化（幅639px以下）：持ち駒台と武将パネルの吸着一体化 */
+/* スマートフォン最適化（幅639px以下）：持ち駒台と武将パネルの吸着一体化（不可侵完全維持） */
 @media (max-width: 639px) {
   .desktop-tablet-only { display: none !important; }
   .mobile-only { display: flex !important; }
@@ -1145,20 +1162,20 @@ button:disabled,
 
   /* 上陣：武将パネルと駒台を隙間なく一体化 */
   .battle-section-top {
-    width: 100%; display: flex; flex-direction: column; gap: 2px !important; flex-shrink: 0; margin: 0 !important;
+    width: 100% !important; display: flex !important; flex-direction: column !important; gap: 2px !important; flex-shrink: 0 !important; margin: 0 !important;
   }
   .battle-section-top #ai-panel {
-    order: 1; width: 100%;
+    order: 1 !important; width: 100% !important;
     min-height: 66px !important; height: auto !important;
-    border-radius: 5px;
+    border-radius: 5px !important;
     padding: 3px 6px !important;
     overflow: visible !important;
   }
   
   .battle-section-top #dock-enemy-wrapper {
-    order: 2; width: 100%;
-    height: clamp(36px, 4.8dvh, 44px) !important; min-height: 36px;
-    display: flex; justify-content: flex-start; align-self: flex-start;
+    order: 2 !important; width: 100% !important;
+    height: clamp(36px, 4.8dvh, 44px) !important; min-height: 36px !important;
+    display: flex !important; justify-content: flex-start !important; align-self: flex-start !important;
     margin: 1px 0 3px 0 !important;
     background: transparent !important;
   }
@@ -1186,21 +1203,21 @@ button:disabled,
 
   /* 下陣：駒台と武将パネルを隙間なく一体化 */
   .battle-section-bottom {
-    width: 100%; display: flex; flex-direction: column; gap: 2px !important; flex-shrink: 0; margin: 0 !important;
-    position: relative;
+    width: 100% !important; display: flex !important; flex-direction: column !important; gap: 2px !important; flex-shrink: 0 !important; margin: 0 !important;
+    position: relative !important;
   }
   
   .battle-section-bottom .player-dock-row {
-    order: 1; width: 100%;
-    height: clamp(38px, 5.0dvh, 46px) !important; min-height: 38px;
-    display: flex; flex-direction: row; align-items: stretch; justify-content: space-between;
-    margin: 3px 0 1px 0 !important; gap: 4px; z-index: 10;
+    order: 1 !important; width: 100% !important;
+    height: clamp(38px, 5.0dvh, 46px) !important; min-height: 38px !important;
+    display: flex !important; flex-direction: row !important; align-items: stretch !important; justify-content: space-between !important;
+    margin: 3px 0 1px 0 !important; gap: 4px !important; z-index: 10 !important;
     background: transparent !important;
   }
 
   #replay-bar-slot-mobile {
     flex: 0 0 auto; width: clamp(155px, 44vw, 190px) !important; height: 100% !important;
-    display: flex; align-items: center; justify-content: flex-start;
+    display: flex !align-items: center; justify-content: flex-start;
     background: transparent !important;
   }
   #replay-controls-mobile {
@@ -1242,7 +1259,7 @@ button:disabled,
   }
 
   .battle-section-bottom #player-panel {
-    order: 2; width: 100%;
+    order: 2 !important; width: 100% !important;
     min-height: 66px !important; height: auto !important;
     border-radius: 5px !important;
     padding: 3px 6px !important;
@@ -1337,7 +1354,6 @@ button:disabled,
    ========================================================= */
 .promote-modal-box { width: 90vw; max-width: 320px; text-align: center; }
 
-/* 他の画面に影響を与えず、このダイアログの2ボタンのみを同一の和風太字明朝で統一 */
 #promote-modal #btn-promote-yes,
 #promote-modal #btn-promote-no {
   font-family: var(--font-ui), serif !important;
