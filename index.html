@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.8] 御前観戦一時停止・Gemini疎通ランプ・軍令帳バックアップ・陣中復帰モーダル新設 -->
+<!-- [稼働Ver 作業版 Rev.9] 陣中一時保存ボタン・御前観戦一時停止・Gemini疎通ランプ・軍令帳バックアップ・陣中復帰モーダル新設 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -239,7 +239,7 @@
 
   </div>
 
-  <!-- ④ 盤下：大判軍令高札 -->
+  <!-- ④ 盤下：大判軍令高札（陣中一時保存ボタン配備） -->
   <div class="order-message-banner" id="order-message-banner">
     <div class="order-tag-badge badge-tag-player" id="order-tag-badge" title="伝令種別">
       <span class="tag-badge-row" id="tag-badge-row1">自軍</span>
@@ -256,6 +256,7 @@
         <div class="order-line-primary" id="order-line-primary">「自将」と「敵将」を選び、「対局開始」を押されよ。</div>
         <div class="order-actions-slot" id="order-actions-slot">
           <button class="alt-tactic-btn btn-3d" id="btn-alt-tactic" onclick="cycleNextTacticsHint()" style="display:none;" title="別の策を問う">🪭 別の策</button>
+          <button class="btn-save-battle-inline btn-3d" id="btn-save-battle-inline" onclick="manualSaveBattleState()" style="display:none;" title="現在の局面を軍令帳に一時保存">💾 陣中保存</button>
           <button class="btn-exhibition-pause-inline btn-3d" id="btn-exhibition-pause" onclick="toggleExhibitionPause()" style="display:none;" title="御前試合を一時停止/再開">⏸ 一時停止</button>
           <button class="btn-exhibition-quit-inline btn-3d" id="btn-exhibition-quit" onclick="stopExhibition()" style="display:none;" title="御前試合終了">⚔ 観戦終了</button>
         </div>
