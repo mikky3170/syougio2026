@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.9] 陣中一時保存ボタン・御前観戦一時停止・Gemini疎通ランプ・軍令帳バックアップ・陣中復帰モーダル新設 -->
+<!-- [稼働Ver 作業版 Rev.10] PC上下陣駒台・武将パネル重なり物理的完全解消・DOM構造整流化・スマホ完全両立 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -167,31 +167,9 @@
       </div>
     </div>
 
-    <!-- 【下陣：自軍駒台＆スマホ用固定再生バー ＆ 自軍武将パネル】 -->
+    <!-- 【下陣：自軍武将パネル ＆ 自軍駒台（スマホ固定再生バー内包）】 -->
     <div class="battle-section-bottom">
-      <div class="player-dock-row" id="player-dock-row">
-        <!-- スマートフォン専用：盤の左下スロット（常時枠領域確保・レイアウト完全固定） -->
-        <div class="replay-bar-slot mobile-only" id="replay-bar-slot-mobile">
-          <div class="replay-full-controls is-hidden-slot" id="replay-controls-mobile">
-            <div class="replay-ctrl-left-group">
-              <button class="replay-step-btn btn-3d" onclick="stepReviewToStart()" title="最初へ">⏮</button>
-              <button class="replay-step-btn btn-3d" onclick="stepReview(-1)" title="戻る">◀</button>
-              <button class="kifu-auto-btn btn-3d btn-auto-replay" onclick="toggleAutoReplay()" title="自動">▶ 自動</button>
-              <button class="replay-step-btn btn-3d" onclick="stepReview(1)" title="進む">▶</button>
-              <button class="replay-step-btn btn-3d" onclick="stepReviewToEnd()" title="最新へ">⏭</button>
-              <button class="kifu-speed-btn btn-3d btn-replay-speed" onclick="cycleReplaySpeed()" title="速度">1x</button>
-            </div>
-            <button class="btn-finish-replay btn-3d" onclick="exitReplayMode()" title="対局へ復帰">⚔ 対局へ戻る</button>
-          </div>
-        </div>
-
-        <!-- 自軍持ち駒台 -->
-        <div class="board-hand-dock dock-player" id="dock-player-wrapper" title="下陣持ち駒台">
-          <div class="warlord-hand-box hand-box-player" id="player-hand"></div>
-          <div class="dock-label" id="player-dock-label">自駒</div>
-        </div>
-      </div>
-
+      <!-- 自軍武将パネル -->
       <div class="warlord-panel panel-player" id="player-panel">
         <div class="warlord-avatar" id="player-avatar-container" onclick="toggleWarlordAvatarView('player')" title="肖像／家紋切替"></div>
 
@@ -233,6 +211,30 @@
           <div class="warlord-quote-row">
             <div class="warlord-quote" id="player-quote-disp">「不惜身命！ この一手に命を懸ける！」</div>
           </div>
+        </div>
+      </div>
+
+      <!-- 下陣持ち駒ユニット（スマホ用リプレイバー＋自軍持ち駒台） -->
+      <div class="player-dock-row" id="player-dock-row">
+        <!-- スマートフォン専用：盤の左下スロット（常時枠領域確保・レイアウト完全固定） -->
+        <div class="replay-bar-slot mobile-only" id="replay-bar-slot-mobile">
+          <div class="replay-full-controls is-hidden-slot" id="replay-controls-mobile">
+            <div class="replay-ctrl-left-group">
+              <button class="replay-step-btn btn-3d" onclick="stepReviewToStart()" title="最初へ">⏮</button>
+              <button class="replay-step-btn btn-3d" onclick="stepReview(-1)" title="戻る">◀</button>
+              <button class="kifu-auto-btn btn-3d btn-auto-replay" onclick="toggleAutoReplay()" title="自動">▶ 自動</button>
+              <button class="replay-step-btn btn-3d" onclick="stepReview(1)" title="進む">▶</button>
+              <button class="replay-step-btn btn-3d" onclick="stepReviewToEnd()" title="最新へ">⏭</button>
+              <button class="kifu-speed-btn btn-3d btn-replay-speed" onclick="cycleReplaySpeed()" title="速度">1x</button>
+            </div>
+            <button class="btn-finish-replay btn-3d" onclick="exitReplayMode()" title="対局へ復帰">⚔ 対局へ戻る</button>
+          </div>
+        </div>
+
+        <!-- 自軍持ち駒台 -->
+        <div class="board-hand-dock dock-player" id="dock-player-wrapper" title="下陣持ち駒台">
+          <div class="warlord-hand-box hand-box-player" id="player-hand"></div>
+          <div class="dock-label" id="player-dock-label">自駒</div>
         </div>
       </div>
     </div>
