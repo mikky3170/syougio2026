@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.11] 合戦絵巻二重表示完全根絶・先後タグ動的スロット化・自敵上下視点整理 -->
+<!-- [稼働Ver 作業版 Rev.12] 指南書内兵法修練所開設・詰将棋モーダルDOM追加・tsumeshogi_data.js読込配備 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -799,6 +799,44 @@
       </div>
 
       <div class="guide-pane" id="guide-pane-2">
+        <!-- 【新設】：兵法修練所（道場）統合カード -->
+        <div class="guide-card-box beginner-highlight-box tsume-guide-entry-card" id="guide-card-training-hub">
+          <div class="guide-card-header-row">
+            <h4>🏯 兵法修練所（軍学道場）</h4>
+            <span class="changelog-current-badge">修練の刻</span>
+          </div>
+          実戦で敵将の首級を確実に挙げるための軍事演習場にござる。詰将棋を極め、最短の手数で本陣を攻略されよ！<br><br>
+          
+          <!-- ① 詰将棋 虎の巻エントリ -->
+          <div class="tsume-portal-box">
+            <div class="tsume-portal-title">⚜ 其の壱：乾坤一擲・詰将棋 虎の巻（全100問）</div>
+            <div class="tsume-rule-summary-list">
+              ・<b class="kw-gold">王手連続の掟</b>：すべての一手で王手をかけ続けよ（王手以外の着手は無念の失敗）。<br>
+              ・<b class="kw-gold">最短手数の極意</b>：規定手数（1手・3手・5手）以内で敵玉を完全に討ち取るべし。<br>
+              ・<b class="kw-gold">軍師進言</b>：迷ったときは専属軍師の助言（ヒント）を仰がれよ。
+            </div>
+            <button class="btn-3d btn-start-hero btn-open-tsume-modal" onclick="openTsumeShogiModal()">📜 詰将棋 虎の巻を開く（修練開始）</button>
+          </div>
+
+          <!-- ② 戦法絵巻スロット（近日開講） -->
+          <div class="tsume-portal-slot-disabled">
+            <div class="tsume-slot-header">
+              <span class="tsume-slot-name">🏯 其の弐：天下一統・戦法絵巻（矢倉・四間飛車・棒銀等）</span>
+              <span class="tsume-slot-badge">近日開講</span>
+            </div>
+            <div class="tsume-slot-desc">名軍師たちが編み出した天下分け目の王道・奇襲戦法を体験学習する修練場。</div>
+          </div>
+
+          <!-- ③ 城郭囲い録スロット（近日開講） -->
+          <div class="tsume-portal-slot-disabled">
+            <div class="tsume-slot-header">
+              <span class="tsume-slot-name">🛡 其の参：難攻不落・城郭囲い録（美濃・穴熊・矢倉囲い等）</span>
+              <span class="tsume-slot-badge">近日開講</span>
+            </div>
+            <div class="tsume-slot-desc">本陣玉将を鉄壁に守り抜く名城の陣形と、その急所・崩し方を学ぶ修練場。</div>
+          </div>
+        </div>
+
         <div class="guide-card-box" id="guide-card-tactics-1">
           <div class="guide-card-header-row">
             <h4>🛡 一、序盤の心得「玉飛接近すべからず」</h4>
@@ -960,9 +998,133 @@
   </div>
 </div>
 
-<!-- スクリプト群（version.jsを一元最優先ロード・音響・VOICEVOXおよびAI思考エンジンの適正順序配置） -->
+<!-- =========================================================
+     【新設】：奥義修練・詰将棋 虎の巻モーダル（専用道場・全100問絵巻）
+     ========================================================= -->
+<div id="tsume-modal" class="modal-overlay" style="display: none;">
+  <div class="modal-content tsume-modal-box">
+    
+    <!-- ビュー①：問題選定・修練絵巻（一覧画面） -->
+    <div class="tsume-view-container" id="tsume-select-view">
+      <div class="modal-gold-plaque" style="justify-content:space-between;">
+        <div class="plaque-corner plaque-tl"></div>
+        <div class="plaque-corner plaque-tr"></div>
+        <div class="plaque-corner plaque-bl"></div>
+        <div class="plaque-corner plaque-br"></div>
+        <h3 class="modal-title-shikkoku" style="margin-left:auto; margin-right:auto;">
+          📜 乾坤一擲・詰将棋 虎の巻<br>
+          <span class="kifu-title-sub">（奥義百選・実戦詰み修練道場）</span>
+        </h3>
+        <button class="btn-3d btn-random-tsume" onclick="startRandomTsumeProblem()" title="任意の問題へ腕試し出陣">🎲 任意修練</button>
+      </div>
+
+      <!-- 進捗バナー -->
+      <div class="tsume-progress-banner">
+        <span class="tsume-progress-txt">平定状況：<b id="tsume-cleared-count-disp" style="color:#ffd700;">0 / 100 問</b></span>
+        <div class="conquest-progress-fill" style="width:130px;">
+          <div class="conquest-progress-bar" id="tsume-progress-bar" style="width:0%;"></div>
+        </div>
+        <span class="tsume-progress-pct" id="tsume-progress-pct-disp" style="color:#ffb74d;">0% 制覇</span>
+      </div>
+
+      <!-- 難易度切り替えタブ（1手詰 / 3手詰 / 5手詰） -->
+      <div class="tsume-tab-bar">
+        <button class="tsume-tab-btn btn-3d active" id="btn-tsume-tab-1" onclick="switchTsumeCategoryTab(1)">🔰 入門（1手詰:25問）</button>
+        <button class="tsume-tab-btn btn-3d" id="btn-tsume-tab-3" onclick="switchTsumeCategoryTab(3)">⚔ 初陣（3手詰:25問）</button>
+        <button class="tsume-tab-btn btn-3d" id="btn-tsume-tab-5" onclick="switchTsumeCategoryTab(5)">👑 練磨（5手詰:50問）</button>
+      </div>
+
+      <!-- 問題一覧スクロールグリッド -->
+      <div class="tsume-problem-grid" id="tsume-problem-list"></div>
+
+      <!-- 最下部ボタン列 -->
+      <div class="modal-buttons" style="justify-content:flex-end;">
+        <button class="btn-3d modal-close-btn" onclick="closeTsumeShogiModal()">閉じる</button>
+      </div>
+    </div>
+
+    <!-- ビュー②：極上・御殿修練の間（詰将棋専用プレイ画面） -->
+    <div class="tsume-view-container" id="tsume-play-view" style="display: none;">
+      <div class="modal-gold-plaque" style="justify-content:space-between;">
+        <div class="plaque-corner plaque-tl"></div>
+        <div class="plaque-corner plaque-tr"></div>
+        <div class="plaque-corner plaque-bl"></div>
+        <div class="plaque-corner plaque-br"></div>
+        <h3 class="modal-title-shikkoku" id="tsume-play-title-disp">第1問「頭金の討ち入り」</h3>
+        <span class="tsume-step-badge" id="tsume-step-target-badge">🎯 1手詰</span>
+      </div>
+
+      <!-- 上段：敵玉持ち駒台 ＆ 残り手数高札 -->
+      <div class="tsume-stage-top-bar">
+        <div class="tsume-hand-dock" id="tsume-enemy-dock">
+          <span class="dock-label">敵駒</span>
+          <div class="tsume-hand-box" id="tsume-enemy-hand"></div>
+        </div>
+        <div class="tsume-step-counter-box" id="tsume-step-counter-disp">
+          <span class="tsume-counter-label">残り手数</span>
+          <span class="tsume-counter-val" id="tsume-rem-steps-val">1 手</span>
+        </div>
+      </div>
+
+      <!-- 中段：本榧・金漆柾目の詰将棋盤（9×9） -->
+      <div class="tsume-board-wrapper">
+        <div class="shogi-board-frame tsume-board-frame">
+          <div class="board-top-row">
+            <div class="rank-index-container">
+              <div class="rank-cell">9</div><div class="rank-cell">8</div><div class="rank-cell">7</div>
+              <div class="rank-cell">6</div><div class="rank-cell">5</div><div class="rank-cell">4</div>
+              <div class="rank-cell">3</div><div class="rank-cell">2</div><div class="rank-cell">1</div>
+            </div>
+            <div class="rank-corner-spacer"></div>
+          </div>
+          <div class="board-main-row">
+            <div id="tsume-board"></div>
+            <div class="file-index-col">
+              <div class="file-cell">一</div><div class="file-cell">二</div><div class="file-cell">三</div>
+              <div class="file-cell">四</div><div class="file-cell">五</div><div class="file-cell">六</div>
+              <div class="file-cell">七</div><div class="file-cell">八</div><div class="file-cell">九</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 攻め方持ち駒台 -->
+      <div class="tsume-stage-bottom-bar">
+        <div class="tsume-hand-dock" id="tsume-player-dock">
+          <div class="tsume-hand-box" id="tsume-player-hand"></div>
+          <span class="dock-label">自駒</span>
+        </div>
+      </div>
+
+      <!-- 下段：専属軍師の指南高札（顔写真・ヒント・失敗時解説） -->
+      <div class="tsume-guide-memo-box" id="tsume-guide-memo-box">
+        <div class="order-strategist-face" id="tsume-strategist-face">
+          <div class="strategist-face-img-box" id="tsume-strategist-face-img"></div>
+          <div class="strategist-face-name-tag" id="tsume-strategist-name-tag">昌幸</div>
+        </div>
+        <div class="tsume-memo-content">
+          <div class="tsume-memo-line1" id="tsume-memo-line1">「敵総大将の首級を挙げよ！ 一手の油断も許されぬぞ。」</div>
+          <div class="tsume-memo-line2" id="tsume-memo-line2">💡 王手をかけ続け、最短手数で討ち取るべし。</div>
+        </div>
+      </div>
+
+      <!-- 最下部：詰将棋専用3Dアクションボタン列 -->
+      <div class="tsume-play-actions-row">
+        <button class="cmd-btn btn-3d" id="btn-tsume-undo" onclick="undoTsumeMove()" title="一手戻す">↩ 一手戻す</button>
+        <button class="cmd-btn btn-3d" id="btn-tsume-restart" onclick="restartCurrentTsume()" title="初期配置からやり直す">🔄 最初から</button>
+        <button class="cmd-btn btn-3d btn-hint" id="btn-tsume-hint" onclick="showTsumeHint()" title="軍師の助言を問う">💡 軍師進言</button>
+        <button class="cmd-btn btn-3d btn-conquest-cmd" id="btn-tsume-back-list" onclick="backToTsumeList()" title="問題一覧へ戻る">📜 一覧へ</button>
+        <button class="cmd-btn btn-3d btn-start-hero" id="btn-tsume-next-q" onclick="goToNextTsumeProblem()" style="display:none;" title="次の問題へ進む">➡ 次の問へ</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- スクリプト群（version.js最優先・詰将棋データ・音響・VOICEVOXおよびAI思考エンジンの適正順序配置） -->
 <script src="version.js"></script>
 <script src="warlords_data.js"></script>
+<script src="tsumeshogi_data.js"></script>
 <script src="audio_manager.js"></script>
 <script src="voicevox_manager.js"></script>
 <script src="shogi_worker.js"></script>
