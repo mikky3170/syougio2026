@@ -1,9 +1,8 @@
-
-// [稼働Ver 作業版 Rev.17] Ver 1.2.6 公式将棋記号(☗/☖)一本化・グラフィック駒廃止・合戦絵巻二重表示完全根絶 統合版
+// [稼働Ver 作業版 Rev.18] 乾坤一擲・詰将棋進行エンジン・専用道場ステート制御・バックアップ連携統合
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
-   【将棋コアルール ＆ 対局進行 ＆ 盤面UI ＆ モーダル ＆ VOICEVOX統合制御】
+   【将棋コアルール ＆ 対局進行 ＆ 詰将棋道場 ＆ 盤面UI ＆ VOICEVOX統合制御】
    ========================================================= */
 
 /* =========================================================
@@ -39,6 +38,7 @@ function cycleBoardTheme() {
   } catch (e) {}
   applyBoardTheme();
   renderBoard();
+  if (isTsumeShogiActive) renderTsumeBoard();
   triggerCutin(`名盤換装：【${theme.name}】`, false);
 }
 
@@ -118,7 +118,7 @@ function startTurnTimer(side, warlordName) {
 }
 
 function updateThinkingTimerDisplay() {
-  if (isGameOver || isReviewingPast()) return;
+  if (isGameOver || isReviewingPast() || isTsumeShogiActive) return;
   const elapsedSec = Math.max(0.1, (Date.now() - turnStartTime) / 1000).toFixed(1);
   const currentStep = getMoveCount() + 1;
   const isPlayer = (currentThinkingSide === 'PLAYER');
@@ -281,7 +281,7 @@ function clearAiHardTimeout() {
 }
 
 function resumeTurnTimer() {
-  if (!isGameOver && !isReviewingPast() && turn) {
+  if (!isGameOver && !isReviewingPast() && !isTsumeShogiActive && turn) {
     if (isExhibitionActive) {
       if (isAiThinking) {
         const isSenteTurn = (turn === 'PLAYER');
@@ -532,8 +532,8 @@ function formatOfficialKifuMove(m, idx, isKifFile = false) {
    【最下部コマンドバー：フェーズ連動スマート切替（配置パターンA）】
    ========================================================= */
 function updateButtonStates() {
-  const isPlayingBattle = !isGameOver && !isReviewingPast() && !isExhibitionActive;
-  const isStandby = isGameOver && !isReviewingPast() && !isExhibitionActive;
+  const isPlayingBattle = !isGameOver && !isReviewingPast() && !isExhibitionActive && !isTsumeShogiActive;
+  const isStandby = isGameOver && !isReviewingPast() && !isExhibitionActive && !isTsumeShogiActive;
 
   // 1. 最下部コマンドバーのフェーズグループ動的切替
   const grpStandby = document.getElementById('cmd-group-standby');
@@ -627,7 +627,6 @@ function updateTurnLabels() {
   const w = WARLORDS_DATA[currentAiLevel] || WARLORDS_DATA[1];
   const isPlayerSente = (battleStartTurn === 'PLAYER');
 
-  // 先手なら☗、後手なら☖を寸分違わず正確に付与
   const pIcon = getKomaMarkHtml(isPlayerSente);
   const aiIcon = getKomaMarkHtml(!isPlayerSente);
 
@@ -702,7 +701,6 @@ function getAiMaxTroops() {
 function calculateTroopsPercentages(bd, hd, stepNum = 0) {
   if (!bd || !hd) return { pPct: 50, aiPct: 50, pLossPct: 0, aiLossPct: 0 };
 
-  // --- 1. 過去の丹念な戦国合戦資産の継承（駒損害・玉将包囲・敵陣成駒） ---
   let pLostMaterial = 0, aiLostMaterial = 0;
   for (const c in (hd.AI || {})) pLostMaterial += (hd.AI[c] || 0) * (PIECE_WEIGHTS[c] || 1.5);
   for (const c in (hd.PLAYER || {})) aiLostMaterial += (hd.PLAYER[c] || 0) * (PIECE_WEIGHTS[c] || 1.5);
@@ -762,26 +760,23 @@ function calculateTroopsPercentages(bd, hd, stepNum = 0) {
     aiKingPressure = (surroundingEnemies * 4.5) + (escapes <= 1 ? 12 : (escapes <= 2 ? 6 : 0));
   }
 
-  // --- 2. 開戦時100%（満水）から削り合う合戦HP損失パーセントの算出 ---
   const pTotalDamage = (pLostMaterial * 1.3) + (pKingPressure * 0.8) + (aiInfiltration * 0.6);
   const aiTotalDamage = (aiLostMaterial * 1.3) + (aiKingPressure * 0.8) + (pInfiltration * 0.6);
 
   let pLossPct = Math.min(95, Math.round((pTotalDamage / 95.5) * 85));
   let aiLossPct = Math.min(95, Math.round((aiTotalDamage / 95.5) * 85));
 
-  // --- 3. ABEMA準拠の総合実勢スコア（評価値cp相当）とシグモイド勝率の算出 ---
-  const netScore = (aiTotalDamage - pTotalDamage) * 35; // +ならPLAYER優勢、-ならAI優勢
+  const netScore = (aiTotalDamage - pTotalDamage) * 35;
   
   let progressDamping = 0.50;
   if (stepNum > 50) progressDamping = 1.0;
   else if (stepNum > 30) progressDamping = 0.85;
   else if (stepNum > 15) progressDamping = 0.70;
 
-  // ABEMA公式シグモイド関数：勝率 = 1 / (1 + exp(-score / 600))
   const abemaSigmoidWinRate = 1.0 / (1.0 + Math.exp(-(netScore * progressDamping) / 600.0));
 
   let pPct = Math.round(abemaSigmoidWinRate * 100);
-  pPct = Math.max(5, Math.min(95, pPct)); // 安全クランプ
+  pPct = Math.max(5, Math.min(95, pPct));
   let aiPct = 100 - pPct;
 
   return { pPct, aiPct, pLossPct, aiLossPct };
@@ -1072,7 +1067,7 @@ window.addEventListener('storage', function(e) {
     try {
       clearedProvinces = JSON.parse(e.newValue || '[]').filter(lvl => lvl <= 10);
       updateConquestMapUI();
-      if (!isExhibitionActive && !isGameOver) {
+      if (!isExhibitionActive && !isGameOver && !isTsumeShogiActive) {
         updateTroopsAndSituation();
       }
     } catch (err) {}
@@ -1081,6 +1076,9 @@ window.addEventListener('storage', function(e) {
     if (histModal && histModal.style.display === 'flex') {
       renderBattleHistoryList();
     }
+  } else if (e.key === 'shogi_tsumeshogi_cleared') {
+    loadTsumeClearedProgress();
+    updateTsumeProgressUI();
   }
 });
 
@@ -1108,7 +1106,7 @@ function getBoardHash(b, h, t) {
    【一手ごと完全自動保存（オートセーブ）＆ 陣中一時保存エンジン】
    ========================================================= */
 function saveAutoSaveState() {
-  if (isGameOver || isReviewingPast() || isExhibitionActive) return;
+  if (isGameOver || isReviewingPast() || isExhibitionActive || isTsumeShogiActive) return;
   if (getMoveCount() === 0) return;
 
   try {
@@ -1133,7 +1131,7 @@ function saveAutoSaveState() {
 }
 
 function manualSaveBattleState() {
-  if (isGameOver || isReviewingPast() || isExhibitionActive) return;
+  if (isGameOver || isReviewingPast() || isExhibitionActive || isTsumeShogiActive) return;
   if (getMoveCount() === 0) {
     triggerCutin('初手を指してから保存されよ', false);
     return;
@@ -1211,6 +1209,7 @@ function confirmResumeBattle() {
     isGameOver = false;
     isPastReplayActive = false;
     isExhibitionActive = false;
+    isTsumeShogiActive = false;
 
     setPlayerWarlord(currentMyWarlordId);
     selectConquestProvince(currentAiLevel);
@@ -1252,12 +1251,13 @@ function dismissResumeBattle() {
 function generateFullBackupObject() {
   const backup = {
     schemaVersion: 1,
-    appVersion: (typeof APP_VERSION_CONFIG !== 'undefined') ? APP_VERSION_CONFIG.version : '1.2.6',
+    appVersion: (typeof APP_VERSION_CONFIG !== 'undefined') ? APP_VERSION_CONFIG.version : '1.3.0',
     exportDate: new Date().toISOString(),
     data: {
       clearedProvinces: JSON.parse(localStorage.getItem('shogi_cleared_provinces') || '[]'),
       recordsPlayer: JSON.parse(localStorage.getItem('shogi_battle_records_player') || '[]'),
       recordsExhibition: JSON.parse(localStorage.getItem('shogi_battle_records_exhibition') || '[]'),
+      tsumeCleared: JSON.parse(localStorage.getItem('shogi_tsumeshogi_cleared') || '[]'),
       myWarlord: localStorage.getItem('shogi_my_warlord') || 'sanada',
       boardTheme: localStorage.getItem('shogi_board_theme') || 'kaya',
       voicevoxRoles: JSON.parse(localStorage.getItem('shogi_voicevox_roles') || '{}'),
@@ -1324,6 +1324,10 @@ function restoreFromBackupObject(backupObj) {
     if (Array.isArray(d.recordsExhibition)) {
       localStorage.setItem('shogi_battle_records_exhibition', JSON.stringify(d.recordsExhibition));
     }
+    if (Array.isArray(d.tsumeCleared)) {
+      localStorage.setItem('shogi_tsumeshogi_cleared', JSON.stringify(d.tsumeCleared));
+      loadTsumeClearedProgress();
+    }
     if (d.myWarlord) {
       localStorage.setItem('shogi_my_warlord', d.myWarlord);
     }
@@ -1347,6 +1351,7 @@ function restoreFromBackupObject(backupObj) {
     }
     renderBattleHistoryList();
     syncVoiceConfigUI();
+    updateTsumeProgressUI();
 
     triggerCutin('御意！ 軍令帳の継承が完了いたし候！', true);
   } catch (err) {
@@ -1391,7 +1396,7 @@ function importFromTextInput(type = 'history') {
    【無矛盾千日手判定エンジン（一元化スナップショット直結）】
    ========================================================= */
 function checkSennichite(targetNextTurn = turn) {
-  if (historyStates.length < 4) return false;
+  if (historyStates.length < 4 || isTsumeShogiActive) return false;
 
   const currentSnap = historyStates[historyStates.length - 1];
   const curHash = currentSnap.hash;
@@ -1647,7 +1652,7 @@ function updateRivalryButton() {
   const btn = document.getElementById('btn-rivalry-story');
   if (!btn) return;
   const rivalKey = `${currentMyWarlordId}_${currentAiLevel}`;
-  btn.style.display = (RIVALRIES[rivalKey] && !isPastReplayActive && !isExhibitionActive) ? 'inline-block' : 'none';
+  btn.style.display = (RIVALRIES[rivalKey] && !isPastReplayActive && !isExhibitionActive && !isTsumeShogiActive) ? 'inline-block' : 'none';
 }
 
 function isReviewingPast() {
@@ -2804,7 +2809,6 @@ function renderHands(curHands = hands) {
     ? tacticsCandidates[currentTacticIndex].move.code : null;
 
   pieceOrder.forEach(code => {
-    // 自軍持ち駒
     const pCount = curHands.PLAYER[code] || 0;
     if (pCount > 0 && pHandBox) {
       const pieceEl = document.createElement('div');
@@ -2823,7 +2827,6 @@ function renderHands(curHands = hands) {
       pHandBox.appendChild(pieceEl);
     }
 
-    // 敵軍持ち駒
     const aiCount = curHands.AI[code] || 0;
     if (aiCount > 0 && aiHandBox) {
       const pieceEl = document.createElement('div');
@@ -2841,7 +2844,7 @@ function renderHands(curHands = hands) {
 }
 
 function onCellClick(r, c) {
-  if (isGameOver || isReviewingPast() || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking) return;
+  if (isGameOver || isReviewingPast() || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking || isTsumeShogiActive) return;
   if (turn !== 'PLAYER') return;
 
   clearTacticsHint();
@@ -2870,7 +2873,7 @@ function onCellClick(r, c) {
 }
 
 function onHandPieceClick(owner, code) {
-  if (isGameOver || isReviewingPast() || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking) return;
+  if (isGameOver || isReviewingPast() || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking || isTsumeShogiActive) return;
   if (turn !== owner || owner !== 'PLAYER') return;
 
   clearTacticsHint();
@@ -2965,10 +2968,8 @@ function applyMove(moveObj, moveMetrics = {}) {
     lastMoveEl.style.display = 'inline-flex';
   }
 
-  // 1. 将棋の命である「パシッ」という駒音（SE）をゼロ遅延で確実に先行再生
   playPieceSound();
 
-  // 2. 公式棋譜読み上げ発声（案C独立制御 ＆ 完了Promiseの保持）
   if (typeof speakKifuMoveVoicevox === 'function') {
     currentKifuVoicePromise = speakKifuMoveVoicevox(formattedKifu);
   } else {
@@ -3015,7 +3016,6 @@ function applyMove(moveObj, moveMetrics = {}) {
   updateTroopsAndSituation();
   updateWarlordQuotes();
 
-  // 対局中オートセーブ（指し手毎に不変スナップショットを退避）
   saveAutoSaveState();
 
   if (checkSennichite(nextTurn)) return;
@@ -3059,7 +3059,6 @@ function handleCheckmate(winnerOwner) {
 
   if (historyStates.length > 0) {
     const finalSnap = historyStates[historyStates.length - 1];
-    // 終局時：直前の流れを自然に勝者の優勢値へ収束
     if (isPlayerWin) {
       finalSnap.pPct = Math.max(90, Math.min(95, (finalSnap.pPct || 50) + 10));
       finalSnap.aiPct = 100 - finalSnap.pPct;
@@ -3123,7 +3122,6 @@ function updateTroopsAndSituation() {
   const pMax = getPlayerMaxTroops();
   const aiMax = getAiMaxTroops();
 
-  // 【戦国合戦HP削り合いシステム】：両軍MAX(100%)から、受けた損失(pLossPct / aiLossPct)に応じて減算
   const pLoss = currentSnap ? (currentSnap.pLossPct || 0) : 0;
   const aiLoss = currentSnap ? (currentSnap.aiLossPct || 0) : 0;
 
@@ -3143,7 +3141,6 @@ function updateTroopsAndSituation() {
   if (pDisp) pDisp.textContent = `${pCur.toLocaleString()} / ${pMax.toLocaleString()} 兵`;
   if (aiDisp) aiDisp.textContent = `${aiCur.toLocaleString()} / ${aiMax.toLocaleString()} 兵`;
 
-  // 戦況バッジはABEMA勝率（pPct / aiPct）に基づき格調高く同期
   const sitBadge = document.getElementById('situation-badge');
   const sitText = document.getElementById('situation-text');
   const pPct = currentSnap ? (currentSnap.pPct || 50) : 50;
@@ -3362,7 +3359,7 @@ function startBattleAfterFurigoma(firstTurn) {
    【AI思考エンジン連携制御：もぐらたたき根絶ステート管理 ＆ 音声待機リミット】
    ========================================================= */
 function scheduleAiMove() {
-  if (isGameOver || turn !== 'AI') return;
+  if (isGameOver || turn !== 'AI' || isTsumeShogiActive) return;
   isAiThinking = true;
   updateButtonStates();
 
@@ -3399,7 +3396,7 @@ function onWorkerMessage(e) {
   const data = e.data;
   if (data.type === 'done') {
     clearAiHardTimeout();
-    if (isGameOver) { isAiThinking = false; return; }
+    if (isGameOver || isTsumeShogiActive) { isAiThinking = false; return; }
 
     const now = Date.now();
     const elapsed = now - turnStartTime;
@@ -3442,12 +3439,11 @@ function onWorkerMessage(e) {
 }
 
 function showMasterHint() {
-  if (isGameOver || isReviewingPast() || isAiThinking || isHintThinking || turn !== 'PLAYER') return;
+  if (isGameOver || isReviewingPast() || isAiThinking || isHintThinking || turn !== 'PLAYER' || isTsumeShogiActive) return;
   initAudio();
   playUiClickSound();
   clearBoardSelection();
   
-  // 軍師思案中即時演出
   isHintThinking = true;
   hintUsedCount++;
 
@@ -3534,7 +3530,7 @@ function cycleNextTacticsHint() {
 }
 
 function undoMove() {
-  if (isGameOver || isReviewingPast() || isAiThinking || isHintThinking || turn !== 'PLAYER' || getMoveCount() === 0) return;
+  if (isGameOver || isReviewingPast() || isAiThinking || isHintThinking || turn !== 'PLAYER' || getMoveCount() === 0 || isTsumeShogiActive) return;
   playUiClickSound();
 
   stopTurnTimer();
@@ -3593,7 +3589,7 @@ function undoMove() {
 }
 
 function surrenderGame() {
-  if (isGameOver || isReviewingPast() || isAiThinking || isHintThinking) return;
+  if (isGameOver || isReviewingPast() || isAiThinking || isHintThinking || isTsumeShogiActive) return;
   playUiClickSound();
 
   isGameOver = true;
@@ -3714,7 +3710,6 @@ function updateKifuModalLive() {
     topData = getTargetAIData(exhibitionGoteTarget);
     isBottomSente = true;
   } else {
-    // 盤面と完全一致：左枠＝画面手前・下陣（PLAYER/自軍）、右枠＝画面奥・上陣（AI/敵軍）
     bottomData = PLAYER_WARLORDS[currentMyWarlordId] || PLAYER_WARLORDS['sanada'];
     topData = WARLORDS_DATA[currentAiLevel] || WARLORDS_DATA[1];
     isBottomSente = isPlayerSente;
@@ -3735,7 +3730,6 @@ function updateKifuModalLive() {
   if (pAvatarBox) pAvatarBox.innerHTML = getWarlordPortraitHtml(bottomData, false);
   if (eAvatarBox) eAvatarBox.innerHTML = getWarlordPortraitHtml(topData, false);
 
-  // 先手・後手タグの動的割当（二重表示完全根絶・公式記号☗/☖直結）
   const pTurnTag = document.getElementById('kifu-player-turn-tag');
   const eTurnTag = document.getElementById('kifu-enemy-turn-tag');
   const pNameTag = document.getElementById('kifu-player-tag');
@@ -3752,7 +3746,6 @@ function updateKifuModalLive() {
   if (pOutcomePlaque) pOutcomePlaque.style.display = 'none';
   if (eOutcomePlaque) eOutcomePlaque.style.display = 'none';
 
-  // 勝者判定（settledWinnerOwner基準）
   const pPct = finalSnap ? (finalSnap.pPct || 50) : 50;
   const aiPct = finalSnap ? (finalSnap.aiPct || 50) : 50;
   const isBottomWin = (settledWinnerOwner === 'PLAYER') || (!settledWinnerOwner && pPct > aiPct);
@@ -3825,7 +3818,6 @@ function updateKifuModalLive() {
   if (pVal) pVal.textContent = `${bottomCurrentTroops.toLocaleString()} 兵`;
   if (eVal) eVal.textContent = `${topCurrentTroops.toLocaleString()} 兵`;
 
-  // 中央の兵力差バッジ：優勢な陣営の公式記号・陣営名と100%連動
   const diffBadge = document.getElementById('kifu-troops-diff-disp');
   if (diffBadge) {
     if (troopsDiff >= 0) {
@@ -3995,14 +3987,12 @@ function drawTerritoryChart() {
   const count = historyStates.length;
   const step = w / Math.max(1, count - 1);
 
-  // 先後問わず、画面下陣（PLAYER/自軍）の勝率を基準軸とする
   const rawPoints = historyStates.map((snap, idx) => {
     const bottomPct = (typeof snap.pPct === 'number') ? snap.pPct : 50;
     const topPct = 100 - bottomPct;
     return { bottomPct, topPct, idx };
   });
 
-  // ノコギリ波平滑化フィルター（移動平均）
   const points = rawPoints.map((pt, idx) => {
     let sumBottom = 0, weightSum = 0;
     const windowRadius = 2;
@@ -4025,7 +4015,6 @@ function drawTerritoryChart() {
     return { x, y, bottomPct: smoothBottomPct, topPct: smoothTopPct, diff, idx };
   });
 
-  // 下陣（自軍）領地の山塗りつぶし
   ctx.beginPath();
   ctx.moveTo(points[0].x, h);
   ctx.lineTo(points[0].x, points[0].y);
@@ -4069,10 +4058,8 @@ function drawTerritoryChart() {
   const bottomDominancePct = Math.max(5, Math.min(95, activePt.bottomPct));
   const topDominancePct = 100 - bottomDominancePct;
 
-  // 勝敗フラグとの完全同期
   const isBottomWin = (settledWinnerOwner === 'PLAYER') || (!settledWinnerOwner && activePt.bottomPct > activePt.topPct);
 
-  // 重複表示を完全解消：右側スロットには支配率数値と補足テキストのみを注入
   if (topEl) {
     let topNotice = '';
     if (isGameOver && activeIdx === points.length - 1) {
@@ -4586,6 +4573,530 @@ function openRivalryInGuide() {
 }
 
 /* =========================================================
+   【新設】：奥義修練・詰将棋 虎の巻統括エンジン（全100問道場）
+   ========================================================= */
+let isTsumeShogiActive = false;
+let currentTsumeCategory = 1; // 1 | 3 | 5
+let currentTsumeProblem = null;
+let currentTsumeProblemIndex = 0;
+let tsumeBoard = [];
+let tsumeHands = { PLAYER: {}, AI: {} };
+let tsumeMoveHistory = []; // { board, hands, remSteps, node }
+let tsumeRemainingSteps = 1;
+let currentTsumeSolutionNode = null;
+let tsumeSelectedPos = null;
+let tsumeValidMoves = [];
+let tsumeClearedIds = new Set();
+
+function loadTsumeClearedProgress() {
+  try {
+    const raw = localStorage.getItem('shogi_tsumeshogi_cleared');
+    const arr = raw ? JSON.parse(raw) : [];
+    tsumeClearedIds = new Set(arr);
+  } catch (e) {
+    tsumeClearedIds = new Set();
+  }
+}
+
+function saveTsumeClearedProgress(id) {
+  tsumeClearedIds.add(id);
+  try {
+    localStorage.setItem('shogi_tsumeshogi_cleared', JSON.stringify(Array.from(tsumeClearedIds)));
+  } catch (e) {}
+  updateTsumeProgressUI();
+}
+
+function openTsumeShogiModal() {
+  playUiClickSound();
+  loadTsumeClearedProgress();
+  const guideModal = document.getElementById('guide-modal');
+  if (guideModal) guideModal.style.display = 'none';
+
+  const tsumeModal = document.getElementById('tsume-modal');
+  if (tsumeModal) tsumeModal.style.display = 'flex';
+
+  backToTsumeList();
+}
+
+function closeTsumeShogiModal() {
+  playUiClickSound();
+  isTsumeShogiActive = false;
+  currentTsumeProblem = null;
+  const tsumeModal = document.getElementById('tsume-modal');
+  if (tsumeModal) tsumeModal.style.display = 'none';
+}
+
+function updateTsumeProgressUI() {
+  const total = typeof TSUMESHOGI_PROBLEMS !== 'undefined' ? TSUMESHOGI_PROBLEMS.length : 100;
+  const cleared = tsumeClearedIds.size;
+  const pct = Math.round((cleared / total) * 100);
+
+  const countDisp = document.getElementById('tsume-cleared-count-disp');
+  const pctDisp = document.getElementById('tsume-progress-pct-disp');
+  const bar = document.getElementById('tsume-progress-bar');
+
+  if (countDisp) countDisp.textContent = `${cleared} / ${total} 問`;
+  if (pctDisp) pctDisp.textContent = `${pct}% 制覇`;
+  if (bar) bar.style.width = `${pct}%`;
+}
+
+function switchTsumeCategoryTab(cat) {
+  playUiClickSound();
+  currentTsumeCategory = cat;
+  document.getElementById('btn-tsume-tab-1').classList.toggle('active', cat === 1);
+  document.getElementById('btn-tsume-tab-3').classList.toggle('active', cat === 3);
+  document.getElementById('btn-tsume-tab-5').classList.toggle('active', cat === 5);
+  renderTsumeProblemList();
+}
+
+function renderTsumeProblemList() {
+  updateTsumeProgressUI();
+  const listEl = document.getElementById('tsume-problem-list');
+  if (!listEl || typeof TSUMESHOGI_PROBLEMS === 'undefined') return;
+  listEl.innerHTML = '';
+
+  const filtered = TSUMESHOGI_PROBLEMS.filter(p => p.category === currentTsumeCategory);
+
+  filtered.forEach(p => {
+    const isCleared = tsumeClearedIds.has(p.id);
+    const card = document.createElement('div');
+    card.className = `tsume-card-item btn-3d ${isCleared ? 'is-cleared' : ''}`;
+
+    const stampHtml = isCleared ? `<span class="tsume-stamp-cleared" title="免許皆伝">極</span>` : '';
+
+    card.innerHTML = `
+      <div class="tsume-card-meta">
+        <span class="tsume-card-title">${p.title}</span>
+        <span class="tsume-card-steps">🎯 ${p.steps}手詰 ｜ 軍略修練</span>
+      </div>
+      ${stampHtml}
+    `;
+
+    card.onclick = () => {
+      playUiClickSound();
+      startTsumeProblem(p.id);
+    };
+
+    listEl.appendChild(card);
+  });
+}
+
+function startRandomTsumeProblem() {
+  playUiClickSound();
+  if (typeof TSUMESHOGI_PROBLEMS === 'undefined' || TSUMESHOGI_PROBLEMS.length === 0) return;
+  
+  // 未クリア優先、なければ全問からランダム
+  const uncleared = TSUMESHOGI_PROBLEMS.filter(p => !tsumeClearedIds.has(p.id));
+  const pool = uncleared.length > 0 ? uncleared : TSUMESHOGI_PROBLEMS;
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  startTsumeProblem(picked.id);
+}
+
+function startTsumeProblem(probId) {
+  if (typeof TSUMESHOGI_PROBLEMS === 'undefined') return;
+  const idx = TSUMESHOGI_PROBLEMS.findIndex(p => p.id === probId);
+  if (idx === -1) return;
+
+  currentTsumeProblemIndex = idx;
+  currentTsumeProblem = TSUMESHOGI_PROBLEMS[idx];
+  isTsumeShogiActive = true;
+
+  // ビューの切り替え
+  document.getElementById('tsume-select-view').style.display = 'none';
+  document.getElementById('tsume-play-view').style.display = 'flex';
+
+  document.getElementById('tsume-play-title-disp').textContent = currentTsumeProblem.title;
+  document.getElementById('tsume-step-target-badge').textContent = `🎯 ${currentTsumeProblem.steps}手詰`;
+
+  const p = PLAYER_WARLORDS[currentMyWarlordId] || PLAYER_WARLORDS['sanada'];
+  const faceBox = document.getElementById('tsume-strategist-face-img');
+  const nameTag = document.getElementById('tsume-strategist-name-tag');
+  if (faceBox) faceBox.innerHTML = getStrategistFaceHtml(p.strategistImgId);
+  if (nameTag) nameTag.textContent = p.strategistShort;
+
+  restartCurrentTsume();
+}
+
+function restartCurrentTsume() {
+  if (!currentTsumeProblem) return;
+  tsumeBoard = cloneBoardState(currentTsumeProblem.board);
+  tsumeHands = JSON.parse(JSON.stringify(currentTsumeProblem.hands));
+  tsumeRemainingSteps = currentTsumeProblem.steps;
+  currentTsumeSolutionNode = currentTsumeProblem.solution;
+  tsumeMoveHistory = [];
+  tsumeSelectedPos = null;
+  tsumeValidMoves = [];
+
+  const nextBtn = document.getElementById('btn-tsume-next-q');
+  if (nextBtn) nextBtn.style.display = 'none';
+
+  updateTsumeCounterDisplay();
+  setTsumeMemo(
+    `「敵総大将の首級を挙げよ！【${currentTsumeProblem.steps}手詰】一手の油断も許されぬぞ。」`,
+    '💡 王手をかけ続け、最短手数で討ち取るべし。'
+  );
+
+  renderTsumeBoard();
+  renderTsumeHands();
+}
+
+function updateTsumeCounterDisplay() {
+  const remVal = document.getElementById('tsume-rem-steps-val');
+  if (remVal) {
+    remVal.textContent = `${tsumeRemainingSteps} 手`;
+    remVal.style.color = (tsumeRemainingSteps === 1) ? '#ff5252' : '#ffd700';
+  }
+}
+
+function setTsumeMemo(line1, line2) {
+  const l1 = document.getElementById('tsume-memo-line1');
+  const l2 = document.getElementById('tsume-memo-line2');
+  if (l1) l1.innerHTML = line1;
+  if (l2) l2.innerHTML = line2;
+}
+
+function renderTsumeBoard() {
+  const boardEl = document.getElementById('tsume-board');
+  if (!boardEl) return;
+  boardEl.innerHTML = '';
+
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.onclick = () => onTsumeCellClick(r, c);
+
+      const piece = tsumeBoard[r][c];
+      if (piece) {
+        const pEl = document.createElement('div');
+        const isPromoted = PROMOTED_PIECES.includes(piece.code);
+        pEl.className = `piece ${piece.owner.toLowerCase()} ${isPromoted ? 'promoted' : ''}`;
+        pEl.innerHTML = getPieceDisplayName(piece.code);
+        cell.appendChild(pEl);
+      }
+
+      if (tsumeSelectedPos && tsumeSelectedPos.r === r && tsumeSelectedPos.c === c) {
+        cell.classList.add('selected');
+      }
+
+      if (tsumeValidMoves.some(m => m.r === r && m.c === c)) {
+        if (tsumeBoard[r][c]) cell.classList.add('target-capture');
+        else cell.classList.add('target-move');
+      }
+
+      if (piece && piece.code === 'OU') {
+        if (isCheckState(piece.owner, tsumeBoard)) cell.classList.add('in-check-king');
+      }
+
+      boardEl.appendChild(cell);
+    }
+  }
+}
+
+function renderTsumeHands() {
+  const pHandBox = document.getElementById('tsume-player-hand');
+  const aiHandBox = document.getElementById('tsume-enemy-hand');
+  if (pHandBox) pHandBox.innerHTML = '';
+  if (aiHandBox) aiHandBox.innerHTML = '';
+
+  const pieceOrder = ['HI', 'KA', 'KI', 'GI', 'KE', 'KY', 'FU'];
+
+  pieceOrder.forEach(code => {
+    const pCount = tsumeHands.PLAYER[code] || 0;
+    if (pCount > 0 && pHandBox) {
+      const pieceEl = document.createElement('div');
+      const isSelected = (tsumeSelectedPos?.type === 'hand' && tsumeSelectedPos.code === code);
+      pieceEl.className = `hand-piece player ${isSelected ? 'selected' : ''}`;
+      
+      let countHtml = (pCount > 1) ? `<span class="hand-piece-count">${pCount}</span>` : '';
+      pieceEl.innerHTML = `
+        <div class="hand-piece-shape">${getPieceDisplayName(code)}</div>
+        ${countHtml}
+      `;
+      pieceEl.onclick = (e) => { e.stopPropagation(); onTsumeHandPieceClick('PLAYER', code); };
+      pHandBox.appendChild(pieceEl);
+    }
+
+    const aiCount = tsumeHands.AI[code] || 0;
+    if (aiCount > 0 && aiHandBox) {
+      const pieceEl = document.createElement('div');
+      pieceEl.className = 'hand-piece ai';
+      let countHtml = (aiCount > 1) ? `<span class="hand-piece-count">${aiCount}</span>` : '';
+      pieceEl.innerHTML = `
+        <div class="hand-piece-shape">${getPieceDisplayName(code)}</div>
+        ${countHtml}
+      `;
+      aiHandBox.appendChild(pieceEl);
+    }
+  });
+}
+
+function onTsumeCellClick(r, c) {
+  if (!isTsumeShogiActive || tsumeRemainingSteps <= 0) return;
+
+  if (tsumeSelectedPos) {
+    const targetMove = tsumeValidMoves.find(m => m.r === r && m.c === c);
+    if (targetMove) {
+      executeTsumeMove(targetMove);
+      return;
+    }
+  }
+
+  const piece = tsumeBoard[r][c];
+  if (piece && piece.owner === 'PLAYER') {
+    playUiClickSound();
+    tsumeSelectedPos = { type: 'board', r, c, piece };
+    tsumeValidMoves = getValidBoardMoves(r, c, 'PLAYER', tsumeBoard);
+    renderTsumeBoard();
+  } else {
+    tsumeSelectedPos = null;
+    tsumeValidMoves = [];
+    renderTsumeBoard();
+  }
+}
+
+function onTsumeHandPieceClick(owner, code) {
+  if (!isTsumeShogiActive || owner !== 'PLAYER' || tsumeRemainingSteps <= 0) return;
+  playUiClickSound();
+
+  if (tsumeSelectedPos && tsumeSelectedPos.type === 'hand' && tsumeSelectedPos.code === code) {
+    tsumeSelectedPos = null;
+    tsumeValidMoves = [];
+  } else {
+    tsumeSelectedPos = { type: 'hand', code };
+    tsumeValidMoves = [];
+    for (let r = 0; r < 9; r++) {
+      if ((code === 'FU' || code === 'KY') && r === 0) continue;
+      if (code === 'KE' && r <= 1) continue;
+      for (let c = 0; c < 9; c++) {
+        if (!tsumeBoard[r][c]) {
+          if (code === 'FU') {
+            let nifu = false;
+            for (let kr = 0; kr < 9; kr++) {
+              if (tsumeBoard[kr][c]?.owner === 'PLAYER' && tsumeBoard[kr][c]?.code === 'FU') {
+                nifu = true; break;
+              }
+            }
+            if (nifu) continue;
+          }
+          tsumeValidMoves.push({ r, c });
+        }
+      }
+    }
+  }
+  renderTsumeBoard();
+  renderTsumeHands();
+}
+
+function executeTsumeMove(targetCoord) {
+  if (!tsumeSelectedPos) return;
+  const currentSel = tsumeSelectedPos;
+  tsumeSelectedPos = null;
+  tsumeValidMoves = [];
+
+  let moveObj = null;
+  if (currentSel.type === 'board') {
+    const from = { r: currentSel.r, c: currentSel.c };
+    const p = tsumeBoard[from.r][from.c];
+    if (!p) return;
+    const canPromote = PROMOTE_MAP[p.code] && (from.r <= 2 || targetCoord.r <= 2);
+    const mustPromote = (p.code === 'FU' || p.code === 'KY') && targetCoord.r === 0 ||
+                        (p.code === 'KE' && targetCoord.r <= 1);
+    
+    // 詰将棋では成れる場合は基本成る（不成指定がない限り）
+    const shouldPromote = mustPromote || canPromote;
+    moveObj = { type: 'move', code: p.code, from, to: targetCoord, owner: 'PLAYER', promote: shouldPromote };
+  } else {
+    moveObj = { type: 'drop', code: currentSel.code, to: targetCoord, owner: 'PLAYER' };
+  }
+
+  applyTsumeMove(moveObj);
+}
+
+function applyTsumeMove(moveObj) {
+  // スナップショット退避
+  tsumeMoveHistory.push({
+    board: cloneBoardState(tsumeBoard),
+    hands: JSON.parse(JSON.stringify(tsumeHands)),
+    remSteps: tsumeRemainingSteps,
+    node: currentTsumeSolutionNode
+  });
+
+  // 駒の移動
+  if (moveObj.type === 'drop') {
+    tsumeHands.PLAYER[moveObj.code]--;
+    tsumeBoard[moveObj.to.r][moveObj.to.c] = { code: moveObj.code, owner: 'PLAYER' };
+  } else {
+    const item = tsumeBoard[moveObj.from.r][moveObj.from.c];
+    const target = tsumeBoard[moveObj.to.r][moveObj.to.c];
+    if (target && target.code !== 'OU') {
+      const raw = UNPROMOTE_MAP[target.code];
+      tsumeHands.PLAYER[raw] = (tsumeHands.PLAYER[raw] || 0) + 1;
+    }
+    if (moveObj.promote) item.code = PROMOTE_MAP[item.code];
+    tsumeBoard[moveObj.to.r][moveObj.to.c] = item;
+    tsumeBoard[moveObj.from.r][moveObj.from.c] = null;
+  }
+
+  playPieceSound();
+  tsumeRemainingSteps--;
+  updateTsumeCounterDisplay();
+  renderTsumeBoard();
+  renderTsumeHands();
+
+  // 1. 王手チェック（詰将棋は王手をかけ続けなければならない）
+  const inCheck = isCheckState('AI', tsumeBoard);
+  if (!inCheck) {
+    handleTsumeFail('王手不成立！ 敵玉に隙を与えて取り逃がし申した…');
+    return;
+  }
+
+  // 2. 正解手順照合
+  let matchedBranch = null;
+  if (Array.isArray(currentTsumeSolutionNode)) {
+    matchedBranch = currentTsumeSolutionNode.find(branch => {
+      const solM = branch.move;
+      if (solM.type !== moveObj.type) return false;
+      if (solM.type === 'drop') {
+        return solM.code === moveObj.code && solM.to.r === moveObj.to.r && solM.to.c === moveObj.to.c;
+      } else {
+        return solM.from.r === moveObj.from.r && solM.from.c === moveObj.from.c &&
+               solM.to.r === moveObj.to.r && solM.to.c === moveObj.to.c;
+      }
+    });
+  }
+
+  if (!matchedBranch) {
+    handleTsumeFail('無念！ 敵玉に逃走の活路を許してしまい申した…');
+    return;
+  }
+
+  // 3. 次の手番または詰み判定
+  if (!matchedBranch.next || tsumeRemainingSteps <= 0) {
+    handleTsumeSuccess();
+  } else {
+    // 敵玉の応手（ツリーに定義された最善手）を即座に適用
+    playCheckSound();
+    currentTsumeSolutionNode = matchedBranch.next;
+    const resp = matchedBranch.response;
+
+    if (resp) {
+      setTimeout(() => {
+        if (!isTsumeShogiActive) return;
+        if (resp.type === 'move') {
+          const item = tsumeBoard[resp.from.r][resp.from.c];
+          const target = tsumeBoard[resp.to.r][resp.to.c];
+          if (target && target.code !== 'OU') {
+            const raw = UNPROMOTE_MAP[target.code];
+            tsumeHands.AI[raw] = (tsumeHands.AI[raw] || 0) + 1;
+          }
+          if (resp.promote) item.code = PROMOTE_MAP[item.code];
+          tsumeBoard[resp.to.r][resp.to.c] = item;
+          tsumeBoard[resp.from.r][resp.from.c] = null;
+        } else if (resp.type === 'drop') {
+          tsumeHands.AI[resp.code]--;
+          tsumeBoard[resp.to.r][resp.to.c] = { code: resp.code, owner: 'AI' };
+        }
+        playPieceSound();
+        tsumeRemainingSteps--;
+        updateTsumeCounterDisplay();
+        renderTsumeBoard();
+        renderTsumeHands();
+
+        setTsumeMemo(
+          `「敵玉が逃亡を図り候！【残り ${tsumeRemainingSteps} 手】急所を逃さず討ち取られよ！」`,
+          '💡 引き続き王手をかけて包囲網を狭めよ。'
+        );
+      }, 300);
+    }
+  }
+}
+
+function handleTsumeSuccess() {
+  playVictorySound();
+  launchFireworksCelebration();
+  triggerCutin('敵将、討ち取ったりィィ！', true);
+
+  saveTsumeClearedProgress(currentTsumeProblem.id);
+
+  setTsumeMemo(
+    '🎉 <b style="color:#ffd700;">【免許皆伝】見事敵総大将の首級を挙げ候！</b>',
+    '天晴れなる神算！ ［➡ 次の問へ］で更なる高みへ挑まれよ！'
+  );
+
+  const nextBtn = document.getElementById('btn-tsume-next-q');
+  if (nextBtn) nextBtn.style.display = 'inline-flex';
+}
+
+function handleTsumeFail(reason) {
+  playCheckSound();
+  triggerCutin('無念… 敵将逃亡！', false);
+  setTsumeMemo(
+    `⚠️ <b style="color:#ff5252;">${reason}</b>`,
+    '［↩ 一手戻す］で局面を巻き戻すか、［🔄 最初から］挑み直されよ。'
+  );
+}
+
+function undoTsumeMove() {
+  if (!isTsumeShogiActive || tsumeMoveHistory.length === 0) return;
+  playUiClickSound();
+
+  const prev = tsumeMoveHistory.pop();
+  tsumeBoard = cloneBoardState(prev.board);
+  tsumeHands = JSON.parse(JSON.stringify(prev.hands));
+  tsumeRemainingSteps = prev.remSteps;
+  currentTsumeSolutionNode = prev.node;
+  tsumeSelectedPos = null;
+  tsumeValidMoves = [];
+
+  const nextBtn = document.getElementById('btn-tsume-next-q');
+  if (nextBtn) nextBtn.style.display = 'none';
+
+  updateTsumeCounterDisplay();
+  setTsumeMemo(
+    `「一手巻き戻し候。【残り ${tsumeRemainingSteps} 手】仕切り直して急所を突かれよ！」`,
+    '💡 落ち着いて敵玉の退路を見極めるべし。'
+  );
+
+  renderTsumeBoard();
+  renderTsumeHands();
+}
+
+function showTsumeHint() {
+  if (!isTsumeShogiActive || !currentTsumeProblem) return;
+  playUiClickSound();
+  const p = PLAYER_WARLORDS[currentMyWarlordId] || PLAYER_WARLORDS['sanada'];
+  setTsumeMemo(
+    `🪭 <b style="color:#ffd700;">【${p.strategistShort}の兵法進言】</b>`,
+    `「${currentTsumeProblem.hint}」`
+  );
+  triggerCutin(`${p.strategistShort}の助言を仰ぎ候！`, false);
+}
+
+function backToTsumeList() {
+  playUiClickSound();
+  isTsumeShogiActive = false;
+  currentTsumeProblem = null;
+
+  document.getElementById('tsume-play-view').style.display = 'none';
+  document.getElementById('tsume-select-view').style.display = 'flex';
+
+  renderTsumeProblemList();
+}
+
+function goToNextTsumeProblem() {
+  playUiClickSound();
+  if (typeof TSUMESHOGI_PROBLEMS === 'undefined') return;
+  const nextIdx = currentTsumeProblemIndex + 1;
+  if (nextIdx < TSUMESHOGI_PROBLEMS.length) {
+    startTsumeProblem(TSUMESHOGI_PROBLEMS[nextIdx].id);
+  } else {
+    triggerCutin('百選の全問平定！ 天下無双にござる！', true);
+    backToTsumeList();
+  }
+}
+
+/* =========================================================
    ブラウザ終了時ライフサイクル保護（beforeunload）
    ========================================================= */
 window.addEventListener('beforeunload', () => {
@@ -4602,6 +5113,7 @@ loadProgress();
 loadSavedBoardTheme();
 setPlayerWarlord(currentMyWarlordId);
 initVoicevoxConnectionCheck();
+loadTsumeClearedProgress();
 
 if (typeof renderAppVersionUI === 'function') {
   renderAppVersionUI();
