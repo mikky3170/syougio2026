@@ -1,5 +1,5 @@
 
-// [稼働Ver 作業版 Rev.15] Ver 1.2.4 ABEMA準拠シグモイド勝率グラフ・戦国合戦HP削り合い兵力ゲージ・軍師思案中UI調律 統合版
+// [稼働Ver 作業版 Rev.17] Ver 1.2.6 公式将棋記号(☗/☖)一本化・グラフィック駒廃止・合戦絵巻二重表示完全根絶 統合版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -43,46 +43,13 @@ function cycleBoardTheme() {
 }
 
 /* =========================================================
-   立体五角形将棋駒インラインアイコン 生成エンジン
+   【公式将棋記号（☗/☖）一本化エンジン：複雑なSVG描画を全廃】
    ========================================================= */
 function getKomaMarkHtml(isSente, sizeType = 'normal') {
-  let w = 12, h = 13, vAlign = '-1.5px', mRight = '3px';
-  if (sizeType === 'mini') {
-    w = 11; h = 12; vAlign = '-1px'; mRight = '2px';
-  } else if (sizeType === 'tiny') {
-    w = 10; h = 11; vAlign = '-1px'; mRight = '2px';
-  }
-
-  const baseStyle = `display:inline-block; vertical-align:${vAlign}; width:${w}px !important; height:${h}px !important; max-width:${w}px !important; max-height:${h}px !important; margin-right:${mRight}; flex-shrink:0; pointer-events:none;`;
-
   if (isSente) {
-    return `<svg viewBox="0 0 100 115" width="${w}" height="${h}" class="koma-icon-svg" style="${baseStyle}">
-      <defs>
-        <linearGradient id="koma-sente-gold-${w}" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#fff6b8"/>
-          <stop offset="40%" stop-color="#ffd700"/>
-          <stop offset="85%" stop-color="#c98a12"/>
-          <stop offset="100%" stop-color="#7a4e05"/>
-        </linearGradient>
-      </defs>
-      <polygon points="50,4 94,24 82,110 18,110 6,24" fill="#080301" stroke="url(#koma-sente-gold-${w})" stroke-width="8" stroke-linejoin="round"/>
-      <polygon points="50,16 82,30 72,98 28,98 18,30" fill="#140702" stroke="#cca114" stroke-width="2.5"/>
-      <polygon points="50,26 74,36 66,88 34,88 26,36" fill="#000000"/>
-    </svg>`;
+    return `<span class="koma-symbol-sente" style="color:#ffd700; font-weight:900; margin-right:3px; display:inline-block;">☗</span>`;
   } else {
-    return `<svg viewBox="0 0 100 115" width="${w}" height="${h}" class="koma-icon-svg" style="${baseStyle} transform:rotate(180deg);">
-      <defs>
-        <linearGradient id="koma-gote-silver-${w}" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#ffffff"/>
-          <stop offset="40%" stop-color="#e8eef7"/>
-          <stop offset="85%" stop-color="#9bb2cf"/>
-          <stop offset="100%" stop-color="#556c8a"/>
-        </linearGradient>
-      </defs>
-      <polygon points="50,4 94,24 82,110 18,110 6,24" fill="#f8fafc" stroke="url(#koma-gote-silver-${w})" stroke-width="8" stroke-linejoin="round"/>
-      <polygon points="50,16 82,30 72,98 28,98 18,30" fill="#ffffff" stroke="#cbd5e1" stroke-width="2.5"/>
-      <polygon points="50,26 74,36 66,88 34,88 26,36" fill="#e2e8f0"/>
-    </svg>`;
+    return `<span class="koma-symbol-gote" style="color:#ffffff; font-weight:900; margin-right:3px; display:inline-block;">☖</span>`;
   }
 }
 
@@ -634,6 +601,9 @@ function updateButtonStates() {
   if (playerWarlordConfirmBtn) playerWarlordConfirmBtn.disabled = !isStandby;
 }
 
+/* =========================================================
+   【盤面武将パネル・駒台 先後ラベル更新（厳格整合化）】
+   ========================================================= */
 function updateTurnLabels() {
   const pDock = document.getElementById('player-dock-label');
   const aiDock = document.getElementById('ai-dock-label');
@@ -657,6 +627,7 @@ function updateTurnLabels() {
   const w = WARLORDS_DATA[currentAiLevel] || WARLORDS_DATA[1];
   const isPlayerSente = (battleStartTurn === 'PLAYER');
 
+  // 先手なら☗、後手なら☖を寸分違わず正確に付与
   const pIcon = getKomaMarkHtml(isPlayerSente);
   const aiIcon = getKomaMarkHtml(!isPlayerSente);
 
@@ -733,9 +704,7 @@ function calculateTroopsPercentages(bd, hd, stepNum = 0) {
 
   // --- 1. 過去の丹念な戦国合戦資産の継承（駒損害・玉将包囲・敵陣成駒） ---
   let pLostMaterial = 0, aiLostMaterial = 0;
-  // 敵の持ち駒＝自軍が失った駒
   for (const c in (hd.AI || {})) pLostMaterial += (hd.AI[c] || 0) * (PIECE_WEIGHTS[c] || 1.5);
-  // 自軍の持ち駒＝敵軍が失った駒
   for (const c in (hd.PLAYER || {})) aiLostMaterial += (hd.PLAYER[c] || 0) * (PIECE_WEIGHTS[c] || 1.5);
 
   let pInfiltration = 0, aiInfiltration = 0;
@@ -794,7 +763,6 @@ function calculateTroopsPercentages(bd, hd, stepNum = 0) {
   }
 
   // --- 2. 開戦時100%（満水）から削り合う合戦HP損失パーセントの算出 ---
-  // 最大総戦力ポイント（約95.5点）に対する損失率
   const pTotalDamage = (pLostMaterial * 1.3) + (pKingPressure * 0.8) + (aiInfiltration * 0.6);
   const aiTotalDamage = (aiLostMaterial * 1.3) + (aiKingPressure * 0.8) + (pInfiltration * 0.6);
 
@@ -802,10 +770,8 @@ function calculateTroopsPercentages(bd, hd, stepNum = 0) {
   let aiLossPct = Math.min(95, Math.round((aiTotalDamage / 95.5) * 85));
 
   // --- 3. ABEMA準拠の総合実勢スコア（評価値cp相当）とシグモイド勝率の算出 ---
-  // 純粋な戦力差・前線突破差・玉圧迫差
   const netScore = (aiTotalDamage - pTotalDamage) * 35; // +ならPLAYER優勢、-ならAI優勢
   
-  // 手数進行に応じた大局的進展率（序盤は手堅く、中終盤で差が確立）
   let progressDamping = 0.50;
   if (stepNum > 50) progressDamping = 1.0;
   else if (stepNum > 30) progressDamping = 0.85;
@@ -1166,9 +1132,6 @@ function saveAutoSaveState() {
   } catch (e) {}
 }
 
-/**
- * 手動「陣中保存」小判札ボタン押下時の実行関数
- */
 function manualSaveBattleState() {
   if (isGameOver || isReviewingPast() || isExhibitionActive) return;
   if (getMoveCount() === 0) {
@@ -1289,7 +1252,7 @@ function dismissResumeBattle() {
 function generateFullBackupObject() {
   const backup = {
     schemaVersion: 1,
-    appVersion: (typeof APP_VERSION_CONFIG !== 'undefined') ? APP_VERSION_CONFIG.version : '1.2.4',
+    appVersion: (typeof APP_VERSION_CONFIG !== 'undefined') ? APP_VERSION_CONFIG.version : '1.2.6',
     exportDate: new Date().toISOString(),
     data: {
       clearedProvinces: JSON.parse(localStorage.getItem('shogi_cleared_provinces') || '[]'),
@@ -3550,7 +3513,7 @@ function displayTacticsHint(idx) {
   const altBtn = document.getElementById('btn-alt-tactic');
   if (altBtn) altBtn.style.display = (tacticsCandidates.length > 1) ? 'inline-block' : 'none';
 
-  let tacticReason = '盤上の光るマスへ進められよ。敵陣の隙を突く好手なり。';
+  let tacticReason = '盤上のマスへ進められよ。敵陣の隙を突く好手なり。';
   if (m.promote) tacticReason = '敵陣突破！ 龍や馬へと成り込み、圧倒的優勢を築かれよ。';
   else if (m.isCap) tacticReason = '敵の防壁を討ち取り、戦局の主導権を握る一撃に候。';
   else if (m.type === 'drop') tacticReason = '持ち駒を急所へ打ち込み、包囲網を狭められよ。';
@@ -3738,16 +3701,23 @@ function cycleReplaySpeed() {
   document.querySelectorAll('.kifu-speed-btn').forEach(b => b.textContent = label);
 }
 
+/* =========================================================
+   【合戦絵巻モーダル：自敵上下視点統一 ＆ 公式記号(☗/☖)一本化】
+   ========================================================= */
 function updateKifuModalLive() {
   const isPlayerSente = (battleStartTurn === 'PLAYER');
-  let senteData = null, goteData = null;
+  let bottomData = null, topData = null;
+  let isBottomSente = true;
 
   if (isExhibitionActive) {
-    senteData = getTargetAIData(exhibitionSenteTarget);
-    goteData = getTargetAIData(exhibitionGoteTarget);
+    bottomData = getTargetAIData(exhibitionSenteTarget);
+    topData = getTargetAIData(exhibitionGoteTarget);
+    isBottomSente = true;
   } else {
-    senteData = isPlayerSente ? (PLAYER_WARLORDS[currentMyWarlordId] || PLAYER_WARLORDS['sanada']) : (WARLORDS_DATA[currentAiLevel] || WARLORDS_DATA[1]);
-    goteData = isPlayerSente ? (WARLORDS_DATA[currentAiLevel] || WARLORDS_DATA[1]) : (PLAYER_WARLORDS[currentMyWarlordId] || PLAYER_WARLORDS['sanada']);
+    // 盤面と完全一致：左枠＝画面手前・下陣（PLAYER/自軍）、右枠＝画面奥・上陣（AI/敵軍）
+    bottomData = PLAYER_WARLORDS[currentMyWarlordId] || PLAYER_WARLORDS['sanada'];
+    topData = WARLORDS_DATA[currentAiLevel] || WARLORDS_DATA[1];
+    isBottomSente = isPlayerSente;
   }
 
   const pMax = getPlayerMaxTroops();
@@ -3757,38 +3727,39 @@ function updateKifuModalLive() {
   const pLoss = (finalSnap && typeof finalSnap.pLossPct === 'number') ? finalSnap.pLossPct : 0;
   const aiLoss = (finalSnap && typeof finalSnap.aiLossPct === 'number') ? finalSnap.aiLossPct : 0;
 
-  const pCurrent = Math.max(100, Math.round(pMax * ((100 - pLoss) / 100)));
-  const aiCurrent = Math.max(100, Math.round(aiMax * ((100 - aiLoss) / 100)));
-
-  // 先手・後手マッピング完全整合（左枠＝先手☗、右枠＝後手☖）
-  const senteTroops = isExhibitionActive ? pCurrent : (isPlayerSente ? pCurrent : aiCurrent);
-  const goteTroops = isExhibitionActive ? aiCurrent : (isPlayerSente ? aiCurrent : pCurrent);
+  const bottomCurrentTroops = Math.max(100, Math.round(pMax * ((100 - pLoss) / 100)));
+  const topCurrentTroops = Math.max(100, Math.round(aiMax * ((100 - aiLoss) / 100)));
 
   const pAvatarBox = document.getElementById('kifu-player-avatar-box');
   const eAvatarBox = document.getElementById('kifu-enemy-avatar-box');
-  if (pAvatarBox) pAvatarBox.innerHTML = getWarlordPortraitHtml(senteData, false);
-  if (eAvatarBox) eAvatarBox.innerHTML = getWarlordPortraitHtml(goteData, false);
+  if (pAvatarBox) pAvatarBox.innerHTML = getWarlordPortraitHtml(bottomData, false);
+  if (eAvatarBox) eAvatarBox.innerHTML = getWarlordPortraitHtml(topData, false);
 
-  const pTag = document.getElementById('kifu-player-tag');
-  const eTag = document.getElementById('kifu-enemy-tag');
-  if (pTag) pTag.innerHTML = `${getKomaMarkHtml(true)}${getWarlordDisplayNameHtml(senteData)}`;
-  if (eTag) eTag.innerHTML = `${getKomaMarkHtml(false)}${getWarlordDisplayNameHtml(goteData)}`;
+  // 先手・後手タグの動的割当（二重表示完全根絶・公式記号☗/☖直結）
+  const pTurnTag = document.getElementById('kifu-player-turn-tag');
+  const eTurnTag = document.getElementById('kifu-enemy-turn-tag');
+  const pNameTag = document.getElementById('kifu-player-tag');
+  const eNameTag = document.getElementById('kifu-enemy-tag');
+
+  if (pTurnTag) pTurnTag.textContent = isBottomSente ? '☗ 先手陣' : '☖ 後手陣';
+  if (eTurnTag) eTurnTag.textContent = !isBottomSente ? '☗ 先手陣' : '☖ 後手陣';
+
+  if (pNameTag) pNameTag.innerHTML = `${getWarlordDisplayNameHtml(bottomData)}`;
+  if (eNameTag) eNameTag.innerHTML = `${getWarlordDisplayNameHtml(topData)}`;
 
   const pOutcomePlaque = document.getElementById('kifu-player-outcome-plaque');
   const eOutcomePlaque = document.getElementById('kifu-enemy-outcome-plaque');
-
   if (pOutcomePlaque) pOutcomePlaque.style.display = 'none';
   if (eOutcomePlaque) eOutcomePlaque.style.display = 'none';
 
-  // 厳格な勝者先後マッピング
+  // 勝者判定（settledWinnerOwner基準）
   const pPct = finalSnap ? (finalSnap.pPct || 50) : 50;
   const aiPct = finalSnap ? (finalSnap.aiPct || 50) : 50;
-  const isPlayerWin = (settledWinnerOwner === 'PLAYER') || (!settledWinnerOwner && pPct > aiPct);
-  const isSenteWin = isExhibitionActive ? isPlayerWin : (isPlayerSente ? isPlayerWin : !isPlayerWin);
+  const isBottomWin = (settledWinnerOwner === 'PLAYER') || (!settledWinnerOwner && pPct > aiPct);
   const isDraw = (settledWinnerOwner === 'DRAW');
 
   const statusBadgeEl = document.getElementById('kifu-modal-status-badge');
-  const troopsDiff = senteTroops - goteTroops;
+  const troopsDiff = bottomCurrentTroops - topCurrentTroops;
 
   if (statusBadgeEl) {
     if (isGameOver) {
@@ -3796,10 +3767,10 @@ function updateKifuModalLive() {
         statusBadgeEl.textContent = '⚖【千日手】痛み分けの引き分け';
         statusBadgeEl.style.color = '#ffeb3b';
       } else if (isExhibitionActive) {
-        const winnerData = isSenteWin ? senteData : goteData;
+        const winnerData = isBottomWin ? bottomData : topData;
         statusBadgeEl.textContent = `🏆【決着】${winnerData.name}の御前栄誉`;
         statusBadgeEl.style.color = '#ffd700';
-      } else if (isPlayerWin) {
+      } else if (isBottomWin) {
         statusBadgeEl.textContent = '🏆【大勝】天下平定の凱歌';
         statusBadgeEl.style.color = '#ffd700';
       } else {
@@ -3811,10 +3782,10 @@ function updateKifuModalLive() {
         statusBadgeEl.textContent = '五分五分の総力戦';
         statusBadgeEl.style.color = '#ffeb3b';
       } else if (troopsDiff > 0) {
-        statusBadgeEl.textContent = troopsDiff >= 3000 ? '🔥【勝勢】先手本陣包囲網完成' : '⚔【優勢】先手軍怒涛の進撃';
+        statusBadgeEl.textContent = troopsDiff >= 3000 ? '🔥【勝勢】我が軍怒涛の包囲網' : '⚔【優勢】我が軍前線へ進撃';
         statusBadgeEl.style.color = '#ffd700';
       } else {
-        statusBadgeEl.textContent = Math.abs(troopsDiff) >= 3000 ? '⚠️【勝勢】後手本陣包囲網完成' : '🛡【優勢】後手軍怒涛の進撃';
+        statusBadgeEl.textContent = Math.abs(troopsDiff) >= 3000 ? '⚠️【勝勢】敵本陣包囲網完成' : '🛡【優勢】敵軍の圧迫激し';
         statusBadgeEl.style.color = '#a5d6a7';
       }
     }
@@ -3824,7 +3795,7 @@ function updateKifuModalLive() {
     const winTxt = isExhibitionActive ? '🏆【勝者】' : '🏆【大勝利】';
     const loseTxt = isExhibitionActive ? '⚔【敗者】' : '⚔【本陣陥落】';
 
-    if (isSenteWin) {
+    if (isBottomWin) {
       if (pOutcomePlaque) {
         pOutcomePlaque.textContent = winTxt;
         pOutcomePlaque.className = 'kifu-outcome-crown-plaque crown-win';
@@ -3851,17 +3822,22 @@ function updateKifuModalLive() {
 
   const pVal = document.getElementById('kifu-player-troops-val');
   const eVal = document.getElementById('kifu-enemy-troops-val');
-  if (pVal) pVal.textContent = `${senteTroops.toLocaleString()} 兵`;
-  if (eVal) eVal.textContent = `${goteTroops.toLocaleString()} 兵`;
+  if (pVal) pVal.textContent = `${bottomCurrentTroops.toLocaleString()} 兵`;
+  if (eVal) eVal.textContent = `${topCurrentTroops.toLocaleString()} 兵`;
 
+  // 中央の兵力差バッジ：優勢な陣営の公式記号・陣営名と100%連動
   const diffBadge = document.getElementById('kifu-troops-diff-disp');
   if (diffBadge) {
     if (troopsDiff >= 0) {
-      diffBadge.innerHTML = `${getKomaMarkHtml(true)} 先手 +${troopsDiff.toLocaleString()} 兵優勢`;
-      diffBadge.style.color = '#ffd700';
+      const bSymbol = isBottomSente ? '☗' : '☖';
+      const bSideStr = isBottomSente ? '先手' : '後手';
+      diffBadge.innerHTML = `<span style="font-weight:900;">${bSymbol}</span> ${bSideStr} +${troopsDiff.toLocaleString()} 兵優勢`;
+      diffBadge.style.color = isBottomSente ? '#ffd700' : '#ffffff';
     } else {
-      diffBadge.innerHTML = `${getKomaMarkHtml(false)} 後手 +${Math.abs(troopsDiff).toLocaleString()} 兵優勢`;
-      diffBadge.style.color = '#ffe6aa';
+      const tSymbol = !isBottomSente ? '☗' : '☖';
+      const tSideStr = !isBottomSente ? '先手' : '後手';
+      diffBadge.innerHTML = `<span style="font-weight:900;">${tSymbol}</span> ${tSideStr} +${Math.abs(troopsDiff).toLocaleString()} 兵優勢`;
+      diffBadge.style.color = !isBottomSente ? '#ffd700' : '#ffffff';
     }
   }
 
@@ -3980,6 +3956,9 @@ function closeKifuModal() {
   if (modalEl) modalEl.style.display = 'none';
 }
 
+/* =========================================================
+   【戦況グラフ描画：下陣＝自軍、上陣＝敵軍・ラベル重複完全根絶】
+   ========================================================= */
 function drawTerritoryChart() {
   const cvs = document.getElementById('chart-canvas');
   if (!cvs) return;
@@ -4015,41 +3994,38 @@ function drawTerritoryChart() {
 
   const count = historyStates.length;
   const step = w / Math.max(1, count - 1);
-  const isPlayerSente = (battleStartTurn === 'PLAYER');
 
-  // ABEMA公式シグモイド勝率の先後正規化プロット
+  // 先後問わず、画面下陣（PLAYER/自軍）の勝率を基準軸とする
   const rawPoints = historyStates.map((snap, idx) => {
-    const rawP = (typeof snap.pPct === 'number') ? snap.pPct : 50;
-    const rawAi = (typeof snap.aiPct === 'number') ? snap.aiPct : 50;
-    const sentePct = isExhibitionActive ? rawP : (isPlayerSente ? rawP : rawAi);
-    const gotePct = 100 - sentePct;
-    return { sentePct, gotePct, idx };
+    const bottomPct = (typeof snap.pPct === 'number') ? snap.pPct : 50;
+    const topPct = 100 - bottomPct;
+    return { bottomPct, topPct, idx };
   });
 
-  // ノコギリ波を完全平滑化するABEMA風トレンドフィルター（移動平均平滑化）
+  // ノコギリ波平滑化フィルター（移動平均）
   const points = rawPoints.map((pt, idx) => {
-    let sumSente = 0, weightSum = 0;
-    const windowRadius = 2; // 前後2手の平滑ウィンドウ
+    let sumBottom = 0, weightSum = 0;
+    const windowRadius = 2;
     for (let di = -windowRadius; di <= windowRadius; di++) {
       const targetI = idx + di;
       if (targetI >= 0 && targetI < rawPoints.length) {
         const weight = (di === 0) ? 2.5 : (Math.abs(di) === 1 ? 1.5 : 1.0);
-        sumSente += rawPoints[targetI].sentePct * weight;
+        sumBottom += rawPoints[targetI].bottomPct * weight;
         weightSum += weight;
       }
     }
-    const smoothSentePct = Math.round(sumSente / weightSum);
-    const smoothGotePct = 100 - smoothSentePct;
+    const smoothBottomPct = Math.round(sumBottom / weightSum);
+    const smoothTopPct = 100 - smoothBottomPct;
     
-    // プラスなら先手有利、マイナスなら後手有利
-    const diff = smoothSentePct - smoothGotePct;
+    const diff = smoothBottomPct - smoothTopPct;
     const clampedDiff = Math.max(-75, Math.min(75, diff));
-    const y = midY - (clampedDiff / 75) * (midY * 0.85); // ABEMA標準：上＝後手優勢、下＝先手優勢
+    const y = midY - (clampedDiff / 75) * (midY * 0.85);
     const x = idx * step;
 
-    return { x, y, sentePct: smoothSentePct, gotePct: smoothGotePct, diff, idx };
+    return { x, y, bottomPct: smoothBottomPct, topPct: smoothTopPct, diff, idx };
   });
 
+  // 下陣（自軍）領地の山塗りつぶし
   ctx.beginPath();
   ctx.moveTo(points[0].x, h);
   ctx.lineTo(points[0].x, points[0].y);
@@ -4090,29 +4066,29 @@ function drawTerritoryChart() {
   const topEl = document.getElementById('chart-eval-num-top');
   const btmEl = document.getElementById('chart-eval-num-bottom');
 
-  const senteDominancePct = Math.max(5, Math.min(95, activePt.sentePct));
-  const goteDominancePct = 100 - senteDominancePct;
+  const bottomDominancePct = Math.max(5, Math.min(95, activePt.bottomPct));
+  const topDominancePct = 100 - bottomDominancePct;
 
   // 勝敗フラグとの完全同期
-  const isPlayerWin = (settledWinnerOwner === 'PLAYER') || (!settledWinnerOwner && activePt.sentePct > activePt.gotePct);
-  const isSenteWin = isExhibitionActive ? isPlayerWin : (isPlayerSente ? isPlayerWin : !isPlayerWin);
+  const isBottomWin = (settledWinnerOwner === 'PLAYER') || (!settledWinnerOwner && activePt.bottomPct > activePt.topPct);
 
+  // 重複表示を完全解消：右側スロットには支配率数値と補足テキストのみを注入
   if (topEl) {
-    let goteNotice = '';
+    let topNotice = '';
     if (isGameOver && activeIdx === points.length - 1) {
-      goteNotice = !isSenteWin ? '（天下平定！）' : '（本陣陥落）';
+      topNotice = !isBottomWin ? '（天下平定！）' : '（本陣陥落）';
     }
-    topEl.textContent = `後手側支配 ${goteDominancePct}% ${goteNotice}`;
+    topEl.textContent = `敵軍支配 ${topDominancePct}% ${topNotice}`;
   }
 
   if (btmEl) {
-    let senteNotice = '';
+    let bottomNotice = '';
     if (isGameOver && activeIdx === points.length - 1) {
-      senteNotice = isSenteWin ? '（天下平定！）' : '（本陣陥落）';
+      bottomNotice = isBottomWin ? '（天下平定！）' : '（本陣陥落）';
     } else {
-      senteNotice = senteDominancePct >= 65 ? '（本陣へ肉薄！）' : (senteDominancePct <= 35 ? '（本陣防衛急務！）' : '（互角）');
+      bottomNotice = bottomDominancePct >= 65 ? '（敵陣へ進撃！）' : (bottomDominancePct <= 35 ? '（本陣防衛急務！）' : '（互角）');
     }
-    btmEl.textContent = `先手側支配 ${senteDominancePct}% ${senteNotice}`;
+    btmEl.textContent = `自軍支配 ${bottomDominancePct}% ${bottomNotice}`;
   }
 }
 
