@@ -1,4 +1,5 @@
-// [稼働Ver 作業版 Rev.13] 陣中一時保存手動ボタン・beforeunload安全退避・御前試合吸着レイアウト同期・成駒字体統一
+
+// [稼働Ver 作業版 Rev.15] Ver 1.2.4 ABEMA準拠シグモイド勝率グラフ・戦国合戦HP削り合い兵力ゲージ・軍師思案中UI調律 統合版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -412,7 +413,9 @@ function rebuildHistoryStatesFromMoves(moves = [], metrics = [], startTurn = 'PL
     metrics: { timeSec: '0.0', depth: 0, targetDepth: 0 },
     pPct: 50,
     aiPct: 50,
-    evalScore: 0
+    evalScore: 0,
+    pLossPct: 0,
+    aiLossPct: 0
   });
 
   moves.forEach((m, idx) => {
@@ -434,7 +437,7 @@ function rebuildHistoryStatesFromMoves(moves = [], metrics = [], startTurn = 'PL
     curTurn = nextTurn;
 
     const currentStepNum = idx + 1;
-    const { pPct, aiPct } = calculateTroopsPercentages(rBoard, rHands, currentStepNum);
+    const { pPct, aiPct, pLossPct, aiLossPct } = calculateTroopsPercentages(rBoard, rHands, currentStepNum);
     const evalScore = pPct - aiPct;
     const hash = getBoardHash(rBoard, rHands, nextTurn);
     const inCheck = isCheckState(nextTurn, rBoard);
@@ -451,7 +454,9 @@ function rebuildHistoryStatesFromMoves(moves = [], metrics = [], startTurn = 'PL
       metrics: metric,
       pPct: pPct,
       aiPct: aiPct,
-      evalScore: evalScore
+      evalScore: evalScore,
+      pLossPct: pLossPct,
+      aiLossPct: aiLossPct
     });
   });
 
@@ -592,15 +597,25 @@ function updateButtonStates() {
   const exhBtn = document.getElementById('btn-cmd-exhibition');
   if (exhBtn) exhBtn.disabled = !isStandby;
 
-  // 4. 対局中ボタングループの制御
+  // 4. 対局中ボタングループの制御（軍師思案中ステート保護）
   const hintBtn = document.getElementById('btn-master-hint');
-  if (hintBtn) hintBtn.disabled = !(isPlayingBattle && turn === 'PLAYER' && !isAiThinking);
+  if (hintBtn) {
+    if (isHintThinking) {
+      hintBtn.disabled = true;
+      hintBtn.textContent = '⏳ 策を思案中…';
+    } else {
+      hintBtn.disabled = !(isPlayingBattle && turn === 'PLAYER' && !isAiThinking);
+      if (!hintBtn.classList.contains('awakened')) {
+        hintBtn.textContent = '💡 軍師進言';
+      }
+    }
+  }
 
   const undoBtn = document.getElementById('btn-cmd-undo');
-  if (undoBtn) undoBtn.disabled = !(isPlayingBattle && turn === 'PLAYER' && getMoveCount() > 0 && !isAiThinking);
+  if (undoBtn) undoBtn.disabled = !(isPlayingBattle && turn === 'PLAYER' && getMoveCount() > 0 && !isAiThinking && !isHintThinking);
 
   const surrenderBtn = document.getElementById('btn-cmd-surrender');
-  if (surrenderBtn) surrenderBtn.disabled = !isPlayingBattle;
+  if (surrenderBtn) surrenderBtn.disabled = (!isPlayingBattle || isHintThinking);
 
   // 5. 武将パネル変更ボタンの制御
   const enemyChangeBtn = document.getElementById('btn-enemy-change');
@@ -711,41 +726,40 @@ function getAiMaxTroops() {
 }
 
 /* =========================================================
-   【純粋関数化：勢力支配率計算エンジン（加速度型ダイナミック調律版）】
+   【純粋関数化：過去資産継承 ＆ ABEMA公式シグモイド勝率・合戦HP削り合い統合エンジン】
    ========================================================= */
 function calculateTroopsPercentages(bd, hd, stepNum = 0) {
-  if (!bd || !hd) return { pPct: 50, aiPct: 50 };
+  if (!bd || !hd) return { pPct: 50, aiPct: 50, pLossPct: 0, aiLossPct: 0 };
 
-  const isCheckP = isCheckState('PLAYER', bd);
-  const isCheckAi = isCheckState('AI', bd);
-  const isEndGame = (stepNum >= 30) || isCheckP || isCheckAi;
+  // --- 1. 過去の丹念な戦国合戦資産の継承（駒損害・玉将包囲・敵陣成駒） ---
+  let pLostMaterial = 0, aiLostMaterial = 0;
+  // 敵の持ち駒＝自軍が失った駒
+  for (const c in (hd.AI || {})) pLostMaterial += (hd.AI[c] || 0) * (PIECE_WEIGHTS[c] || 1.5);
+  // 自軍の持ち駒＝敵軍が失った駒
+  for (const c in (hd.PLAYER || {})) aiLostMaterial += (hd.PLAYER[c] || 0) * (PIECE_WEIGHTS[c] || 1.5);
 
-  // 1. 駒の損得（持ち駒による相手への打撃度）
-  let pLostPoints = 0, aiLostPoints = 0;
-  for (const c in (hd.AI || {})) pLostPoints += (hd.AI[c] || 0) * (PIECE_WEIGHTS[c] || 1.5) * 1.6;
-  for (const c in (hd.PLAYER || {})) aiLostPoints += (hd.PLAYER[c] || 0) * (PIECE_WEIGHTS[c] || 1.5) * 1.6;
-
-  // 2. 敵陣突破・成駒（龍・馬・と金・成香・成桂・成銀）の前線進出度
+  let pInfiltration = 0, aiInfiltration = 0;
   for (let r = 0; r < 9; r++) {
     for (let c = 0; c < 9; c++) {
       const p = bd[r][c];
       if (!p) continue;
       if (p.owner === 'PLAYER') {
-        if (p.code === 'RY') aiLostPoints += 12;
-        else if (p.code === 'UM') aiLostPoints += 9;
-        else if (r <= 2 && PROMOTED_PIECES.includes(p.code)) aiLostPoints += 6;
+        if (p.code === 'RY') pInfiltration += 10;
+        else if (p.code === 'UM') pInfiltration += 8;
+        else if (r <= 2 && PROMOTED_PIECES.includes(p.code)) pInfiltration += 5;
+        else if (r <= 3) pInfiltration += 2;
       } else {
-        if (p.code === 'RY') pLostPoints += 12;
-        else if (p.code === 'UM') pLostPoints += 9;
-        else if (r >= 6 && PROMOTED_PIECES.includes(p.code)) pLostPoints += 6;
+        if (p.code === 'RY') aiInfiltration += 10;
+        else if (p.code === 'UM') aiInfiltration += 8;
+        else if (r >= 6 && PROMOTED_PIECES.includes(p.code)) aiInfiltration += 5;
+        else if (r >= 5) aiInfiltration += 2;
       }
     }
   }
 
-  // 3. 玉将包囲度・逃げ道の狭さ・周囲の敵包囲軍
-  let pSiegePenalty = 0, aiSiegePenalty = 0;
   const pKing = findKing('PLAYER', bd);
   const aiKing = findKing('AI', bd);
+  let pKingPressure = 0, aiKingPressure = 0;
 
   if (pKing) {
     let escapes = 0, surroundingEnemies = 0;
@@ -760,9 +774,7 @@ function calculateTroopsPercentages(bd, hd, stepNum = 0) {
         }
       }
     }
-    if (escapes <= 1) pSiegePenalty += 28;
-    else if (escapes <= 2) pSiegePenalty += 18;
-    pSiegePenalty += surroundingEnemies * 8;
+    pKingPressure = (surroundingEnemies * 4.5) + (escapes <= 1 ? 12 : (escapes <= 2 ? 6 : 0));
   }
 
   if (aiKing) {
@@ -778,36 +790,35 @@ function calculateTroopsPercentages(bd, hd, stepNum = 0) {
         }
       }
     }
-    if (escapes <= 1) aiSiegePenalty += 28;
-    else if (escapes <= 2) aiSiegePenalty += 18;
-    aiSiegePenalty += surroundingEnemies * 8;
+    aiKingPressure = (surroundingEnemies * 4.5) + (escapes <= 1 ? 12 : (escapes <= 2 ? 6 : 0));
   }
 
-  // 4. 王手状態の強烈なダメージ（防御を強制される局面）
-  if (isCheckP) pLostPoints += 25;
-  if (isCheckAi) aiLostPoints += 25;
+  // --- 2. 開戦時100%（満水）から削り合う合戦HP損失パーセントの算出 ---
+  // 最大総戦力ポイント（約95.5点）に対する損失率
+  const pTotalDamage = (pLostMaterial * 1.3) + (pKingPressure * 0.8) + (aiInfiltration * 0.6);
+  const aiTotalDamage = (aiLostMaterial * 1.3) + (aiKingPressure * 0.8) + (pInfiltration * 0.6);
 
-  if (isEndGame) {
-    pLostPoints += pSiegePenalty * 1.3;
-    aiLostPoints += aiSiegePenalty * 1.3;
-  } else {
-    pLostPoints += pSiegePenalty * 0.5;
-    aiLostPoints += aiSiegePenalty * 0.5;
-  }
+  let pLossPct = Math.min(95, Math.round((pTotalDamage / 95.5) * 85));
+  let aiLossPct = Math.min(95, Math.round((aiTotalDamage / 95.5) * 85));
 
-  // 5. 手数進行に応じた加速度スケーリング（序盤は品格ある互角、中終盤で大きく躍動）
-  const rawDiff = aiLostPoints - pLostPoints;
-  let progressFactor = 0.55;
-  if (stepNum > 35) progressFactor = 1.35;
-  else if (stepNum > 18) progressFactor = 0.95;
-  else if (stepNum > 12) progressFactor = 0.75;
+  // --- 3. ABEMA準拠の総合実勢スコア（評価値cp相当）とシグモイド勝率の算出 ---
+  // 純粋な戦力差・前線突破差・玉圧迫差
+  const netScore = (aiTotalDamage - pTotalDamage) * 35; // +ならPLAYER優勢、-ならAI優勢
+  
+  // 手数進行に応じた大局的進展率（序盤は手堅く、中終盤で差が確立）
+  let progressDamping = 0.50;
+  if (stepNum > 50) progressDamping = 1.0;
+  else if (stepNum > 30) progressDamping = 0.85;
+  else if (stepNum > 15) progressDamping = 0.70;
 
-  const scaledDiff = rawDiff * progressFactor;
-  let pPct = Math.round(50 + (scaledDiff * 1.25));
-  pPct = Math.max(5, Math.min(95, pPct)); // 数学的安全クランプ（最大95%〜最小5%）
+  // ABEMA公式シグモイド関数：勝率 = 1 / (1 + exp(-score / 600))
+  const abemaSigmoidWinRate = 1.0 / (1.0 + Math.exp(-(netScore * progressDamping) / 600.0));
+
+  let pPct = Math.round(abemaSigmoidWinRate * 100);
+  pPct = Math.max(5, Math.min(95, pPct)); // 安全クランプ
   let aiPct = 100 - pPct;
 
-  return { pPct, aiPct };
+  return { pPct, aiPct, pLossPct, aiLossPct };
 }
 
 function updateWarlordQuotes() {
@@ -1096,14 +1107,7 @@ window.addEventListener('storage', function(e) {
       clearedProvinces = JSON.parse(e.newValue || '[]').filter(lvl => lvl <= 10);
       updateConquestMapUI();
       if (!isExhibitionActive && !isGameOver) {
-        const pMax = getPlayerMaxTroops();
-        const pDisp = document.getElementById('player-troops-disp');
-        if (pDisp) {
-          const latestSnap = historyStates[historyStates.length - 1] || null;
-          const pPct = latestSnap ? latestSnap.pPct : 50;
-          const pCurrent = Math.round(pMax * (pPct / 100));
-          pDisp.textContent = `${pCurrent.toLocaleString()} / ${pMax.toLocaleString()} 兵`;
-        }
+        updateTroopsAndSituation();
       }
     } catch (err) {}
   } else if (e.key === 'shogi_battle_records_player' || e.key === 'shogi_battle_records_exhibition') {
@@ -1285,7 +1289,7 @@ function dismissResumeBattle() {
 function generateFullBackupObject() {
   const backup = {
     schemaVersion: 1,
-    appVersion: (typeof APP_VERSION_CONFIG !== 'undefined') ? APP_VERSION_CONFIG.version : '1.2.1',
+    appVersion: (typeof APP_VERSION_CONFIG !== 'undefined') ? APP_VERSION_CONFIG.version : '1.2.4',
     exportDate: new Date().toISOString(),
     data: {
       clearedProvinces: JSON.parse(localStorage.getItem('shogi_cleared_provinces') || '[]'),
@@ -1466,6 +1470,7 @@ function checkSennichite(targetNextTurn = turn) {
 
     if (stepsInCycle >= 6 && playerAlwaysChecking && !aiAlwaysChecking) {
       currentSnap.pPct = 5; currentSnap.aiPct = 95; currentSnap.evalScore = -90;
+      currentSnap.pLossPct = 95; currentSnap.aiLossPct = 15;
       if (isExhibitionActive) {
         triggerCutin(`先手・${sData.name}の連続王手反則！ 後手の勝利！`, true);
         setOrderMessage({ line1: `【御前試合 決着】先手の連続王手千日手違反に候！`, line2: `後手・<b>${gData.name}</b>の反則勝ちとなりました！` }, false, 'settle');
@@ -1479,6 +1484,7 @@ function checkSennichite(targetNextTurn = turn) {
       }
     } else if (stepsInCycle >= 6 && aiAlwaysChecking && !playerAlwaysChecking) {
       currentSnap.pPct = 95; currentSnap.aiPct = 5; currentSnap.evalScore = 90;
+      currentSnap.pLossPct = 15; currentSnap.aiLossPct = 95;
       if (isExhibitionActive) {
         triggerCutin(`後手・${gData.name}の連続王手反則！ 先手の勝利！`, true);
         setOrderMessage({ line1: `【御前試合 決着】後手の連続王手千日手違反に候！`, line2: `先手・<b>${sData.name}</b>の反則勝ちとなりました！` }, false, 'settle');
@@ -1594,7 +1600,7 @@ function initBoardState() {
   board[7][1] = {code:'KA',owner:'PLAYER'}; board[7][7] = {code:'HI',owner:'PLAYER'};
   board[8] = [{code:'KY',owner:'PLAYER'},{code:'KE',owner:'PLAYER'},{code:'GI',owner:'PLAYER'},{code:'KI',owner:'PLAYER'},{code:'OU',owner:'PLAYER'},{code:'KI',owner:'PLAYER'},{code:'GI',owner:'PLAYER'},{code:'KE',owner:'PLAYER'},{code:'KY',owner:'PLAYER'}];
 
-  // 第0手（初期配置スナップショット：支配率50%完全固定）
+  // 第0手（開戦時：支配率50%、損失率0%＝両軍100%満水スタート）
   historyStates.push({
     step: 0,
     board: cloneBoardState(board),
@@ -1606,7 +1612,9 @@ function initBoardState() {
     metrics: { timeSec: '0.0', depth: 0, targetDepth: 0 },
     pPct: 50,
     aiPct: 50,
-    evalScore: 0
+    evalScore: 0,
+    pLossPct: 0,
+    aiLossPct: 0
   });
 
   renderBoard();
@@ -1668,7 +1676,7 @@ function updateStrategistUI() {
   const hintBtn = document.getElementById('btn-master-hint');
   if (hintBtn) {
     hintBtn.classList.remove('awakened');
-    hintBtn.textContent = '💡 軍師進言';
+    if (!isHintThinking) hintBtn.textContent = '💡 軍師進言';
   }
 }
 
@@ -1704,10 +1712,12 @@ function updateReviewModeUI() {
     sitBadge.textContent = '【鑑賞】';
     const curStep = (reviewingIndex >= 0) ? reviewingIndex : (historyStates.length - 1);
     const curSnap = (reviewingIndex >= 0 && historyStates[reviewingIndex]) ? historyStates[reviewingIndex] : (historyStates[historyStates.length - 1] || null);
-    const pPct = curSnap ? curSnap.pPct : 50;
-    const aiPct = curSnap ? curSnap.aiPct : 50;
-    const pCur = Math.round(getPlayerMaxTroops() * (pPct / 100));
-    const aiCur = Math.round(getAiMaxTroops() * (aiPct / 100));
+    const pMax = getPlayerMaxTroops();
+    const aiMax = getAiMaxTroops();
+    const pLoss = curSnap ? (curSnap.pLossPct || 0) : 0;
+    const aiLoss = curSnap ? (curSnap.aiLossPct || 0) : 0;
+    const pCur = Math.max(100, Math.round(pMax * ((100 - pLoss) / 100)));
+    const aiCur = Math.max(100, Math.round(aiMax * ((100 - aiLoss) / 100)));
     sitText.textContent = `第${curStep}手 ［残存兵力：我が軍 ${pCur.toLocaleString()} 兵 vs 敵軍 ${aiCur.toLocaleString()} 兵］`;
   }
   updateButtonStates();
@@ -1782,17 +1792,19 @@ function updateReplayStepDisplay(stepIdx, shouldPlaySound = false) {
   }
 
   const isEndStep = (stepIdx === historyStates.length - 1);
-  const pPct = snap.pPct || 50;
-  const aiPct = snap.aiPct || 50;
-  const pCur = Math.round(getPlayerMaxTroops() * (pPct / 100));
-  const aiCur = Math.round(getAiMaxTroops() * (aiPct / 100));
+  const pMax = getPlayerMaxTroops();
+  const aiMax = getAiMaxTroops();
+  const pLoss = snap.pLossPct || 0;
+  const aiLoss = snap.aiLossPct || 0;
+  const pCur = Math.max(100, Math.round(pMax * ((100 - pLoss) / 100)));
+  const aiCur = Math.max(100, Math.round(aiMax * ((100 - aiLoss) / 100)));
 
   let actionNotice = '';
   if (m.promote) actionNotice = ' 🔥成駒覚醒！';
   else if (m.isCap) actionNotice = ' ⚔敵駒討捕！';
 
   if (isEndStep) {
-    const isPlayerWinner = (settledWinnerOwner === 'PLAYER') || (pPct > aiPct);
+    const isPlayerWinner = (settledWinnerOwner === 'PLAYER') || (snap.pPct > snap.aiPct);
     const winnerName = isPlayerWinner 
       ? (isExhibitionActive ? getTargetAIData(exhibitionSenteTarget).name : PLAYER_WARLORDS[currentMyWarlordId].name)
       : (isExhibitionActive ? getTargetAIData(exhibitionGoteTarget).name : WARLORDS_DATA[currentAiLevel].name);
@@ -2866,7 +2878,7 @@ function renderHands(curHands = hands) {
 }
 
 function onCellClick(r, c) {
-  if (isGameOver || isReviewingPast() || isAiThinking || isExhibitionActive || isPieceAnimating) return;
+  if (isGameOver || isReviewingPast() || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking) return;
   if (turn !== 'PLAYER') return;
 
   clearTacticsHint();
@@ -2895,7 +2907,7 @@ function onCellClick(r, c) {
 }
 
 function onHandPieceClick(owner, code) {
-  if (isGameOver || isReviewingPast() || isAiThinking || isExhibitionActive || isPieceAnimating) return;
+  if (isGameOver || isReviewingPast() || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking) return;
   if (turn !== owner || owner !== 'PLAYER') return;
 
   clearTacticsHint();
@@ -3007,7 +3019,7 @@ function applyMove(moveObj, moveMetrics = {}) {
   turn = nextTurn;
 
   const nextStepNum = historyStates.length;
-  const { pPct, aiPct } = calculateTroopsPercentages(board, hands, nextStepNum);
+  const { pPct, aiPct, pLossPct, aiLossPct } = calculateTroopsPercentages(board, hands, nextStepNum);
   const evalScore = pPct - aiPct;
   const hash = getBoardHash(board, hands, nextTurn);
   const inCheck = isCheckState(nextTurn, board);
@@ -3023,7 +3035,9 @@ function applyMove(moveObj, moveMetrics = {}) {
     metrics: { timeSec: spentSec, depth: appliedDepth, targetDepth: appliedTargetDepth },
     pPct: pPct,
     aiPct: aiPct,
-    evalScore: evalScore
+    evalScore: evalScore,
+    pLossPct: pLossPct,
+    aiLossPct: aiLossPct
   };
   historyStates.push(newSnapshot);
   reviewingIndex = historyStates.length - 1;
@@ -3082,10 +3096,17 @@ function handleCheckmate(winnerOwner) {
 
   if (historyStates.length > 0) {
     const finalSnap = historyStates[historyStates.length - 1];
+    // 終局時：直前の流れを自然に勝者の優勢値へ収束
     if (isPlayerWin) {
-      finalSnap.pPct = 95; finalSnap.aiPct = 5; finalSnap.evalScore = 90;
+      finalSnap.pPct = Math.max(90, Math.min(95, (finalSnap.pPct || 50) + 10));
+      finalSnap.aiPct = 100 - finalSnap.pPct;
+      finalSnap.evalScore = finalSnap.pPct - finalSnap.aiPct;
+      finalSnap.aiLossPct = Math.max(90, (finalSnap.aiLossPct || 70) + 15);
     } else {
-      finalSnap.pPct = 5; finalSnap.aiPct = 95; finalSnap.evalScore = -90;
+      finalSnap.aiPct = Math.max(90, Math.min(95, (finalSnap.aiPct || 50) + 10));
+      finalSnap.pPct = 100 - finalSnap.aiPct;
+      finalSnap.evalScore = finalSnap.pPct - finalSnap.aiPct;
+      finalSnap.pLossPct = Math.max(90, (finalSnap.pLossPct || 70) + 15);
     }
   }
 
@@ -3136,30 +3157,38 @@ function updateTroopsAndSituation() {
     ? historyStates[reviewingIndex] 
     : (historyStates[historyStates.length - 1] || null);
 
-  const pPct = currentSnap ? currentSnap.pPct : 50;
-  const aiPct = currentSnap ? currentSnap.aiPct : 50;
   const pMax = getPlayerMaxTroops();
   const aiMax = getAiMaxTroops();
 
-  const pCur = Math.round(pMax * (pPct / 100));
-  const aiCur = Math.round(aiMax * (aiPct / 100));
+  // 【戦国合戦HP削り合いシステム】：両軍MAX(100%)から、受けた損失(pLossPct / aiLossPct)に応じて減算
+  const pLoss = currentSnap ? (currentSnap.pLossPct || 0) : 0;
+  const aiLoss = currentSnap ? (currentSnap.aiLossPct || 0) : 0;
+
+  const pRemPct = Math.max(5, Math.min(100, 100 - pLoss));
+  const aiRemPct = Math.max(5, Math.min(100, 100 - aiLoss));
+
+  const pCur = Math.round(pMax * (pRemPct / 100));
+  const aiCur = Math.round(aiMax * (aiRemPct / 100));
 
   const pBar = document.getElementById('player-troops-bar');
   const aiBar = document.getElementById('ai-troops-bar');
   const pDisp = document.getElementById('player-troops-disp');
   const aiDisp = document.getElementById('ai-troops-disp');
 
-  if (pBar) pBar.style.width = `${pPct}%`;
-  if (aiBar) aiBar.style.width = `${aiPct}%`;
+  if (pBar) pBar.style.width = `${pRemPct}%`;
+  if (aiBar) aiBar.style.width = `${aiRemPct}%`;
   if (pDisp) pDisp.textContent = `${pCur.toLocaleString()} / ${pMax.toLocaleString()} 兵`;
   if (aiDisp) aiDisp.textContent = `${aiCur.toLocaleString()} / ${aiMax.toLocaleString()} 兵`;
 
+  // 戦況バッジはABEMA勝率（pPct / aiPct）に基づき格調高く同期
   const sitBadge = document.getElementById('situation-badge');
   const sitText = document.getElementById('situation-text');
+  const pPct = currentSnap ? (currentSnap.pPct || 50) : 50;
+  const aiPct = currentSnap ? (currentSnap.aiPct || 50) : 50;
   const diff = pPct - aiPct;
 
   if (sitBadge && sitText && !isReviewingPast()) {
-    if (diff >= 28) {
+    if (diff >= 30) {
       sitBadge.className = 'situation-badge badge-player-win';
       sitBadge.textContent = '【勝勢】';
       sitText.textContent = '我が軍怒涛の進撃！ 敵本陣を包囲し追い詰めております！';
@@ -3167,7 +3196,7 @@ function updateTroopsAndSituation() {
       sitBadge.className = 'situation-badge badge-player-adv';
       sitBadge.textContent = '【優勢】';
       sitText.textContent = '我が軍有利！ 前線を押し上げ敵の隙を突いております。';
-    } else if (diff <= -28) {
+    } else if (diff <= -30) {
       sitBadge.className = 'situation-badge badge-enemy-win';
       sitBadge.textContent = '【敗勢】';
       sitText.textContent = '本陣危急！ 敵の大軍が包囲網を狭めてきております！';
@@ -3207,7 +3236,7 @@ function setOrderMessage(msg, isInteractive = false, badgeType = 'player') {
   if (badge) {
     badge.className = `order-tag-badge badge-tag-${badgeType}`;
 
-    if (badgeType === 'hint' || badgeType === 'hint-awakened') {
+    if (badgeType === 'hint' || badgeType === 'hint-awakened' || badgeType === 'hint-thinking') {
       badge.style.display = 'none';
       if (faceBox) {
         faceBox.style.display = 'flex';
@@ -3251,6 +3280,14 @@ function clearTacticsHint() {
   tacticsCandidates = [];
   const altBtn = document.getElementById('btn-alt-tactic');
   if (altBtn) altBtn.style.display = 'none';
+
+  if (!isHintThinking) {
+    const hintBtn = document.getElementById('btn-master-hint');
+    if (hintBtn && !hintBtn.classList.contains('awakened')) {
+      hintBtn.textContent = '💡 軍師進言';
+    }
+  }
+
   renderBoard();
 }
 
@@ -3446,10 +3483,25 @@ function showMasterHint() {
   initAudio();
   playUiClickSound();
   clearBoardSelection();
+  
+  // 軍師思案中即時演出
   isHintThinking = true;
-
   hintUsedCount++;
-  triggerCutin('軍師進言！ 策を練っております…', false);
+
+  const hintBtn = document.getElementById('btn-master-hint');
+  if (hintBtn) {
+    hintBtn.disabled = true;
+    hintBtn.textContent = '⏳ 策を思案中…';
+  }
+  updateButtonStates();
+
+  const p = PLAYER_WARLORDS[currentMyWarlordId];
+  setOrderMessage({
+    line1: `🪭 <b style="color:#ffd700;">【軍師思案中】${p.strategistShort}が盤上を精査中…</b>`,
+    line2: '「敵陣の急所と我が軍の活路を読み切るまで、暫しお待ちあれ…」'
+  }, true, 'hint-thinking');
+
+  triggerCutin(`${p.strategistShort}進言！ 策を練っております…`, false);
 
   const payload = {
     board, hands, level: currentAiLevel,
@@ -3470,6 +3522,9 @@ function showMasterHint() {
 }
 
 function handleMasterHintDone(data) {
+  isHintThinking = false;
+  updateButtonStates();
+
   if (!data.allScoredMoves || data.allScoredMoves.length === 0) {
     setOrderMessage('進言できる妙手が見当たらぬご様子… 玉将の逃げ道を確保されよ！', false, 'alert');
     return;
@@ -3516,7 +3571,7 @@ function cycleNextTacticsHint() {
 }
 
 function undoMove() {
-  if (isGameOver || isReviewingPast() || isAiThinking || turn !== 'PLAYER' || getMoveCount() === 0) return;
+  if (isGameOver || isReviewingPast() || isAiThinking || isHintThinking || turn !== 'PLAYER' || getMoveCount() === 0) return;
   playUiClickSound();
 
   stopTurnTimer();
@@ -3575,7 +3630,7 @@ function undoMove() {
 }
 
 function surrenderGame() {
-  if (isGameOver || isReviewingPast() || isAiThinking) return;
+  if (isGameOver || isReviewingPast() || isAiThinking || isHintThinking) return;
   playUiClickSound();
 
   isGameOver = true;
@@ -3592,7 +3647,10 @@ function surrenderGame() {
 
   if (historyStates.length > 0) {
     const finalSnap = historyStates[historyStates.length - 1];
-    finalSnap.pPct = 5; finalSnap.aiPct = 95; finalSnap.evalScore = -90;
+    finalSnap.aiPct = Math.max(90, Math.min(95, (finalSnap.aiPct || 50) + 10));
+    finalSnap.pPct = 100 - finalSnap.aiPct;
+    finalSnap.evalScore = finalSnap.pPct - finalSnap.aiPct;
+    finalSnap.pLossPct = Math.max(90, (finalSnap.pLossPct || 70) + 15);
   }
 
   showWarlordResultPlaque('AI');
@@ -3682,30 +3740,39 @@ function cycleReplaySpeed() {
 
 function updateKifuModalLive() {
   const isPlayerSente = (battleStartTurn === 'PLAYER');
-  let p = null, e = null;
+  let senteData = null, goteData = null;
 
   if (isExhibitionActive) {
-    p = getTargetAIData(exhibitionSenteTarget);
-    e = getTargetAIData(exhibitionGoteTarget);
+    senteData = getTargetAIData(exhibitionSenteTarget);
+    goteData = getTargetAIData(exhibitionGoteTarget);
   } else {
-    p = isPlayerSente ? PLAYER_WARLORDS[currentMyWarlordId] : WARLORDS_DATA[currentAiLevel];
-    e = isPlayerSente ? WARLORDS_DATA[currentAiLevel] : PLAYER_WARLORDS[currentMyWarlordId];
+    senteData = isPlayerSente ? (PLAYER_WARLORDS[currentMyWarlordId] || PLAYER_WARLORDS['sanada']) : (WARLORDS_DATA[currentAiLevel] || WARLORDS_DATA[1]);
+    goteData = isPlayerSente ? (WARLORDS_DATA[currentAiLevel] || WARLORDS_DATA[1]) : (PLAYER_WARLORDS[currentMyWarlordId] || PLAYER_WARLORDS['sanada']);
   }
 
   const pMax = getPlayerMaxTroops();
   const aiMax = getAiMaxTroops();
 
   const finalSnap = historyStates[historyStates.length - 1] || historyStates[0];
-  const pPct = (finalSnap && typeof finalSnap.pPct === 'number') ? finalSnap.pPct : 50;
-  const aiPct = (finalSnap && typeof finalSnap.aiPct === 'number') ? finalSnap.aiPct : 50;
+  const pLoss = (finalSnap && typeof finalSnap.pLossPct === 'number') ? finalSnap.pLossPct : 0;
+  const aiLoss = (finalSnap && typeof finalSnap.aiLossPct === 'number') ? finalSnap.aiLossPct : 0;
 
-  const pCurrent = Math.round(pMax * (pPct / 100));
-  const aiCurrent = Math.round(aiMax * (aiPct / 100));
+  const pCurrent = Math.max(100, Math.round(pMax * ((100 - pLoss) / 100)));
+  const aiCurrent = Math.max(100, Math.round(aiMax * ((100 - aiLoss) / 100)));
+
+  // 先手・後手マッピング完全整合（左枠＝先手☗、右枠＝後手☖）
+  const senteTroops = isExhibitionActive ? pCurrent : (isPlayerSente ? pCurrent : aiCurrent);
+  const goteTroops = isExhibitionActive ? aiCurrent : (isPlayerSente ? aiCurrent : pCurrent);
 
   const pAvatarBox = document.getElementById('kifu-player-avatar-box');
   const eAvatarBox = document.getElementById('kifu-enemy-avatar-box');
-  if (pAvatarBox) pAvatarBox.innerHTML = getWarlordPortraitHtml(p, false);
-  if (eAvatarBox) eAvatarBox.innerHTML = getWarlordPortraitHtml(e, false);
+  if (pAvatarBox) pAvatarBox.innerHTML = getWarlordPortraitHtml(senteData, false);
+  if (eAvatarBox) eAvatarBox.innerHTML = getWarlordPortraitHtml(goteData, false);
+
+  const pTag = document.getElementById('kifu-player-tag');
+  const eTag = document.getElementById('kifu-enemy-tag');
+  if (pTag) pTag.innerHTML = `${getKomaMarkHtml(true)}${getWarlordDisplayNameHtml(senteData)}`;
+  if (eTag) eTag.innerHTML = `${getKomaMarkHtml(false)}${getWarlordDisplayNameHtml(goteData)}`;
 
   const pOutcomePlaque = document.getElementById('kifu-player-outcome-plaque');
   const eOutcomePlaque = document.getElementById('kifu-enemy-outcome-plaque');
@@ -3713,19 +3780,23 @@ function updateKifuModalLive() {
   if (pOutcomePlaque) pOutcomePlaque.style.display = 'none';
   if (eOutcomePlaque) eOutcomePlaque.style.display = 'none';
 
+  // 厳格な勝者先後マッピング
+  const pPct = finalSnap ? (finalSnap.pPct || 50) : 50;
+  const aiPct = finalSnap ? (finalSnap.aiPct || 50) : 50;
+  const isPlayerWin = (settledWinnerOwner === 'PLAYER') || (!settledWinnerOwner && pPct > aiPct);
+  const isSenteWin = isExhibitionActive ? isPlayerWin : (isPlayerSente ? isPlayerWin : !isPlayerWin);
+  const isDraw = (settledWinnerOwner === 'DRAW');
+
   const statusBadgeEl = document.getElementById('kifu-modal-status-badge');
-  const diffPct = pPct - aiPct;
+  const troopsDiff = senteTroops - goteTroops;
 
   if (statusBadgeEl) {
     if (isGameOver) {
-      const isPlayerWin = (settledWinnerOwner === 'PLAYER') || (!settledWinnerOwner && pPct > aiPct);
-      const isDraw = (settledWinnerOwner === 'DRAW');
-
       if (isDraw) {
         statusBadgeEl.textContent = '⚖【千日手】痛み分けの引き分け';
         statusBadgeEl.style.color = '#ffeb3b';
       } else if (isExhibitionActive) {
-        const winnerData = isPlayerWin ? p : e;
+        const winnerData = isSenteWin ? senteData : goteData;
         statusBadgeEl.textContent = `🏆【決着】${winnerData.name}の御前栄誉`;
         statusBadgeEl.style.color = '#ffd700';
       } else if (isPlayerWin) {
@@ -3736,31 +3807,24 @@ function updateKifuModalLive() {
         statusBadgeEl.style.color = '#ff5252';
       }
     } else {
-      if (diffPct >= 28) {
-        statusBadgeEl.textContent = '🔥【勝勢】敵本陣包囲網完成';
-        statusBadgeEl.style.color = '#ffd700';
-      } else if (diffPct >= 12) {
-        statusBadgeEl.textContent = '⚔【優勢】我が軍怒涛の進撃';
-        statusBadgeEl.style.color = '#a5d6a7';
-      } else if (diffPct <= -28) {
-        statusBadgeEl.textContent = '⚠️【敗勢】本陣防衛急務';
-        statusBadgeEl.style.color = '#ff5252';
-      } else if (diffPct <= -12) {
-        statusBadgeEl.textContent = '🛡【劣勢】堅陣防戦の秋';
-        statusBadgeEl.style.color = '#ffb74d';
-      } else {
+      if (Math.abs(troopsDiff) <= 500) {
         statusBadgeEl.textContent = '五分五分の総力戦';
         statusBadgeEl.style.color = '#ffeb3b';
+      } else if (troopsDiff > 0) {
+        statusBadgeEl.textContent = troopsDiff >= 3000 ? '🔥【勝勢】先手本陣包囲網完成' : '⚔【優勢】先手軍怒涛の進撃';
+        statusBadgeEl.style.color = '#ffd700';
+      } else {
+        statusBadgeEl.textContent = Math.abs(troopsDiff) >= 3000 ? '⚠️【勝勢】後手本陣包囲網完成' : '🛡【優勢】後手軍怒涛の進撃';
+        statusBadgeEl.style.color = '#a5d6a7';
       }
     }
   }
 
-  if (isGameOver) {
-    const isPlayerWin = (settledWinnerOwner === 'PLAYER') || (!settledWinnerOwner && pPct > aiPct);
-    const winTxt = isExhibitionActive ? '🏆【御前勝者】' : '🏆【大勝利】';
-    const loseTxt = isExhibitionActive ? '⚔【御前敗者】' : '⚔【本陣陥落】';
+  if (isGameOver && !isDraw) {
+    const winTxt = isExhibitionActive ? '🏆【勝者】' : '🏆【大勝利】';
+    const loseTxt = isExhibitionActive ? '⚔【敗者】' : '⚔【本陣陥落】';
 
-    if (isPlayerWin) {
+    if (isSenteWin) {
       if (pOutcomePlaque) {
         pOutcomePlaque.textContent = winTxt;
         pOutcomePlaque.className = 'kifu-outcome-crown-plaque crown-win';
@@ -3787,10 +3851,9 @@ function updateKifuModalLive() {
 
   const pVal = document.getElementById('kifu-player-troops-val');
   const eVal = document.getElementById('kifu-enemy-troops-val');
-  if (pVal) pVal.textContent = `${pCurrent.toLocaleString()} 兵`;
-  if (eVal) eVal.textContent = `${aiCurrent.toLocaleString()} 兵`;
+  if (pVal) pVal.textContent = `${senteTroops.toLocaleString()} 兵`;
+  if (eVal) eVal.textContent = `${goteTroops.toLocaleString()} 兵`;
 
-  const troopsDiff = pCurrent - aiCurrent;
   const diffBadge = document.getElementById('kifu-troops-diff-disp');
   if (diffBadge) {
     if (troopsDiff >= 0) {
@@ -3861,22 +3924,6 @@ function openKifuModal() {
   if (!isReviewingPast() && historyStates.length > 0) {
     reviewingIndex = historyStates.length - 1;
   }
-
-  const isPlayerSente = (battleStartTurn === 'PLAYER');
-  let p = null, e = null;
-
-  if (isExhibitionActive) {
-    p = getTargetAIData(exhibitionSenteTarget);
-    e = getTargetAIData(exhibitionGoteTarget);
-  } else {
-    p = isPlayerSente ? PLAYER_WARLORDS[currentMyWarlordId] : WARLORDS_DATA[currentAiLevel];
-    e = isPlayerSente ? WARLORDS_DATA[currentAiLevel] : PLAYER_WARLORDS[currentMyWarlordId];
-  }
-
-  const pTag = document.getElementById('kifu-player-tag');
-  const eTag = document.getElementById('kifu-enemy-tag');
-  if (pTag) pTag.innerHTML = `${getKomaMarkHtml(true)}${getWarlordDisplayNameHtml(p)}`;
-  if (eTag) eTag.innerHTML = `${getKomaMarkHtml(false)}${getWarlordDisplayNameHtml(e)}`;
 
   const l = document.getElementById('kifu-list');
   const moveList = getMoveObjectsList();
@@ -3968,15 +4015,39 @@ function drawTerritoryChart() {
 
   const count = historyStates.length;
   const step = w / Math.max(1, count - 1);
+  const isPlayerSente = (battleStartTurn === 'PLAYER');
 
-  const points = historyStates.map((snap, idx) => {
-    const pPct = (typeof snap.pPct === 'number') ? snap.pPct : 50;
-    const aiPct = (typeof snap.aiPct === 'number') ? snap.aiPct : 50;
-    const diff = (typeof snap.evalScore === 'number') ? snap.evalScore : (pPct - aiPct);
+  // ABEMA公式シグモイド勝率の先後正規化プロット
+  const rawPoints = historyStates.map((snap, idx) => {
+    const rawP = (typeof snap.pPct === 'number') ? snap.pPct : 50;
+    const rawAi = (typeof snap.aiPct === 'number') ? snap.aiPct : 50;
+    const sentePct = isExhibitionActive ? rawP : (isPlayerSente ? rawP : rawAi);
+    const gotePct = 100 - sentePct;
+    return { sentePct, gotePct, idx };
+  });
+
+  // ノコギリ波を完全平滑化するABEMA風トレンドフィルター（移動平均平滑化）
+  const points = rawPoints.map((pt, idx) => {
+    let sumSente = 0, weightSum = 0;
+    const windowRadius = 2; // 前後2手の平滑ウィンドウ
+    for (let di = -windowRadius; di <= windowRadius; di++) {
+      const targetI = idx + di;
+      if (targetI >= 0 && targetI < rawPoints.length) {
+        const weight = (di === 0) ? 2.5 : (Math.abs(di) === 1 ? 1.5 : 1.0);
+        sumSente += rawPoints[targetI].sentePct * weight;
+        weightSum += weight;
+      }
+    }
+    const smoothSentePct = Math.round(sumSente / weightSum);
+    const smoothGotePct = 100 - smoothSentePct;
+    
+    // プラスなら先手有利、マイナスなら後手有利
+    const diff = smoothSentePct - smoothGotePct;
     const clampedDiff = Math.max(-75, Math.min(75, diff));
-    const y = midY - (clampedDiff / 75) * (midY * 0.85);
+    const y = midY - (clampedDiff / 75) * (midY * 0.85); // ABEMA標準：上＝後手優勢、下＝先手優勢
     const x = idx * step;
-    return { x, y, pPct, aiPct, diff, idx };
+
+    return { x, y, sentePct: smoothSentePct, gotePct: smoothGotePct, diff, idx };
   });
 
   ctx.beginPath();
@@ -4018,31 +4089,30 @@ function drawTerritoryChart() {
 
   const topEl = document.getElementById('chart-eval-num-top');
   const btmEl = document.getElementById('chart-eval-num-bottom');
-  const activeSnap = historyStates[activeIdx] || points[activeIdx];
 
-  let rawPlayerPct = (typeof activeSnap.pPct === 'number') 
-    ? activeSnap.pPct 
-    : Math.round(50 + (activePt.diff / 150) * 100);
+  const senteDominancePct = Math.max(5, Math.min(95, activePt.sentePct));
+  const goteDominancePct = 100 - senteDominancePct;
 
-  const playerDominancePct = Math.max(5, Math.min(95, rawPlayerPct));
-  const enemyDominancePct = 100 - playerDominancePct;
+  // 勝敗フラグとの完全同期
+  const isPlayerWin = (settledWinnerOwner === 'PLAYER') || (!settledWinnerOwner && activePt.sentePct > activePt.gotePct);
+  const isSenteWin = isExhibitionActive ? isPlayerWin : (isPlayerSente ? isPlayerWin : !isPlayerWin);
 
   if (topEl) {
-    let enemyNotice = '';
+    let goteNotice = '';
     if (isGameOver && activeIdx === points.length - 1) {
-      enemyNotice = (settledWinnerOwner === 'AI') ? '（天下平定！）' : '（本陣陥落）';
+      goteNotice = !isSenteWin ? '（天下平定！）' : '（本陣陥落）';
     }
-    topEl.textContent = `後手側支配 ${enemyDominancePct}% ${enemyNotice}`;
+    topEl.textContent = `後手側支配 ${goteDominancePct}% ${goteNotice}`;
   }
 
   if (btmEl) {
-    let advNotice = '';
+    let senteNotice = '';
     if (isGameOver && activeIdx === points.length - 1) {
-      advNotice = (settledWinnerOwner === 'PLAYER') ? '（天下平定！）' : '（本陣陥落）';
+      senteNotice = isSenteWin ? '（天下平定！）' : '（本陣陥落）';
     } else {
-      advNotice = playerDominancePct >= 65 ? '（本陣へ肉薄！）' : (playerDominancePct <= 35 ? '（本陣防衛急務！）' : '（互角）');
+      senteNotice = senteDominancePct >= 65 ? '（本陣へ肉薄！）' : (senteDominancePct <= 35 ? '（本陣防衛急務！）' : '（互角）');
     }
-    btmEl.textContent = `先手側支配 ${playerDominancePct}% ${advNotice}`;
+    btmEl.textContent = `先手側支配 ${senteDominancePct}% ${senteNotice}`;
   }
 }
 
