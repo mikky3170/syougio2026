@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.14] 詰将棋盤面エディタ・出典絞り込み・平定印初期化・指南高札3行縦スクロール完全統合配備 -->
+<!-- [稼働Ver 作業版 Rev.16] メインスクリプト3分割集約（shogi_battle.js, tsume_shogi.js, main.js）適正順序配置版 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -1045,7 +1045,7 @@
       <!-- 進捗バナー ＆ 平定印一括初期化ボタン -->
       <div class="tsume-progress-banner">
         <div class="tsume-progress-left-group">
-          <span class="tsume-progress-txt">平定状況：<b id="tsume-cleared-count-disp" style="color:#ffd700;">0 / 25 問</b></span>
+          <span class="tsume-progress-txt">平定状況：<b id="tsume-cleared-count-disp" style="color:#ffd700;">0 / 0 問</b></span>
           <div class="conquest-progress-fill" style="width:110px;">
             <div class="conquest-progress-bar" id="tsume-progress-bar" style="width:0%;"></div>
           </div>
@@ -1085,7 +1085,7 @@
         <div class="plaque-corner plaque-tr"></div>
         <div class="plaque-corner plaque-bl"></div>
         <div class="plaque-corner plaque-br"></div>
-        <h3 class="modal-title-shikkoku" id="tsume-play-title-disp">第1問「頭金の基本手筋」</h3>
+        <h3 class="modal-title-shikkoku" id="tsume-play-title-disp">第1問</h3>
         <span class="tsume-step-badge" id="tsume-step-target-badge">🎯 1手詰</span>
       </div>
 
@@ -1162,7 +1162,7 @@
       </div>
     </div>
 
-    <!-- ビュー③：【新設】詰将棋 盤面作製・登録エディタ（軍学盤面設計の儀） -->
+    <!-- ビュー③：【新設・拡充】詰将棋 盤面作製・登録エディタ（軍学盤面設計の儀） -->
     <div class="tsume-view-container" id="tsume-editor-view" style="display: none;">
       <div class="modal-gold-plaque">
         <div class="plaque-corner plaque-tl"></div>
@@ -1214,18 +1214,18 @@
           </div>
         </div>
 
-        <!-- 駒箱パレット（置きたい駒をワンタップで選ぶ） -->
+        <!-- 駒箱パレット（上段: 敵将駒 / 下段: 自軍駒 / 左右完全同期整列） -->
         <div class="editor-palette-box">
-          <div class="editor-palette-row" id="editor-palette-player">
-            <span class="editor-palette-label">☗ 自軍駒:</span>
-            <!-- 先手駒一覧がJSで動的生成 -->
-          </div>
           <div class="editor-palette-row" id="editor-palette-ai">
             <span class="editor-palette-label">☖ 敵将駒:</span>
-            <!-- 後手駒一覧がJSで動的生成 -->
+            <!-- 敵将駒一覧がJSで動的生成（上段） -->
           </div>
-          <div style="display:flex; justify-content:flex-end; align-items:center; gap:6px;">
-            <span style="font-size:8px; color:#c4b08f;">※パレットで選んで盤面マスをタップで配置</span>
+          <div class="editor-palette-row" id="editor-palette-player">
+            <span class="editor-palette-label">☗ 自軍駒:</span>
+            <!-- 自軍駒一覧がJSで動的生成（下段） -->
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding-top:2px;">
+            <span style="font-size:8px; color:#c4b08f;">※パレットで選んで盤面マスをタップで配置（選択中も向き維持）</span>
             <button class="btn-3d btn-editor-eraser" id="btn-editor-eraser" onclick="setEditorEraser()">🧹 消しゴム（空マス化）</button>
           </div>
         </div>
@@ -1235,26 +1235,45 @@
           <!-- 歩・香・桂・銀・金・角・飛 のカウンターがJSで生成 -->
         </div>
 
-        <!-- 出典・本の名 ＆ 問題番号入力ブロック -->
+        <!-- 【拡充】：問題名・出典・問題番号・ヒント・解説の完全入力ブロック -->
         <div class="editor-source-inputs-box">
+          <!-- ① 問題名（タイトル） -->
+          <div class="editor-input-row">
+            <span class="editor-input-label">🏷️ 問題名（タイトル）:</span>
+            <input type="text" id="editor-title-input" class="editor-text-field" placeholder="例: 第1問「頭金の基本」、金頭桂の手筋 など（空欄なら自動採番）">
+          </div>
+
+          <!-- ② 出典名 ＆ 過去履歴タグ -->
           <div class="editor-input-row">
             <span class="editor-input-label">📖 出典（本・サイト名）:</span>
             <input type="text" id="editor-source-input" class="editor-text-field" placeholder="例: 3手詰ハンドブック、ゼロ将棋 など">
           </div>
-          <!-- 過去の出典履歴タグボタン列（ワンタップ入力） -->
           <div class="editor-source-tags-strip" id="editor-source-tags-strip"></div>
 
+          <!-- ③ 問題番号 -->
           <div class="editor-input-row" style="margin-top:2px;">
             <span class="editor-input-label">🔢 問題番号（任意）:</span>
-            <input type="number" id="editor-num-input" class="editor-text-field" style="width:70px; flex:none;" placeholder="例: 5">
-            <span style="font-size:8px; color:#c4b08f;">（空欄なら連番で自動付与）</span>
+            <input type="number" id="editor-num-input" class="editor-text-field" style="width:75px; flex:none;" placeholder="例: 1">
+            <span style="font-size:8px; color:#c4b08f;">（本のページ順・通し番号。空欄なら自動付与）</span>
+          </div>
+
+          <!-- ④ 軍師ヒント（解く際の助言） -->
+          <div class="editor-input-row" style="margin-top:2px;">
+            <span class="editor-input-label">💡 軍師ヒント（助言）:</span>
+            <input type="text" id="editor-hint-input" class="editor-text-field" placeholder="例: 玉の頭に金を打つべし。銀の紐付けを見よ など（空欄可）">
+          </div>
+
+          <!-- ⑤ 兵法解説（正解後の詳細説明文） -->
+          <div class="editor-input-col" style="display:flex; flex-direction:column; gap:2px; margin-top:2px;">
+            <span class="editor-input-label">📜 兵法解説（正解後の解説・音声朗読文）:</span>
+            <textarea id="editor-expl-textarea" class="editor-text-field" style="height:48px; resize:none; font-size:9.5px; line-height:1.4;" placeholder="AI自動解析または棋譜取り込みで自動生成されます。本に書かれた解説を直接書き込むことも可能です。"></textarea>
           </div>
         </div>
 
         <!-- AI自動解析 ＆ 棋譜手動貼り付けエリア -->
         <div class="editor-ai-kifu-box">
           <button class="btn-3d btn-editor-ai-calc" id="btn-editor-ai-calc" onclick="runEditorAiSolve()">🤖 盤面からAIで正解・解説を自動解析</button>
-          <div class="editor-kifu-toggle-link" onclick="toggleEditorKifuArea()">📜 棋譜テキストを手動で貼り付ける（念のための機能） ▼</div>
+          <div class="editor-kifu-toggle-link" onclick="toggleEditorKifuArea()">📜 棋譜テキストを手動で貼り付ける（本の手順を直接指定） ▼</div>
           <div class="editor-kifu-collapse-body" id="editor-kifu-collapse-body" style="display:none;">
             <textarea id="editor-kifu-textarea" class="editor-kifu-textarea" placeholder="例: ▲５二金  または  ▲３一銀 △同玉 ▲３二金"></textarea>
             <button class="btn-3d btn-editor-tool" style="align-self:flex-start; margin-top:2px;" onclick="parseEditorKifuText()">棋譜を取り込む</button>
@@ -1273,7 +1292,7 @@
   </div>
 </div>
 
-<!-- スクリプト群（version.js最優先・詰将棋データ・音響・VOICEVOXおよびAI思考エンジンの適正順序配置） -->
+<!-- スクリプト群（version.js最優先・詰将棋データ・音響・VOICEVOX・AI思考エンジン・合戦対局・詰将棋道場・システム統括） -->
 <script src="version.js"></script>
 <script src="warlords_data.js"></script>
 <script src="tsumeshogi_data.js"></script>
@@ -1281,6 +1300,8 @@
 <script src="voicevox_manager.js"></script>
 <script src="shogi_worker.js"></script>
 <script src="external_ai.js"></script>
+<script src="shogi_battle.js"></script>
+<script src="tsume_shogi.js"></script>
 <script src="main.js"></script>
 </body>
 </html>
