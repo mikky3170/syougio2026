@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.12] 指南書内兵法修練所開設・詰将棋モーダルDOM追加・tsumeshogi_data.js読込配備 -->
+<!-- [稼働Ver 作業版 Rev.14] 詰将棋盤面エディタ・出典絞り込み・平定印初期化・指南高札3行縦スクロール完全統合配備 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -660,61 +660,20 @@
   </div>
 </div>
 
-<!-- 指南モーダル（指南役・先手・後手 3系統VOICEVOX十傑話者 ＆ Gemini兵法調律基盤） -->
+<!-- 指南モーダル（本文領域100%解放・音声設定ポップアップ分離版） -->
 <div id="guide-modal" class="modal-overlay" style="display: none;">
   <div class="modal-content guide-modal-box">
     <div class="guide-modal-header">
-      <div class="modal-gold-plaque">
+      <div class="modal-gold-plaque" style="justify-content:space-between;">
         <div class="plaque-corner plaque-tl"></div>
         <div class="plaque-corner plaque-tr"></div>
         <div class="plaque-corner plaque-bl"></div>
         <div class="plaque-corner plaque-br"></div>
-        <h3 class="modal-title-shikkoku">📜 天下布武・兵法指南絵巻</h3>
-      </div>
-
-      <!-- VOICEVOX疎通インフォバー -->
-      <div class="voicevox-status-bar" id="voicevox-status-bar">
-        <div class="voicevox-status-left">
-          <div class="status-lamp offline" id="voicevox-status-lamp"></div>
-          <span class="voicevox-status-txt" id="voicevox-status-text">VOICEVOX接続確認中…</span>
-        </div>
-        <button class="btn-3d btn-reconnect-voicevox" onclick="initVoicevoxConnectionCheck()">再交信</button>
-      </div>
-
-      <!-- 【音曲・話者設定絵巻】：指南役・先手読み上げ・後手読み上げの3系統個別選定 -->
-      <div class="voice-config-scroll-plaque" id="voice-config-scroll-plaque">
-        <!-- 役割切替タブ（指南役 / 先手読み上げ / 後手読み上げ） -->
-        <div class="voice-role-tabs-row">
-          <button class="voice-role-tab-btn btn-3d active" id="btn-role-tab-guide" onclick="switchVoiceRoleTab('guide')" title="兵法指南書の朗読を担当">📖 指南の語り部</button>
-          <button class="voice-role-tab-btn btn-3d" id="btn-role-tab-sente" onclick="switchVoiceRoleTab('sente')" title="先手側の棋譜読み上げを担当">☗ 先手読み上げ</button>
-          <button class="voice-role-tab-btn btn-3d" id="btn-role-tab-gote" onclick="switchVoiceRoleTab('gote')" title="後手側の棋譜読み上げを担当">☖ 後手読み上げ</button>
-        </div>
-
-        <!-- 現在選択中の話者プレビュー＆試聴 -->
-        <div class="voice-speaker-preview-strip">
-          <div class="voice-preview-left">
-            <span id="voice-role-label-disp">【指南の語り部】</span>
-            <span class="voice-preview-name" id="voice-speaker-name-disp">春日部つむぎ</span>
-          </div>
-          <button class="btn-voice-sample btn-3d" id="btn-voice-sample-play" onclick="playCurrentVoiceSample()">🔊 名乗り試聴</button>
-        </div>
-
-        <!-- 厳選十傑話者カード一覧（クリックで即時割当） -->
-        <div class="voicevox-char-grid" id="voicevox-char-grid"></div>
-
-        <!-- Gemini API連携・兵法調律＆疎通確認バー -->
-        <div class="gemini-tuning-strip">
-          <div class="gemini-tuning-top">
-            <span class="gemini-strip-label">✨ Gemini兵法調律:</span>
-            <input type="password" id="gemini-guide-api-key" class="gemini-key-input" placeholder="Gemini API Key を入力" onchange="saveGeminiKeyFromGuide()">
-            <button class="btn-3d btn-gemini-save" onclick="saveGeminiKeyFromGuide()">保存</button>
-            <button class="btn-3d btn-gemini-test" onclick="runGeminiConnectivityTest()">疎通確認</button>
-          </div>
-          <div class="gemini-status-line">
-            <div class="status-lamp none" id="gemini-status-lamp"></div>
-            <span id="gemini-status-text">未設定（内蔵戦国辞書モード）</span>
-          </div>
-        </div>
+        <h3 class="modal-title-shikkoku" style="margin-left:auto; margin-right:auto;">📜 天下布武・兵法指南絵巻</h3>
+        <button class="header-btn-voice-cfg btn-3d" id="btn-open-voice-config" onclick="openVoiceConfigModal()" title="VOICEVOX話者設定とGemini調律キーの設定">
+          <div class="status-lamp none" id="guide-header-voice-lamp"></div>
+          <span>🎙️ 音声設定</span>
+        </button>
       </div>
     </div>
     
@@ -799,7 +758,7 @@
       </div>
 
       <div class="guide-pane" id="guide-pane-2">
-        <!-- 【新設】：兵法修練所（道場）統合カード -->
+        <!-- 兵法修練所（道場）統合カード -->
         <div class="guide-card-box beginner-highlight-box tsume-guide-entry-card" id="guide-card-training-hub">
           <div class="guide-card-header-row">
             <h4>🏯 兵法修練所（軍学道場）</h4>
@@ -809,11 +768,11 @@
           
           <!-- ① 詰将棋 虎の巻エントリ -->
           <div class="tsume-portal-box">
-            <div class="tsume-portal-title">⚜ 其の壱：乾坤一擲・詰将棋 虎の巻（全100問）</div>
+            <div class="tsume-portal-title">⚜ 其の壱：乾坤一擲・詰将棋 虎の巻（実戦名手筋）</div>
             <div class="tsume-rule-summary-list">
               ・<b class="kw-gold">王手連続の掟</b>：すべての一手で王手をかけ続けよ（王手以外の着手は無念の失敗）。<br>
               ・<b class="kw-gold">最短手数の極意</b>：規定手数（1手・3手・5手）以内で敵玉を完全に討ち取るべし。<br>
-              ・<b class="kw-gold">軍師進言</b>：迷ったときは専属軍師の助言（ヒント）を仰がれよ。
+              ・<b class="kw-gold">軍師進言・詳細兵法解説</b>：迷ったときは専属軍師の助言（ヒント）や討ち取り後の詳細兵法を仰がれよ（音声朗読付き）。
             </div>
             <button class="btn-3d btn-start-hero btn-open-tsume-modal" onclick="openTsumeShogiModal()">📜 詰将棋 虎の巻を開く（修練開始）</button>
           </div>
@@ -998,8 +957,70 @@
   </div>
 </div>
 
+<!-- VOICEVOX ＆ Gemini 音声・調律専用ポップアップモーダル -->
+<div id="voicevox-config-modal" class="modal-overlay" style="display: none;">
+  <div class="modal-content voicevox-config-modal-box">
+    <div class="modal-gold-plaque" style="justify-content:space-between;">
+      <div class="plaque-corner plaque-tl"></div>
+      <div class="plaque-corner plaque-tr"></div>
+      <div class="plaque-corner plaque-bl"></div>
+      <div class="plaque-corner plaque-br"></div>
+      <h3 class="modal-title-shikkoku" style="margin-left:auto; margin-right:auto;">🎙️ VOICEVOX十傑音曲 ＆ 兵法調律設定</h3>
+    </div>
+
+    <!-- VOICEVOX疎通インフォバー -->
+    <div class="voicevox-status-bar" id="voicevox-status-bar">
+      <div class="voicevox-status-left">
+        <div class="status-lamp offline" id="voicevox-status-lamp"></div>
+        <span class="voicevox-status-txt" id="voicevox-status-text">VOICEVOX接続確認中…</span>
+      </div>
+      <button class="btn-3d btn-reconnect-voicevox" onclick="initVoicevoxConnectionCheck()">再交信</button>
+    </div>
+
+    <!-- 【音曲・話者設定絵巻】：指南役・先手読み上げ・後手読み上げの3系統個別選定 -->
+    <div class="voice-config-scroll-plaque" id="voice-config-scroll-plaque">
+      <!-- 役割切替タブ（指南役 / 先手読み上げ / 後手読み上げ） -->
+      <div class="voice-role-tabs-row">
+        <button class="voice-role-tab-btn btn-3d active" id="btn-role-tab-guide" onclick="switchVoiceRoleTab('guide')" title="兵法指南書・詰将棋の朗読を担当">📖 指南の語り部</button>
+        <button class="voice-role-tab-btn btn-3d" id="btn-role-tab-sente" onclick="switchVoiceRoleTab('sente')" title="先手側の棋譜読み上げを担当">☗ 先手読み上げ</button>
+        <button class="voice-role-tab-btn btn-3d" id="btn-role-tab-gote" onclick="switchVoiceRoleTab('gote')" title="後手側の棋譜読み上げを担当">☖ 後手読み上げ</button>
+      </div>
+
+      <!-- 現在選択中の話者プレビュー＆試聴 -->
+      <div class="voice-speaker-preview-strip">
+        <div class="voice-preview-left">
+          <span id="voice-role-label-disp">【指南の語り部】</span>
+          <span class="voice-preview-name" id="voice-speaker-name-disp">春日部つむぎ</span>
+        </div>
+        <button class="btn-voice-sample btn-3d" id="btn-voice-sample-play" onclick="playCurrentVoiceSample()">🔊 名乗り試聴</button>
+      </div>
+
+      <!-- 厳選十傑話者カード一覧（クリックで即時割当） -->
+      <div class="voicevox-char-grid" id="voicevox-char-grid"></div>
+
+      <!-- Gemini API連携・兵法調律＆疎通確認バー -->
+      <div class="gemini-tuning-strip">
+        <div class="gemini-tuning-top">
+          <span class="gemini-strip-label">✨ Gemini兵法調律:</span>
+          <input type="password" id="gemini-guide-api-key" class="gemini-key-input" placeholder="Gemini API Key を入力" onchange="saveGeminiKeyFromGuide()">
+          <button class="btn-3d btn-gemini-save" onclick="saveGeminiKeyFromGuide()">保存</button>
+          <button class="btn-3d btn-gemini-test" onclick="runGeminiConnectivityTest()">疎通確認</button>
+        </div>
+        <div class="gemini-status-line">
+          <div class="status-lamp none" id="gemini-status-lamp"></div>
+          <span id="gemini-status-text">未設定（内蔵戦国辞書モード）</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-buttons" style="justify-content:flex-end; margin-top:8px;">
+      <button class="btn-3d modal-close-btn" onclick="closeVoiceConfigModal()">設定完了</button>
+    </div>
+  </div>
+</div>
+
 <!-- =========================================================
-     【新設】：奥義修練・詰将棋 虎の巻モーダル（専用道場・全100問絵巻）
+     奥義修練・詰将棋 虎の巻モーダル（盤面作製エディタ・出典分類・初期化周回・3行スクロール完全統合版）
      ========================================================= -->
 <div id="tsume-modal" class="modal-overlay" style="display: none;">
   <div class="modal-content tsume-modal-box">
@@ -1013,25 +1034,39 @@
         <div class="plaque-corner plaque-br"></div>
         <h3 class="modal-title-shikkoku" style="margin-left:auto; margin-right:auto;">
           📜 乾坤一擲・詰将棋 虎の巻<br>
-          <span class="kifu-title-sub">（奥義百選・実戦詰み修練道場）</span>
+          <span class="kifu-title-sub">（奥義実戦修練道場 ＆ 創作陣地）</span>
         </h3>
-        <button class="btn-3d btn-random-tsume" onclick="startRandomTsumeProblem()" title="任意の問題へ腕試し出陣">🎲 任意修練</button>
+        <div style="display:flex; align-items:center; gap:4px; z-index:3;">
+          <button class="btn-3d btn-open-editor" id="btn-open-editor" onclick="openTsumeEditor()" title="ユーザー自身で盤面を配置して新問を登録">🛠️ 作製・登録</button>
+          <button class="btn-3d btn-random-tsume" onclick="startRandomTsumeProblem()" title="現在の難易度タブから任意の問題へ出陣">🎲 任意修練</button>
+        </div>
       </div>
 
-      <!-- 進捗バナー -->
+      <!-- 進捗バナー ＆ 平定印一括初期化ボタン -->
       <div class="tsume-progress-banner">
-        <span class="tsume-progress-txt">平定状況：<b id="tsume-cleared-count-disp" style="color:#ffd700;">0 / 100 問</b></span>
-        <div class="conquest-progress-fill" style="width:130px;">
-          <div class="conquest-progress-bar" id="tsume-progress-bar" style="width:0%;"></div>
+        <div class="tsume-progress-left-group">
+          <span class="tsume-progress-txt">平定状況：<b id="tsume-cleared-count-disp" style="color:#ffd700;">0 / 25 問</b></span>
+          <div class="conquest-progress-fill" style="width:110px;">
+            <div class="conquest-progress-bar" id="tsume-progress-bar" style="width:0%;"></div>
+          </div>
+          <span class="tsume-progress-pct" id="tsume-progress-pct-disp" style="color:#ffb74d;">0% 制覇</span>
         </div>
-        <span class="tsume-progress-pct" id="tsume-progress-pct-disp" style="color:#ffb74d;">0% 制覇</span>
+        <button class="btn-3d btn-tsume-reset-cleared" onclick="resetTsumeClearedProgress()" title="平定印（極マーク）を初期化してもう一周解き直す">🔄 記録初期化（再挑戦）</button>
+      </div>
+
+      <!-- 出典絞り込みセレクトバー -->
+      <div class="tsume-filter-source-bar" id="tsume-filter-source-bar">
+        <span class="tsume-filter-source-label">📖 出典（本・問題集）:</span>
+        <select id="tsume-source-select" class="tsume-source-select" onchange="onTsumeSourceFilterChange()">
+          <option value="all">全巻（すべての出典）</option>
+        </select>
       </div>
 
       <!-- 難易度切り替えタブ（1手詰 / 3手詰 / 5手詰） -->
       <div class="tsume-tab-bar">
-        <button class="tsume-tab-btn btn-3d active" id="btn-tsume-tab-1" onclick="switchTsumeCategoryTab(1)">🔰 入門（1手詰:25問）</button>
-        <button class="tsume-tab-btn btn-3d" id="btn-tsume-tab-3" onclick="switchTsumeCategoryTab(3)">⚔ 初陣（3手詰:25問）</button>
-        <button class="tsume-tab-btn btn-3d" id="btn-tsume-tab-5" onclick="switchTsumeCategoryTab(5)">👑 練磨（5手詰:50問）</button>
+        <button class="tsume-tab-btn btn-3d active" id="btn-tsume-tab-1" onclick="switchTsumeCategoryTab(1)">🔰 入門（1手詰）</button>
+        <button class="tsume-tab-btn btn-3d" id="btn-tsume-tab-3" onclick="switchTsumeCategoryTab(3)">⚔ 初陣（3手詰）</button>
+        <button class="tsume-tab-btn btn-3d" id="btn-tsume-tab-5" onclick="switchTsumeCategoryTab(5)">👑 練磨（5手詰）</button>
       </div>
 
       <!-- 問題一覧スクロールグリッド -->
@@ -1043,14 +1078,14 @@
       </div>
     </div>
 
-    <!-- ビュー②：極上・御殿修練の間（詰将棋専用プレイ画面） -->
+    <!-- ビュー②：極上・御殿修練の間（詰将棋専用プレイ画面・大盤迫力・星印・大型軍師配備・3行スクロール） -->
     <div class="tsume-view-container" id="tsume-play-view" style="display: none;">
       <div class="modal-gold-plaque" style="justify-content:space-between;">
         <div class="plaque-corner plaque-tl"></div>
         <div class="plaque-corner plaque-tr"></div>
         <div class="plaque-corner plaque-bl"></div>
         <div class="plaque-corner plaque-br"></div>
-        <h3 class="modal-title-shikkoku" id="tsume-play-title-disp">第1問「頭金の討ち入り」</h3>
+        <h3 class="modal-title-shikkoku" id="tsume-play-title-disp">第1問「頭金の基本手筋」</h3>
         <span class="tsume-step-badge" id="tsume-step-target-badge">🎯 1手詰</span>
       </div>
 
@@ -1058,7 +1093,7 @@
       <div class="tsume-stage-top-bar">
         <div class="tsume-hand-dock" id="tsume-enemy-dock">
           <span class="dock-label">敵駒</span>
-          <div class="tsume-hand-box" id="tsume-enemy-hand"></div>
+          <div class="tsume-hand-box warlord-hand-box" id="tsume-enemy-hand"></div>
         </div>
         <div class="tsume-step-counter-box" id="tsume-step-counter-disp">
           <span class="tsume-counter-label">残り手数</span>
@@ -1066,7 +1101,7 @@
         </div>
       </div>
 
-      <!-- 中段：本榧・金漆柾目の詰将棋盤（9×9） -->
+      <!-- 中段：本榧・金漆柾目の大迫力詰将棋盤（9×9 ＆ 星印4箇所完全装備） -->
       <div class="tsume-board-wrapper">
         <div class="shogi-board-frame tsume-board-frame">
           <div class="board-top-row">
@@ -1078,7 +1113,12 @@
             <div class="rank-corner-spacer"></div>
           </div>
           <div class="board-main-row">
-            <div id="tsume-board"></div>
+            <div id="tsume-board">
+              <div class="board-star" id="tsume-star-1"></div>
+              <div class="board-star" id="tsume-star-2"></div>
+              <div class="board-star" id="tsume-star-3"></div>
+              <div class="board-star" id="tsume-star-4"></div>
+            </div>
             <div class="file-index-col">
               <div class="file-cell">一</div><div class="file-cell">二</div><div class="file-cell">三</div>
               <div class="file-cell">四</div><div class="file-cell">五</div><div class="file-cell">六</div>
@@ -1091,30 +1131,142 @@
       <!-- 攻め方持ち駒台 -->
       <div class="tsume-stage-bottom-bar">
         <div class="tsume-hand-dock" id="tsume-player-dock">
-          <div class="tsume-hand-box" id="tsume-player-hand"></div>
+          <div class="tsume-hand-box warlord-hand-box" id="tsume-player-hand"></div>
           <span class="dock-label">自駒</span>
         </div>
       </div>
 
-      <!-- 下段：専属軍師の指南高札（顔写真・ヒント・失敗時解説） -->
-      <div class="tsume-guide-memo-box" id="tsume-guide-memo-box">
-        <div class="order-strategist-face" id="tsume-strategist-face">
-          <div class="strategist-face-img-box" id="tsume-strategist-face-img"></div>
-          <div class="strategist-face-name-tag" id="tsume-strategist-name-tag">昌幸</div>
-        </div>
-        <div class="tsume-memo-content">
+      <!-- 下段：大迫力専属軍師パネル ＆ 指南高札（3行固定表示＋縦スクロール対応） -->
+      <div class="tsume-strategist-stage-panel" id="tsume-strategist-panel">
+        <div class="tsume-avatar-container" id="tsume-avatar-box"></div>
+        <div class="tsume-memo-content-box" id="tsume-memo-content-box">
+          <div class="tsume-memo-header">
+            <div class="tsume-memo-header-left">
+              <span class="tsume-strategist-name-tag" id="tsume-strategist-name-tag">軍師:真田昌幸</span>
+              <span class="tsume-memo-status-tag" id="tsume-memo-status-tag">兵法指南</span>
+            </div>
+            <button class="card-speech-btn btn-3d" id="btn-tsume-speech" onclick="toggleTsumeSpeech()">🔊 朗読</button>
+          </div>
           <div class="tsume-memo-line1" id="tsume-memo-line1">「敵総大将の首級を挙げよ！ 一手の油断も許されぬぞ。」</div>
           <div class="tsume-memo-line2" id="tsume-memo-line2">💡 王手をかけ続け、最短手数で討ち取るべし。</div>
         </div>
       </div>
 
-      <!-- 最下部：詰将棋専用3Dアクションボタン列 -->
+      <!-- 最下部：本編統一・超立体3Dアクションボタン列 -->
       <div class="tsume-play-actions-row">
-        <button class="cmd-btn btn-3d" id="btn-tsume-undo" onclick="undoTsumeMove()" title="一手戻す">↩ 一手戻す</button>
-        <button class="cmd-btn btn-3d" id="btn-tsume-restart" onclick="restartCurrentTsume()" title="初期配置からやり直す">🔄 最初から</button>
+        <button class="cmd-btn btn-3d btn-undo" id="btn-tsume-undo" onclick="undoTsumeMove()" title="一手戻す">↩ 一手戻す</button>
+        <button class="cmd-btn btn-3d btn-history" id="btn-tsume-restart" onclick="restartCurrentTsume()" title="初期配置からやり直す">🔄 最初から</button>
         <button class="cmd-btn btn-3d btn-hint" id="btn-tsume-hint" onclick="showTsumeHint()" title="軍師の助言を問う">💡 軍師進言</button>
         <button class="cmd-btn btn-3d btn-conquest-cmd" id="btn-tsume-back-list" onclick="backToTsumeList()" title="問題一覧へ戻る">📜 一覧へ</button>
         <button class="cmd-btn btn-3d btn-start-hero" id="btn-tsume-next-q" onclick="goToNextTsumeProblem()" style="display:none;" title="次の問題へ進む">➡ 次の問へ</button>
+      </div>
+    </div>
+
+    <!-- ビュー③：【新設】詰将棋 盤面作製・登録エディタ（軍学盤面設計の儀） -->
+    <div class="tsume-view-container" id="tsume-editor-view" style="display: none;">
+      <div class="modal-gold-plaque">
+        <div class="plaque-corner plaque-tl"></div>
+        <div class="plaque-corner plaque-tr"></div>
+        <div class="plaque-corner plaque-bl"></div>
+        <div class="plaque-corner plaque-br"></div>
+        <h3 class="modal-title-shikkoku">🛠️ 詰将棋 盤面作製・登録（軍学盤面設計）</h3>
+      </div>
+
+      <div class="editor-scroll-body" id="editor-scroll-body">
+        <!-- エディタ操作ツールバー（手数・一括クリア） -->
+        <div class="editor-top-toolbar">
+          <div class="editor-steps-picker">
+            <span style="font-size:9px; font-weight:900; color:#ffd700;">手数:</span>
+            <button class="editor-step-radio-btn active" id="btn-editor-step-1" onclick="setEditorSteps(1)">1手詰</button>
+            <button class="editor-step-radio-btn" id="btn-editor-step-3" onclick="setEditorSteps(3)">3手詰</button>
+            <button class="editor-step-radio-btn" id="btn-editor-step-5" onclick="setEditorSteps(5)">5手詰</button>
+          </div>
+          <div class="editor-clear-actions">
+            <button class="btn-3d btn-editor-tool" onclick="clearEditorBoard()">盤面全消去</button>
+            <button class="btn-3d btn-editor-tool" onclick="setupEditorKingOnly()">玉だけ配置</button>
+          </div>
+        </div>
+
+        <!-- 盤面グリッド（コンパクト本榧枠） -->
+        <div class="editor-board-wrapper">
+          <div class="shogi-board-frame editor-board-frame">
+            <div class="board-top-row">
+              <div class="rank-index-container">
+                <div class="rank-cell">9</div><div class="rank-cell">8</div><div class="rank-cell">7</div>
+                <div class="rank-cell">6</div><div class="rank-cell">5</div><div class="rank-cell">4</div>
+                <div class="rank-cell">3</div><div class="rank-cell">2</div><div class="rank-cell">1</div>
+              </div>
+              <div class="rank-corner-spacer"></div>
+            </div>
+            <div class="board-main-row">
+              <div id="editor-board">
+                <div class="board-star" id="editor-star-1"></div>
+                <div class="board-star" id="editor-star-2"></div>
+                <div class="board-star" id="editor-star-3"></div>
+                <div class="board-star" id="editor-star-4"></div>
+              </div>
+              <div class="file-index-col">
+                <div class="file-cell">一</div><div class="file-cell">二</div><div class="file-cell">三</div>
+                <div class="file-cell">四</div><div class="file-cell">五</div><div class="file-cell">六</div>
+                <div class="file-cell">七</div><div class="file-cell">八</div><div class="file-cell">九</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 駒箱パレット（置きたい駒をワンタップで選ぶ） -->
+        <div class="editor-palette-box">
+          <div class="editor-palette-row" id="editor-palette-player">
+            <span class="editor-palette-label">☗ 自軍駒:</span>
+            <!-- 先手駒一覧がJSで動的生成 -->
+          </div>
+          <div class="editor-palette-row" id="editor-palette-ai">
+            <span class="editor-palette-label">☖ 敵将駒:</span>
+            <!-- 後手駒一覧がJSで動的生成 -->
+          </div>
+          <div style="display:flex; justify-content:flex-end; align-items:center; gap:6px;">
+            <span style="font-size:8px; color:#c4b08f;">※パレットで選んで盤面マスをタップで配置</span>
+            <button class="btn-3d btn-editor-eraser" id="btn-editor-eraser" onclick="setEditorEraser()">🧹 消しゴム（空マス化）</button>
+          </div>
+        </div>
+
+        <!-- 攻め方（自軍）の持ち駒設定カウンター -->
+        <div class="editor-hands-box" id="editor-hands-box">
+          <!-- 歩・香・桂・銀・金・角・飛 のカウンターがJSで生成 -->
+        </div>
+
+        <!-- 出典・本の名 ＆ 問題番号入力ブロック -->
+        <div class="editor-source-inputs-box">
+          <div class="editor-input-row">
+            <span class="editor-input-label">📖 出典（本・サイト名）:</span>
+            <input type="text" id="editor-source-input" class="editor-text-field" placeholder="例: 3手詰ハンドブック、ゼロ将棋 など">
+          </div>
+          <!-- 過去の出典履歴タグボタン列（ワンタップ入力） -->
+          <div class="editor-source-tags-strip" id="editor-source-tags-strip"></div>
+
+          <div class="editor-input-row" style="margin-top:2px;">
+            <span class="editor-input-label">🔢 問題番号（任意）:</span>
+            <input type="number" id="editor-num-input" class="editor-text-field" style="width:70px; flex:none;" placeholder="例: 5">
+            <span style="font-size:8px; color:#c4b08f;">（空欄なら連番で自動付与）</span>
+          </div>
+        </div>
+
+        <!-- AI自動解析 ＆ 棋譜手動貼り付けエリア -->
+        <div class="editor-ai-kifu-box">
+          <button class="btn-3d btn-editor-ai-calc" id="btn-editor-ai-calc" onclick="runEditorAiSolve()">🤖 盤面からAIで正解・解説を自動解析</button>
+          <div class="editor-kifu-toggle-link" onclick="toggleEditorKifuArea()">📜 棋譜テキストを手動で貼り付ける（念のための機能） ▼</div>
+          <div class="editor-kifu-collapse-body" id="editor-kifu-collapse-body" style="display:none;">
+            <textarea id="editor-kifu-textarea" class="editor-kifu-textarea" placeholder="例: ▲５二金  または  ▲３一銀 △同玉 ▲３二金"></textarea>
+            <button class="btn-3d btn-editor-tool" style="align-self:flex-start; margin-top:2px;" onclick="parseEditorKifuText()">棋譜を取り込む</button>
+          </div>
+          <div class="editor-parsed-solution-preview" id="editor-solution-preview" style="display:none;"></div>
+        </div>
+      </div>
+
+      <!-- エディタ最下部ボタン列 -->
+      <div class="modal-buttons" style="justify-content:space-between; margin-top:4px;">
+        <button class="btn-3d btn-editor-submit-act" id="btn-editor-save" onclick="saveEditorCustomProblem()">💾 この問題を道場に登録する</button>
+        <button class="btn-3d modal-close-btn" onclick="cancelTsumeEditor()">戻る</button>
       </div>
     </div>
 
