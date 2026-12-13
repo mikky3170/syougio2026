@@ -1,8 +1,8 @@
-// [稼働Ver 作業版 Rev.7] Gemini疎通テストエンジン新設・ステータスランプ同期・規定モデル（gemini-3.5-flash-lite）厳格遵守
+// [稼働Ver 作業版 Rev.8] Gemini詰将棋解析共通API（gemini-3.5-flash-lite）新設・規定モデル厳格固定版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    VOICEVOX音声統括 ＆ Gemini兵法調律モジュール (voicevox_manager.js)
-   【厳選十傑話者 ＆ 先手後手個別朗読 ＆ 先行合成パイプライン ＆ Gemini疎通検証 ＆ Tailscale/PC/スマホ自動判定】
+   【厳選十傑話者 ＆ 先手後手個別朗読 ＆ 先行合成パイプライン ＆ Gemini疎通検証 ＆ 詰将棋AI解析API】
    ========================================================= */
 
 (function(global) {
@@ -233,7 +233,7 @@
       }
     }
     if (kifuBtn) {
-      kifuBtn.disabled = false; // 未接続時でも対局音声（駒音＋標準音声）トグルとして常時有効化
+      kifuBtn.disabled = false;
       if (online) {
         kifuBtn.title = "対局音声（駒音＋VOICEVOX公式棋譜）の入切";
         kifuBtn.innerHTML = isKifuVoiceEnabled ? '📣 棋譜声入' : '📣 棋譜声切';
@@ -255,7 +255,6 @@
     let isSente = true;
     let prefix = "";
 
-    // 1. 手番判定（▲: せんて / △: ごて）
     if (s.startsWith("▲") || s.startsWith("☗")) {
       isSente = true;
       prefix = "センテ、";
@@ -266,7 +265,6 @@
       s = s.slice(1).trim();
     }
 
-    // 2. 筋・段の読み辞書（公式棋戦特有の長音節回しを完全再現）
     const sujiKanaMap = {
       "１": "イチ", "２": "ニイ", "３": "サン", "４": "ヨン", "５": "ゴー",
       "６": "ロク", "７": "ナナ", "８": "ハチ", "９": "キュウ",
@@ -283,7 +281,6 @@
       "６": "ロク", "７": "ナナ", "８": "ハチ", "９": "キュウ"
     };
 
-    // 3. 駒名テーブル（成駒を優先配置し誤読を完全防止。「飛」は形態素でヒシヤ化しない「ひしゃ」を適用）
     const pieceTokenList = [
       { key: "成香", kana: "ナリキョウ" },
       { key: "成桂", kana: "ナリケイ" },
@@ -320,7 +317,6 @@
     let placeKana = "";
     let restStr = s;
 
-    // 4. 着手先（同 or 筋段）の正規構文パース（公式棋戦本格作法「オナジク」を適用）
     const douMatch = restStr.match(/^同\s*[\u3000]?/);
     if (douMatch) {
       placeKana = "オナジク";
@@ -337,7 +333,6 @@
       }
     }
 
-    // 5. 駒名の抽出（成駒優先パースで誤解を完全防止）
     let pieceKana = "";
     for (const item of pieceTokenList) {
       if (restStr.startsWith(item.key)) {
@@ -346,7 +341,6 @@
         break;
       }
     }
-    // 先頭一致で見つからない場合の安全フォールバック
     if (!pieceKana) {
       for (const item of pieceTokenList) {
         const idx = restStr.indexOf(item.key);
@@ -358,8 +352,6 @@
       }
     }
 
-    // 6. 相対動作・成/不成の抽出（公式棋戦厳格順序：駒 ＋ 相対位置 ＋ 打 ＋ 成/不成）
-    // ① 相対位置（右・左・直・引・寄・上）
     let posKana = "";
     if (restStr.includes("引")) { posKana += "ヒク"; }
     else if (restStr.includes("寄")) { posKana += "ヨル"; }
@@ -368,11 +360,9 @@
     else if (restStr.includes("右")) { posKana += "ミギ"; }
     else if (restStr.includes("左")) { posKana += "ヒダリ"; }
 
-    // ② 打
     let uchiKana = "";
     if (restStr.includes("打")) { uchiKana = "ウチ"; }
 
-    // ③ 成 / 不成
     let promoteKana = "";
     if (restStr.includes("不成")) {
       promoteKana = "ナラズ";
@@ -380,7 +370,6 @@
       promoteKana = "ナリ";
     }
 
-    // 公式規格に則り、自然なテンポで結合
     const moveCore = `${placeKana}${pieceKana}${posKana}${uchiKana}${promoteKana}`;
 
     return {
@@ -399,7 +388,7 @@
   }
 
   // =========================================================
-  // 5. Gemini API連携・戦国兵法調律 ＆ 疎通検証エンジン
+  // 5. Gemini API連携・戦国兵法調律 ＆ 疎通検証 ＆ 詰将棋AI解析
   // =========================================================
 
   function getStoredGeminiApiKey() {
@@ -471,7 +460,7 @@
           return { success: true, state: 'online', message: successMsg };
         } else if (res.status === 400 || res.status === 403) {
           lastErrorMsg = `認証失敗（APIキー無効 HTTP ${res.status}）`;
-          break; // キー不正はリトライ不要
+          break;
         } else {
           lastErrorMsg = `交信不成立（HTTP ${res.status}）`;
         }
@@ -503,7 +492,6 @@
 対象テキスト:
 ${srcText}`;
 
-    // 規定モデル厳格固定（第1優先: gemini-3.5-flash-lite, 第2優先: gemini-flash-lite-latest）
     const models = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
 
     for (const model of models) {
@@ -527,6 +515,60 @@ ${srcText}`;
     }
 
     return convertTextWithLocalDictionary(srcText);
+  }
+
+  /**
+   * 【新設】：詰将棋 盤面AI解析・兵法解説生成 共通窓口（Gemini規定モデル厳格遵守）
+   * 第1優先: gemini-3.5-flash-lite, 第2優先: gemini-flash-lite-latest
+   */
+  async function askGeminiTsumeSolution(promptText) {
+    const apiKey = getStoredGeminiApiKey();
+    if (!apiKey) {
+      return { success: false, error: 'NO_API_KEY', message: 'Gemini API Key が未設定にござる' };
+    }
+
+    const models = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
+    let lastError = null;
+
+    for (const model of models) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 9000);
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }] }],
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 1200
+            }
+          }),
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          const data = await res.json();
+          const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+          if (rawText) {
+            return { success: true, text: rawText, modelUsed: model };
+          }
+        } else {
+          lastError = new Error(`HTTP ${res.status}`);
+        }
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    return {
+      success: false,
+      error: 'API_CALL_FAILED',
+      message: lastError ? lastError.message : 'Gemini交信不成立'
+    };
   }
 
   // =========================================================
@@ -696,16 +738,12 @@ ${srcText}`;
     const parsed = convertKifuToVoicevoxText(rawKifuText);
     if (!parsed.text) return Promise.resolve();
 
-    // 先手なら先手話者、後手なら後手話者を選定
     const speakerId = parsed.isSente ? speakerRoles.sente : speakerRoles.gote;
 
     stopAllAudio();
     return requestVoicevoxSpeech(parsed.text, speakerId);
   }
 
-  /**
-   * 対局音声（駒音＋棋譜読み上げ）の入切トグル
-   */
   function toggleKifuVoice() {
     isKifuVoiceEnabled = !isKifuVoiceEnabled;
     const btn = document.getElementById('kifu-voice-toggle');
@@ -828,6 +866,7 @@ ${srcText}`;
     testGeminiConnection,
     updateGeminiStatusUI,
     tuneReadingTextWithGemini,
+    askGeminiTsumeSolution,
     convertKifuToVoicevoxText,
     convertTextWithLocalDictionary,
     requestVoicevoxSpeech,
