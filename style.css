@@ -1,4 +1,5 @@
-/* [稼働Ver 作業版 Rev.16] 詰将棋盤面エディタ・出典絞り込み・平定印初期化・指南高札3行縦スクロール完全工芸スタイル */
+
+/* [稼働Ver 作業版 Rev.22] 盤面マス実寸動的同期（--piece-font-size）・全画面・全駒台・詰将棋・エディタ完全黄金比バランス確定版 */
 
 @import url('https://fonts.googleapis.com/css2?family=Klee+One:wght@600;900&family=Montserrat:wght@700;900&family=Shippori+Mincho:wght@700;900&family=Yuji+Boku&display=swap');
 
@@ -131,9 +132,7 @@ body {
   filter: brightness(0.92) contrast(1.1) !important;
 }
 
-/* =========================================================
-   【安土桃山・純金箔立体プレート：決定系アクションボタン統一規格】
-   ========================================================= */
+/* 決定系アクションボタン統一規格 */
 .btn-start-hero,
 .btn-gold-action,
 .btn-start-exhibition,
@@ -182,7 +181,7 @@ button:disabled,
   animation: none !important;
 }
 
-/* 最上部ヘッダー＆左右2段小判札ボタン（音響右側集約） */
+/* 最上部ヘッダー＆左右2段小判札ボタン */
 .top-header {
   width: 100%; max-width: min(99vw, 820px);
   height: clamp(44px, 5.6dvh, 52px);
@@ -212,7 +211,6 @@ button:disabled,
 .btn-theme-switch { background: linear-gradient(180deg, #523112 0%, #241304 100%); border-color: #ffca28; color: #fff5c0; }
 .btn-snd { background: linear-gradient(180deg, #442554 0%, #1c0c24 100%); border-color: #c98eeb; color: #f5e4ff; }
 
-/* 右側集約：棋譜声ボタン（ヘッダー小判札規格化） */
 .header-right-col .btn-kifu-voice {
   background: linear-gradient(180deg, #1f3a57 0%, #0d1e30 100%) !important;
   border-color: #4da6ff !important;
@@ -243,7 +241,6 @@ button:disabled,
 .plaque-tl { top: 2px; left: 3px; } .plaque-tr { top: 2px; right: 3px; }
 .plaque-bl { bottom: 2px; left: 3px; } .plaque-br { bottom: 2px; right: 3px; }
 
-/* 最上部ヘッダー扁額・動的バージョン小判札スロット */
 .header-version-slot {
   position: absolute; right: 6px; bottom: 2px; z-index: 4; display: flex; align-items: center; pointer-events: none;
 }
@@ -269,7 +266,7 @@ button:disabled,
   margin-top: 1px; text-shadow: 0 0.8px 0 rgba(255, 255, 255, 0.6);
 }
 
-/* ① 戦況評定スリムバー（テキスト領域大幅拡張） */
+/* 戦況評定スリムバー */
 .situation-banner {
   width: 100%; height: clamp(26px, 3.4dvh, 32px); min-height: 26px; max-height: 32px;
   background: linear-gradient(90deg, #1f0f06 0%, #44210c 50%, #1f0f06 100%);
@@ -565,7 +562,9 @@ button:disabled,
   overflow: visible !important; word-break: break-all;
 }
 
-/* 持ち駒台 */
+/* =========================================================
+   持ち駒台＆駒形状（木地サイズに対して完全固定黄金比）
+   ========================================================= */
 .board-hand-dock {
   display: flex; align-items: center; gap: 4px; z-index: 10; flex-shrink: 0;
   background: transparent; box-sizing: border-box !important;
@@ -594,15 +593,16 @@ button:disabled,
   clip-path: polygon(50% 0%, 88% 18%, 100% 100%, 0% 100%, 12% 18%);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   font-family: var(--font-kaisho); font-weight: 900;
-  font-size: 13.5px; line-height: 0.92; box-shadow: 0 1.5px 3px rgba(0,0,0,0.7);
-  text-align: center; padding: 0.5px 0 2.5px 0;
+  font-size: 13.0px !important; line-height: 0.88 !important;
+  box-shadow: 0 1.5px 3px rgba(0,0,0,0.7);
+  text-align: center; padding: 1px 0 2px 0;
 }
 .hand-piece.player .hand-piece-shape { color: var(--player-color); }
 .hand-piece.ai .hand-piece-shape { color: var(--ai-color); }
 .hand-piece.selected .hand-piece-shape { background: #fff59d; box-shadow: 0 0 8px #ffd700; border-color: #ffd700; }
 
-.hand-piece-shape .piece-char-top { margin-bottom: 0px; transform: scale(0.96); }
-.hand-piece-shape .piece-char-bottom { margin-top: 0px; margin-bottom: 1px; transform: scale(0.96); }
+.hand-piece-shape .piece-char-top { margin-bottom: 0px; }
+.hand-piece-shape .piece-char-bottom { margin-top: 0px; margin-bottom: 1px; }
 
 @keyframes hint-hand-glow {
   0%   { background: #fff9c4; border-color: #ffd700; box-shadow: 0 0 6px #ffd700; transform: scale(1.0); }
@@ -656,6 +656,7 @@ button:disabled,
   gap: 1px; background-color: var(--grid-line); border: 1.2px solid var(--grid-line);
   position: relative; box-shadow: 0 3px 8px rgba(0,0,0,0.8);
 }
+
 .cell {
   background: var(--board-wood); display: flex; align-items: center; justify-content: center;
   cursor: pointer; position: relative; transition: background 0.15s ease;
@@ -731,22 +732,47 @@ button:disabled,
 .file-index-col { width: clamp(8px, 1.15dvh, 10.5px); flex-shrink: 0; display: grid; grid-template-rows: repeat(9, 1fr); margin-left: 1px; }
 .file-cell { display: flex; align-items: center; justify-content: center; font-size: clamp(7.2px, 1.05dvh, 9px); font-weight: 900; color: #ffe57f; text-shadow: 0 1px 2px #000; }
 
-/* 盤上の駒 */
+/* =========================================================
+   【盤上の駒：マス実寸完全同期（--piece-font-size）】
+   ・JavaScript側でマスのピクセル実寸から黄金比（38%）を直接注入
+   ・フォントの上下溢れ・豆粒化を物理的に完全根絶
+   ========================================================= */
 .piece {
-  width: 92%; height: 94%; background: var(--piece-bg); border: 1.1px solid #5a3813;
+  width: 88%; height: 92%; background: var(--piece-bg); border: 1.1px solid #5a3813;
   clip-path: polygon(50% 0%, 88% 18%, 100% 100%, 0% 100%, 12% 18%);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font-family: var(--font-kaisho); font-size: clamp(10.8px, 2.15dvh, 19.5px); line-height: 0.92; font-weight: 900;
+  font-family: var(--font-kaisho);
+  /* JS同期変数（フォールバック：15.5px） */
+  font-size: var(--piece-font-size, 15.5px) !important;
+  line-height: 0.88 !important; font-weight: 900;
   pointer-events: none; box-shadow: 0 2px 4px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.95);
-  text-align: center; padding: 0.5px 0 2.5px 0;
+  text-align: center; padding: 1px 0 2px 0;
+  box-sizing: border-box;
 }
 .piece.player { color: var(--player-color); }
 .piece.ai { color: var(--ai-color); transform: rotate(180deg); }
+
 .piece.promoted {
-  font-family: var(--font-gyosho) !important; font-size: clamp(11.8px, 2.35dvh, 21.0px) !important; color: var(--promoted-crimson) !important;
+  font-family: var(--font-gyosho) !important;
+  font-size: calc(var(--piece-font-size, 15.5px) * 1.05) !important;
+  color: var(--promoted-crimson) !important;
 }
-.piece-char-top { margin-bottom: 0px; transform: scale(0.96); }
-.piece-char-bottom { margin-top: 0px; margin-bottom: 1px; transform: scale(0.96); }
+
+/* 2文字の引き締まった縦積み配置（原寸表示で美しい余白を保持） */
+.piece-char-top {
+  margin-bottom: 0px;
+  line-height: 0.95;
+}
+.piece-char-bottom {
+  margin-top: 0px;
+  margin-bottom: 1px;
+  line-height: 0.95;
+}
+
+/* エディタ盤面専用の駒文字適正化 */
+#editor-board .piece {
+  font-size: calc(var(--piece-font-size, 15.5px) * 0.92) !important;
+}
 
 /* カットイン演出 */
 .cutin-slot {
@@ -812,7 +838,7 @@ button:disabled,
   color: #ffffff; cursor: pointer; white-space: nowrap; flex-shrink: 0; line-height: 1.1; letter-spacing: 0.5px;
 }
 
-/* ④ 盤下：大判軍令高札 */
+/* 盤下：大判軍令高札 */
 .order-message-banner {
   width: 100%; height: clamp(34px, 4.2dvh, 40px); min-height: 34px; max-height: 40px;
   background: linear-gradient(90deg, rgba(26, 11, 4, 0.98) 0%, rgba(45, 19, 7, 0.98) 50%, rgba(26, 11, 4, 0.98) 100%);
@@ -1030,7 +1056,6 @@ button:disabled,
   }
 
   .hand-piece { width: 31px !important; height: 37px !important; }
-  .hand-piece-shape { font-size: 13.5px !important; line-height: 0.92 !important; padding: 0.5px 0 2.5px 0 !important; }
 }
 
 @media (max-width: 639px) {
@@ -1132,15 +1157,10 @@ button:disabled,
   }
 
   .hand-piece { width: clamp(26px, 3.8vw, 30px) !important; height: clamp(30px, 4.4vw, 35px) !important; }
-  .hand-piece-shape { font-size: clamp(11.5px, 1.45dvh, 13.5px) !important; line-height: 0.92 !important; padding: 0.5px 0 2px 0 !important; }
+  .hand-piece-shape { font-size: 11.5px !important; }
 
   .warlord-quote-row { min-height: 26px !important; padding-top: 2px !important; padding-bottom: 1px !important; overflow: visible !important; }
   .warlord-quote { font-size: clamp(8.5px, 1.25dvh, 10px) !important; line-height: 1.35 !important; display: block !important; overflow: visible !important; }
-
-  .piece { font-size: clamp(10.5px, 2.1dvh, 17.5px) !important; padding: 0.5px 0 2.5px 0 !important; line-height: 0.92 !important; }
-  .piece.promoted { font-size: clamp(11.5px, 2.3dvh, 19.0px) !important; }
-  .piece-char-top { transform: scale(0.96); margin-bottom: 0px; }
-  .piece-char-bottom { transform: scale(0.96); margin-top: 0px; margin-bottom: 1px; }
 }
 
 /* =========================================================
@@ -1371,7 +1391,7 @@ button:disabled,
 .clash-vs-mark { color: #ffb74d; font-size: 8.5px; font-weight: 900; flex-shrink: 0; }
 
 .card-tier-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 1px; gap: 5px; }
-.tier-footer-stats { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; flex-wrap: wrap; }
+.tier-footer-stats { display: flex; align-items: center; gap: 4px; flex-shrink: 1; min-width: 0; flex-wrap: wrap; }
 .footer-stat-pill { font-size: 7.5px; font-weight: 800; color: #ebd4a0; background: rgba(18, 7, 2, 0.85); border: 0.6px solid #5a3813; border-radius: 2px; padding: 0.8px 4px; }
 .footer-stat-pill b { color: #ffd700; }
 .footer-stat-selfwin { color: #ffd700 !important; border-color: #ffd700 !important; background: #4a2a05 !important; }
@@ -1454,10 +1474,10 @@ button:disabled,
   padding: 1px 0 2px 0;
 }
 .furigoma-front {
-  font-family: var(--font-kaisho); color: #1a0c02; font-size: 13.5px; font-weight: 900; line-height: 0.92;
+  font-family: var(--font-kaisho); color: #1a0c02; font-size: 14px; font-weight: 900; line-height: 0.94;
 }
 .furigoma-back {
-  font-family: var(--font-gyosho); transform: rotateY(180deg); color: var(--promoted-crimson); font-size: 14.5px; font-weight: 900; line-height: 0.92;
+  font-family: var(--font-gyosho); transform: rotateY(180deg); color: var(--promoted-crimson); font-size: 15px; font-weight: 900; line-height: 0.94;
 }
 
 /* 国盗り天下絵巻マップ */
@@ -1658,9 +1678,7 @@ button:disabled,
   padding: 1.2px 5px !important; border-radius: 3px; border: 0.7px solid #b88a32;
 }
 
-/* =========================================================
-   指南書モーダル ＆ 音声設定小判札ボタン
-   ========================================================= */
+/* 指南書モーダル ＆ 音声設定小判札ボタン */
 .guide-modal-box { width: 96vw; max-width: 580px; height: 90dvh; display: flex; flex-direction: column; padding: 6px 8px !important; }
 .guide-modal-header { display: flex; flex-direction: column; gap: 3px; margin-bottom: 4px; flex-shrink: 0; }
 
@@ -1740,7 +1758,7 @@ button:disabled,
   .voicevox-char-grid { grid-template-columns: repeat(3, 1fr) !important; max-height: 120px !important; }
 }
 .voicevox-char-card {
-  background: rgba(26, 12, 5, 0.92); border: 1.1px solid #5a3c16; border-radius: 3px;
+  background: rgba(26, 12, 5, 0.92); border: 1.1px solid #5a3813; border-radius: 3px;
   padding: 4px 3px; cursor: pointer; transition: all 0.15s ease; display: flex; flex-direction: column; justify-content: space-between;
 }
 .voicevox-char-card:hover { border-color: #ffd700; background: rgba(45, 20, 8, 0.95); }
@@ -1967,10 +1985,22 @@ button:disabled,
   font-size: 8px; font-weight: 800; color: #ffca28;
 }
 .tsume-card-right-group {
-  display: flex; align-items: center; gap: 4px; flex-shrink: 0;
+  display: flex; align-items: center; gap: 3.5px; flex-shrink: 0;
+}
+.badge-tsume-custom {
+  font-family: var(--font-kaisho); font-size: 8px; font-weight: 900; color: #ffd700;
+  background: #381a0b; border: 0.8px solid #a67c33; border-radius: 2px; padding: 1px 4.5px; line-height: 1.1;
+}
+.btn-tsume-edit-single {
+  background: #200d04; border: 0.9px solid #6ee08b; border-radius: 3px; color: #a5d6a7;
+  font-size: 9px; font-weight: 900; cursor: pointer; padding: 1.5px 4.5px; line-height: 1.1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.btn-tsume-edit-single:hover {
+  background: #195228; color: #ffffff; border-color: #ffffff;
 }
 .btn-tsume-delete-single {
-  background: transparent; border: none; color: #ff8888; font-size: 11px; cursor: pointer; padding: 2px 4px; opacity: 0.7;
+  background: transparent; border: none; color: #ff8888; font-size: 11px; cursor: pointer; padding: 2px 3px; opacity: 0.75;
 }
 .btn-tsume-delete-single:hover { opacity: 1.0; }
 
@@ -1982,7 +2012,7 @@ button:disabled,
   box-shadow: 0 0 6px rgba(255, 215, 0, 0.7); line-height: 1;
 }
 
-/* 詰将棋専用プレイ画面（大盤迫力・星・大型軍師） */
+/* 詰将棋専用プレイ画面 */
 .tsume-step-badge {
   font-family: var(--font-kaisho); font-size: 10.5px; font-weight: 900; color: #1a0800;
   background: linear-gradient(135deg, #fff7b8 0%, #ffd700 50%, #e6a800 100%);
@@ -2062,7 +2092,7 @@ button:disabled,
   line-height: 1.4; word-break: break-all;
 }
 
-/* 詰将棋専用操作ボタン列（本編3Dボタン規格統一） */
+/* 詰将棋専用操作ボタン列 */
 .tsume-play-actions-row {
   display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 4px; margin-top: 3px; flex-shrink: 0;
   height: clamp(34px, 4.4dvh, 38px);
@@ -2072,7 +2102,7 @@ button:disabled,
 }
 
 /* =========================================================
-   【新設】：盤面作製・登録エディタ（軍学盤面設計）スタイル
+   【盤面作製・登録エディタ（軍学盤面設計）スタイル】
    ========================================================= */
 .editor-scroll-body {
   flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
@@ -2116,60 +2146,93 @@ button:disabled,
   margin: 0 auto;
 }
 
-/* 駒箱パレット */
+/* 駒箱パレット（上下完全同期整列・ゆったり余白・視認性漆黒） */
 .editor-palette-box {
   background: linear-gradient(180deg, rgba(32, 14, 6, 0.98) 0%, rgba(14, 6, 2, 0.98) 100%);
-  border: 1.3px solid #b88a32; border-radius: 5px; padding: 4px 6px; display: flex; flex-direction: column;
-  gap: 3px; flex-shrink: 0;
+  border: 1.3px solid #b88a32; border-radius: 5px; padding: 5px 6px; display: flex; flex-direction: column;
+  gap: 4px; flex-shrink: 0;
 }
 .editor-palette-row {
-  display: flex; align-items: center; gap: 4px; overflow-x: auto; padding-bottom: 2px;
+  display: flex; align-items: center; gap: 3px; overflow-x: auto; padding-bottom: 2px;
 }
 .editor-palette-label {
-  font-family: var(--font-kaisho); font-size: 8px; font-weight: 900; color: #ffd700;
-  white-space: nowrap; min-width: 44px; flex-shrink: 0;
+  font-family: var(--font-kaisho); font-size: 9px; font-weight: 900; color: #ffd700;
+  white-space: nowrap; min-width: 48px; flex-shrink: 0;
 }
+
+/* パレット駒セル（幅28px×高34px：文字サイズ最適化12.5px） */
 .editor-palette-piece {
-  width: 25px; height: 30px; flex-shrink: 0; cursor: pointer; position: relative;
+  width: 28px !important; height: 34px !important; flex-shrink: 0; cursor: pointer; position: relative;
 }
+.editor-palette-piece .hand-piece-shape {
+  font-size: 12.5px !important; line-height: 0.88 !important; font-weight: 900 !important; padding: 1px 0 2px 0 !important;
+}
+
+/* 自軍駒の文字色：深みのある漆黒、成駒は鮮やかな朱赤 */
+.editor-palette-piece.palette-player .hand-piece-shape {
+  color: #120903 !important; text-shadow: 0 0.5px 0 rgba(255,255,255,0.4);
+}
+.editor-palette-piece.palette-player.palette-promoted .hand-piece-shape {
+  color: #a60000 !important; font-family: var(--font-gyosho) !important; font-size: 13.0px !important;
+}
+
+/* 敵将駒：初期状態で180度反転（敵陣向き） */
+.editor-palette-piece.palette-ai .hand-piece-shape {
+  color: #0c183a !important; transform: rotate(180deg) !important;
+}
+.editor-palette-piece.palette-ai.palette-promoted .hand-piece-shape {
+  color: #a60000 !important; font-family: var(--font-gyosho) !important; font-size: 13.0px !important;
+}
+
+/* 選択時のハイライト：敵駒は絶対に回転（rotate）が打ち消されず、逆さ向きを完全維持したまま光る */
 .editor-palette-piece.active .hand-piece-shape {
   background: #fff59d !important; border-color: #ffffff !important;
-  box-shadow: 0 0 10px #ffd700 !important; animation: timer-gold-pulse 1.2s infinite ease-in-out;
+  box-shadow: 0 0 10px #ffd700, 0 0 4px #ff9800 !important;
 }
+.editor-palette-piece.palette-ai.active .hand-piece-shape {
+  transform: rotate(180deg) !important;
+}
+
 .btn-editor-eraser {
-  font-family: var(--font-ui); font-size: 8.5px; font-weight: 900; padding: 3px 6px; border-radius: 3px;
+  font-family: var(--font-ui); font-size: 8.5px; font-weight: 900; padding: 3px 8px; border-radius: 3px;
   border: 1.1px solid #ff7777; background: #3d0a0a; color: #ffcccc; cursor: pointer; white-space: nowrap; flex-shrink: 0;
 }
 .btn-editor-eraser.active {
   background: #a61c1c !important; border-color: #ffffff !important; box-shadow: 0 0 8px #ff5252 !important;
 }
 
-/* 持ち駒（攻め方・先手）設定カウンター */
+/* 持ち駒（攻め方・先手）設定カウンター（完全横一列並び・省スペース設計） */
 .editor-hands-box {
   background: rgba(14, 7, 3, 0.95); border: 1.1px solid #73511f; border-radius: 4px;
-  padding: 4px 6px; display: flex; align-items: center; justify-content: space-between; gap: 3px;
-  overflow-x: auto; flex-shrink: 0;
+  padding: 4px 6px; display: flex; flex-direction: row; justify-content: space-around;
+  align-items: center; gap: 4px; flex-shrink: 0; width: 100%; box-sizing: border-box;
+  overflow-x: auto;
 }
 .editor-hand-counter-item {
-  display: flex; flex-direction: column; align-items: center; gap: 1px; flex-shrink: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1; min-width: 36px;
 }
 .editor-counter-piece-name {
-  font-family: var(--font-kaisho); font-size: 9px; font-weight: 900; color: #ffe6aa;
+  font-family: var(--font-kaisho); font-size: 9.5px; font-weight: 900; color: #ffe6aa; white-space: nowrap;
 }
 .editor-counter-ctrls {
   display: flex; align-items: center; gap: 2px;
 }
 .btn-counter-ctrl {
-  width: 17px; height: 17px; border-radius: 2px; font-size: 9px; font-weight: 900;
+  width: 18px; height: 18px; border-radius: 2px; font-size: 10px; font-weight: 900;
   display: flex; align-items: center; justify-content: center; cursor: pointer;
-  background: #2b1206; border: 1px solid #a67c33; color: #ffd700; line-height: 1;
+  background: #2b1206; border: 1px solid #a67c33; color: #ffd700; line-height: 1; padding: 0;
 }
 .editor-counter-val-badge {
-  font-family: var(--font-ui); font-size: 9px; font-weight: 900; color: #ffffff;
+  font-family: var(--font-ui); font-size: 9.5px; font-weight: 900; color: #ffffff;
   min-width: 14px; text-align: center;
 }
+.editor-hands-note-bar {
+  font-family: var(--font-kaisho); font-size: 8px; font-weight: 900; color: #ffefa8;
+  background: rgba(43, 18, 6, 0.85); border-top: 1px dashed rgba(255, 215, 0, 0.3);
+  padding: 2px 4px; text-align: center; line-height: 1.25; letter-spacing: 0.3px; width: 100%;
+}
 
-/* 出典・番号入力ブロック */
+/* 出典・タイトル・ヒント・解説入力ブロック */
 .editor-source-inputs-box {
   background: linear-gradient(180deg, rgba(26, 11, 4, 0.98) 0%, rgba(12, 5, 2, 0.98) 100%);
   border: 1.3px solid #8e6c31; border-radius: 4px; padding: 5px 7px; display: flex; flex-direction: column;
