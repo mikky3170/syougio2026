@@ -1,12 +1,87 @@
-// [稼働Ver 作業版 Rev.1] 天下統一・戦法絵巻（定跡データ・道場UI・手順判定・軍師兵法解説）統合モジュール
+// [稼働Ver 作業版 Rev.5] VOICEVOX先行合成パイプライン(startPipelineReading)完全結合・小窓閉鎖時音声完全停止配備
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    天下統一・戦法絵巻 統合モジュール (senpo_shogi.js)
-   【定跡データ辞書 ＆ 戦法道場進行 ＆ 軍師兵法伝授エンジン】
+   【定跡データ辞書 ＆ 戦法道場進行 ＆ 軍師兵法伝授・Gemini問答エンジン】
    ========================================================= */
 
 /* =========================================================
-   一、戦法定跡データ辞書（単一情報源：SSOT）
+   零、戦法・将棋用語の兵法手引辞書（SSOT）
+   ========================================================= */
+const SENPO_GLOSSARY_DICT = {
+  '棒銀': {
+    term: '棒銀（ぼうぎん）',
+    ruby: 'ぼうぎん',
+    summary: '銀将を棒のように真っ直ぐ敵陣へ突き進ませる、最も歴史が古く破壊力抜群の王道攻めじゃ！',
+    detail: '銀を歩の後ろから前線へと繰り出し、端（1五）を経由して歩と協力し、2筋を真っ向から突破する戦法。単純明快ながら防ぐのが難しく、プロ公式戦でも愛用される基本にして最強の攻め技にござる。'
+  },
+  '角道': {
+    term: '角道（かくみち）',
+    ruby: 'かくみち',
+    summary: '角行がナナメ四方に睨みを利かせるための射線（通り道）のことじゃ。',
+    detail: '初手で▲7六歩（後手なら△3四歩）を突くことで角の前の道が開き、敵陣の角や銀を直接牽制できるようになる。将棋の戦いはこの「角道を開けるか、止めるか」から始まるのじゃ。'
+  },
+  '受ける手': {
+    term: '受ける手（うけるて）',
+    ruby: 'うけるて',
+    summary: '相手の攻めや狙いに対して、守りを固めて先手を防ぐ手のことを指すぞ。',
+    detail: '相手が飛車先の歩を伸ばしてきた時、放っておくとそのまま突破されてしまう。角を上がって歩の頭を守る（△3三角など）ように、相手の狙いを未然に防ぐ手を「受ける」「受ける手」と呼ぶのじゃ。'
+  },
+  '早繰り銀': {
+    term: '早繰り銀（はやぐりぎん）',
+    ruby: 'はやぐりぎん',
+    summary: '銀を自陣中央からジグザグと電光石火の速さで前線へ繰り出す強襲戦法！',
+    detail: 'まず▲4六歩と突いて銀の進路を空け、3八〜4七〜3六と相手が陣形を整え終わる前に銀を急行させる。相手の飛車先や中央に強烈なプレッシャーをかけ、速攻で主導権を握る機動戦術じゃ。'
+  },
+  '相掛かり': {
+    term: '相掛かり（あいがかり）',
+    ruby: 'あいがかり',
+    summary: '互いに飛車先の歩を真っ直ぐ突き合い、激しく攻め合う空中戦の定跡！',
+    detail: '居飛車同士の戦いで、互いに角道を止めたまま飛車先を突き進める。歩を交換して持ち駒を増やし、玉の薄い序盤から緊迫した斬り合いが繰り広げられるスリリングな戦法じゃ。'
+  },
+  '四間飛車': {
+    term: '四間飛車（しけんびしゃ）',
+    ruby: 'しけんびしゃ',
+    summary: '飛車を左から4番目の筋（先手なら6筋）に振り、鉄壁の守りと反撃を狙う万能陣！',
+    detail: '振り飛車の代表格。角道をしっかり閉じて相手の角交換を防ぎ、玉を美濃囲いに堅く囲ってから、6筋・7筋から敵陣を豪快に捌いてカウンターを狙う、攻守のバランスに最も優れた陣形じゃ。'
+  },
+  '美濃囲い': {
+    term: '美濃囲い（みのがこい）',
+    ruby: 'みのがこい',
+    summary: '振り飛車の代名詞！ わずか数手で金銀三枚が玉をガッチリ守る快速の堅城。',
+    detail: '玉を右下（先手なら2八や3九）に移動させ、金と銀でスクラムを組む囲い。手数がかからず素早く完成し、横からの攻めに対して無類の強さを誇るぞ。'
+  },
+  'ゴキゲン中飛車': {
+    term: 'ゴキゲン中飛車（ごきげんなかびしゃ）',
+    ruby: 'ごきげんなかびしゃ',
+    summary: '角道を止めずに飛車を盤上ド真ん中（5筋）へ据える、現代的な超攻撃型戦法！',
+    detail: '角を自由に働かせつつ、中央の歩を前進させて戦場を中央に持ち込む。近藤正和九段が考案し、豪快で積極的な攻めが指していて「ゴキゲン（愉快）」になることから名付けられた名陣じゃ。'
+  },
+  '三間飛車': {
+    term: '三間飛車（さんけんびしゃ）',
+    ruby: 'さんけんびしゃ',
+    summary: '飛車を左から3番目の筋（7筋）に構え、軽快な捌きと猛攻を繰り出す奇襲・名陣！',
+    detail: '石田流をはじめとする攻撃的な展開が得意な戦法。7筋の歩を伸ばして飛車を浮かせ（浮き飛車）、角と桂馬を連携させて敵陣の薄い急所を一気に食い破る切れ味鋭い兵法じゃ。'
+  },
+  '千鳥に歩け': {
+    term: '銀は千鳥に歩け（ぎんはちどりにあるけ）',
+    ruby: 'ぎんはちどりにあるけ',
+    summary: '将棋の格言。銀将は前に真っ直ぐよりも、斜めにジグザグ進むのが急所！',
+    detail: '銀は斜め後ろにも引ける柔軟な駒。真っ直ぐ進むと後退できなくなるが、斜め前・斜め後ろを駆使して「千鳥（ジグザグ）」に動かすことで、攻めにも守りにも変幻自在に活躍できるのじゃ。'
+  },
+  '突き捨て': {
+    term: '突き捨ての歩（つきすてのふ）',
+    ruby: 'つきすてのふ',
+    summary: '相手に取られることを承知で歩を突っ込ませ、相手の陣形を崩す高等手筋！',
+    detail: 'タダで歩を渡すように見えるが、相手がその歩を取った瞬間にマスが空き、そこへ自分の銀や飛車が突入できるようになる。敵の防壁に風穴を開ける決死の先鋒じゃ！'
+  }
+};
+
+/* =========================================================
+   一、戦法定跡データ辞書（単一情報源：SSOT・全移動物理完全合法版）
+   将棋盤座標マッピング：
+   筋（列 c）: 9筋=0, 8筋=1, 7筋=2, 6筋=3, 5筋=4, 4筋=5, 3筋=6, 2筋=7, 1筋=8
+   段（行 r）: 一段=0, 二段=1, 三段=2, 四段=3, 五段=4, 六段=5, 七段=6, 八段=7, 九段=8
    ========================================================= */
 const SENPO_TACTICS_DATA = [
   /* ---------------------------------------------------------
@@ -19,49 +94,63 @@ const SENPO_TACTICS_DATA = [
     warlordId: 'sanada',
     difficulty: 1,
     desc: '歩と銀が一直線に2筋を電撃強襲！ 敵陣の防壁を粉砕する王道攻め。',
-    aim: '銀を２六から２五、そして２四へと進出させ、歩と協力して敵陣を突破する！',
-    // 手順ツリー（平手初期配置より開始）
-    // 1.▲2六歩 2.△3四歩 3.▲2五歩 4.△3三角 5.▲3八銀 6.△8四歩 7.▲2七銀 8.△8五歩 9.▲2六銀 10.△8六歩 11.▲同歩 12.△同飛 13.▲1五銀 14.△8七歩 15.▲2四歩
+    aim: '銀を２七から２六、１五へと進出させ、歩と協力して敵陣を突破する！',
+    castleInfo: '【相性の良い囲い】カニ囲い・舟囲い。攻め足が速いため玉を深く囲う時間はなく、金銀を横に並べたカニ囲いや数手で組める舟囲いが王道じゃ。',
+    keyTerm: '棒銀',
     moves: [
       {
-        player: { type: 'move', from: { r: 6, c: 7 }, to: { r: 5, c: 7 }, code: 'FU' }, // ▲2六歩
+        player: { type: 'move', from: { r: 6, c: 7 }, to: { r: 5, c: 7 }, code: 'FU' }, // 1.▲2六歩
         guideText: 'まずは飛車の前の歩を進め、敵陣突破の道を切り開くのじゃ！',
-        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // △3四歩
-        enemyComment: '相手は角道を開けて参ったな。構わず飛車先を伸ばすべし！'
+        reason: '飛車は前方にどこまでも突き進める最強の攻め駒。その頭の歩を突いておくことで、飛車がいつでも敵陣へ直通できる発射台を作るのじゃ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // 2.△3四歩
+        enemyComment: '相手は△3四歩と角道を開けて参ったな。構わず飛車先を伸ばすべし！'
       },
       {
-        player: { type: 'move', from: { r: 5, c: 7 }, to: { r: 4, c: 7 }, code: 'FU' }, // ▲2五歩
+        player: { type: 'move', from: { r: 5, c: 7 }, to: { r: 4, c: 7 }, code: 'FU' }, // 3.▲2五歩
         guideText: '飛車先を伸ばし、相手に受ける手を強要するのじゃ！',
-        enemyReply: { type: 'move', from: { r: 0, c: 7 }, to: { r: 1, c: 6 }, code: 'KA' }, // △3三角
+        reason: 'さらに歩を進めて敵陣の間合いに踏み込む！ 相手が何もしなければ次に▲2四歩と突っ込まれて決壊するため、相手に守りを強要できる一手じゃ。',
+        enemyReply: { type: 'move', from: { r: 1, c: 7 }, to: { r: 2, c: 6 }, code: 'KA' }, // 4.△3三角 (敵2二角が3三へ)
         enemyComment: '相手は△3三角と受けてきた。ここで我が軍の銀を出陣させるぞ！'
       },
       {
-        player: { type: 'move', from: { r: 8, c: 6 }, to: { r: 7, c: 5 }, code: 'GI' }, // ▲3八銀
+        player: { type: 'move', from: { r: 8, c: 6 }, to: { r: 7, c: 6 }, code: 'GI' }, // 5.▲3八銀 (自3九銀が3八へ)
         guideText: '「銀は千鳥に歩け」。まずは銀を3八へ繰り出すべし！',
-        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // △8四歩
+        reason: '銀を前線へ運ぶ第一歩！ 「銀は千鳥（斜め）に歩け」の格言通り、まず斜め前の3八へ進めることで、次に2七へ繰り出す進軍ルートを作るのじゃ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // 6.△8四歩
         enemyComment: '敵も飛車先を伸ばしてきたが、我が攻め足の方が一歩速い！'
       },
       {
-        player: { type: 'move', from: { r: 7, c: 5 }, to: { r: 6, c: 6 }, code: 'GI' }, // ▲2七銀
+        player: { type: 'move', from: { r: 7, c: 6 }, to: { r: 6, c: 7 }, code: 'GI' }, // 7.▲2七銀 (3八銀が2七へ)
         guideText: '銀を２七へ進め、棒銀の進軍ルートに乗せるのじゃ！',
-        enemyReply: { type: 'move', from: { r: 3, c: 1 }, to: { r: 4, c: 1 }, code: 'FU' }, // △8五歩
+        reason: '▲2七銀！ 歩を突いたことで空いた2七のマスへ銀を滑り込ませる。これで棒銀の槍先がセットされ、いよいよ突撃体制に入るぞ！',
+        enemyReply: { type: 'move', from: { r: 3, c: 1 }, to: { r: 4, c: 1 }, code: 'FU' }, // 8.△8五歩
         enemyComment: '相手も8筋を進めてきた。恐れず銀を2六へと押し上げよ！'
       },
       {
-        player: { type: 'move', from: { r: 6, c: 6 }, to: { r: 5, c: 7 }, code: 'GI' }, // ▲2六銀
-        guideText: '▲2六銀！ これぞ赤備えの槍先。いつでも2四から仕掛ける体制が整った！',
-        enemyReply: { type: 'move', from: { r: 2, c: 5 }, to: { r: 3, c: 5 }, code: 'FU' }, // △4四歩
-        enemyComment: '相手は△4四歩と角の退路を作った。ここが決断の刻、2筋を決壊させよ！'
+        player: { type: 'move', from: { r: 6, c: 7 }, to: { r: 5, c: 7 }, code: 'GI' }, // 9.▲2六銀 (2七銀が2六へ)
+        guideText: '銀を２六へ押し上げ、仕掛けの準備を整えるのじゃ！',
+        reason: '銀を2六へ押し上げる！ 飛車・銀・歩が連携し、次に端（1五）へ跳び出す準備を整える一手じゃ！',
+        enemyReply: { type: 'move', from: { r: 2, c: 5 }, to: { r: 3, c: 5 }, code: 'FU' }, // 10.△4四歩
+        enemyComment: '相手は△4四歩と角の退路を作った。いざ、銀を端（1五）へ跳び出せ！'
       },
       {
-        player: { type: 'move', from: { r: 4, c: 7 }, to: { r: 3, c: 7 }, code: 'FU' }, // ▲2四歩
+        player: { type: 'move', from: { r: 5, c: 7 }, to: { r: 4, c: 8 }, code: 'GI' }, // 11.▲1五銀 (2六銀が1五へ斜め前進)
+        guideText: '▲１五銀！ 銀を端へ繰り出し、２四への突入間合いを確保せよ！',
+        reason: '【棒銀の急所・端銀】銀を1五へ繰り出す！ これにより2六から斜め前の1五へ進出し、次に２四へ斜め前に飛び込む突撃態勢が完全に整ったのじゃ！',
+        enemyReply: { type: 'move', from: { r: 0, c: 2 }, to: { r: 1, c: 3 }, code: 'GI' }, // 12.△6二銀
+        enemyComment: '相手が陣形を整えてきた。ここが決断の刻、2筋の歩を突き捨てよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 4, c: 7 }, to: { r: 3, c: 7 }, code: 'FU' }, // 13.▲2四歩 (突き捨て)
         guideText: '天下分水嶺の一撃！ ▲２四歩の突き捨て！ 敵の防壁を真っ向粉砕せよ！',
-        enemyReply: { type: 'move', from: { r: 2, c: 7 }, to: { r: 3, c: 7 }, code: 'FU', isCap: true }, // △同歩
-        enemyComment: '相手が△同歩と取ったところ！ 迷わず▲同銀と踏み込むのじゃ！'
+        reason: '【突き捨ての手筋】タダで取られるように見えるが、相手が△同歩と取ればマスが空き、1五の銀が2四へ突撃できるようになる！ 防壁に風穴を開ける一撃じゃ！',
+        enemyReply: { type: 'move', from: { r: 2, c: 7 }, to: { r: 3, c: 7 }, code: 'FU', isCap: true }, // 14.△同歩
+        enemyComment: '相手が△同歩と取ったところ！ 迷わず1五の銀で▲２四同銀と踏み込むのじゃ！'
       },
       {
-        player: { type: 'move', from: { r: 5, c: 7 }, to: { r: 3, c: 7 }, code: 'GI', isCap: true }, // ▲2四同銀
-        guideText: '▲２四同銀！ 赤備え突入！ これにて棒銀の定跡急所は完全炸裂じゃ！',
+        player: { type: 'move', from: { r: 4, c: 8 }, to: { r: 3, c: 7 }, code: 'GI', isCap: true }, // 15.▲2四同銀 (1五銀が2四へ斜め突撃)
+        guideText: '▲２四同銀！ 迷わず敵の歩を討ち取り、敵陣へ赤備え突入じゃ！',
+        reason: '1五の銀が2四へ突入！ 相手の防壁を突破し、次に▲2三銀成や▲1三銀成で敵陣完全崩壊が確定。これぞ原始棒銀の必勝急所じゃ！',
         enemyReply: null,
         enemyComment: '天晴れ！ 敵の銀角を釘付けにし、飛車突破が確定いたし候！'
       }
@@ -74,35 +163,49 @@ const SENPO_TACTICS_DATA = [
     warlordId: 'tadakatsu',
     difficulty: 2,
     desc: '無傷の猛将が魅せる鋭利な機動戦。銀を中央から繰り出し先制攻撃。',
-    aim: '銀を3八〜4七〜3六と素早く前線へ運び、相手の布陣が完成する前に仕掛ける！',
+    aim: '銀を4六歩〜3八〜4七〜3六と素早く前線へ運び、相手の布陣が完成する前に仕掛ける！',
+    castleInfo: '【相性の良い囲い】中住まい・カニ囲い。銀が自陣中央（4七）を通過するため、玉を中央付近（5八や5九）で安定させて素早くバランスを取るのが急所じゃ。',
+    keyTerm: '早繰り銀',
     moves: [
       {
-        player: { type: 'move', from: { r: 6, c: 7 }, to: { r: 5, c: 7 }, code: 'FU' }, // ▲2六歩
+        player: { type: 'move', from: { r: 6, c: 7 }, to: { r: 5, c: 7 }, code: 'FU' }, // 1.▲2六歩
         guideText: 'まずは飛車先の歩を突いて間合いを詰めるべし！',
-        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // △8四歩
+        reason: '居飛車の基本。敵陣2筋に圧力をかけ、相手がどう陣形を組むか様子を伺うのじゃ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // 2.△8四歩
         enemyComment: '相手も相掛かり・居飛車の構え。機先を制して角道を開けよ！'
       },
       {
-        player: { type: 'move', from: { r: 6, c: 2 }, to: { r: 5, c: 2 }, code: 'FU' }, // ▲7六歩
+        player: { type: 'move', from: { r: 6, c: 2 }, to: { r: 5, c: 2 }, code: 'FU' }, // 3.▲7六歩
         guideText: '▲７六歩！ 角道を開き、盤上全域に睨みを利かせるのじゃ！',
-        enemyReply: { type: 'move', from: { r: 3, c: 1 }, to: { r: 4, c: 1 }, code: 'FU' }, // △8五歩
-        enemyComment: '相手が8筋を伸ばしてきた。ここは受ける手を急がず、銀を進軍させるぞ！'
+        reason: '角道を開けることで、斜めからの攻めと守りを同時に確立する。相手の8筋の歩が進んできても、角の利きで守る準備になるぞ。',
+        enemyReply: { type: 'move', from: { r: 3, c: 1 }, to: { r: 4, c: 1 }, code: 'FU' }, // 4.△8五歩
+        enemyComment: '相手が8筋を伸ばしてきた。銀の進路を切り開くため、4筋の歩を突け！'
       },
       {
-        player: { type: 'move', from: { r: 8, c: 6 }, to: { r: 7, c: 5 }, code: 'GI' }, // ▲3八銀
+        player: { type: 'move', from: { r: 6, c: 5 }, to: { r: 5, c: 5 }, code: 'FU' }, // 5.▲4六歩 (4七の歩を突いて進路確保)
+        guideText: '▲４六歩！ 銀が進出するための足場（4七マス）を空けるのじゃ！',
+        reason: '【早繰り銀の絶対要訣】4七の歩を4六へ突く！ これにより自陣の4七マスが綺麗に空き、3八の銀が4七へスムーズに跳び出せるようになるのじゃ！',
+        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // 6.△3四歩
+        enemyComment: '相手も角道を開けてきた。いざ、銀を3八へ繰り出せ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 6 }, to: { r: 7, c: 6 }, code: 'GI' }, // 7.▲3八銀 (3九銀が3八へ)
         guideText: '早繰り銀の初動！ 銀を3八へと滑り込ませよ！',
-        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // △3四歩
-        enemyComment: '相手も角道を開けてきた。銀を中央4七へ進めて早繰りの構えを作るのじゃ！'
+        reason: '早繰り銀の第一歩。端に寄らず、中央から機動力を活かして前進させるための準備じゃ。',
+        enemyReply: { type: 'move', from: { r: 0, c: 2 }, to: { r: 1, c: 3 }, code: 'GI' }, // 8.△6二銀
+        enemyComment: '敵が陣形を整える前に、空いた4七へ銀を進軍させよ！'
       },
       {
-        player: { type: 'move', from: { r: 7, c: 5 }, to: { r: 6, c: 4 }, code: 'GI' }, // ▲4七銀
-        guideText: '▲４七銀！ 中央を厚くしつつ、3六への跳躍を狙うべし！',
-        enemyReply: { type: 'move', from: { r: 0, c: 2 }, to: { r: 1, c: 3 }, code: 'GI' }, // △6二銀
-        enemyComment: '敵が陣形を整える前に、銀を３六へ跳ね出せ！'
+        player: { type: 'move', from: { r: 7, c: 6 }, to: { r: 6, c: 5 }, code: 'GI' }, // 9.▲4七銀 (3八銀が空いた4七へ進出)
+        guideText: '▲４七銀！ 空いた４七へ銀を滑り込ませ、中央を厚くせよ！',
+        reason: '▲4七銀！ 先ほど突いた歩のおかげで、銀がスムーズに4七へ進出！ これで自陣の中央を固めつつ、次に3六へ跳び出すスプリングが完成したぞ！',
+        enemyReply: { type: 'move', from: { r: 0, c: 6 }, to: { r: 1, c: 5 }, code: 'GI' }, // 10.△4二銀
+        enemyComment: '敵も守りを固めてきた。いざ、銀を3六へ跳ね出せ！'
       },
       {
-        player: { type: 'move', from: { r: 6, c: 4 }, to: { r: 5, c: 5 }, code: 'GI' }, // ▲3六銀
-        guideText: '▲３六銀！ 早繰り銀の陣容完成！ いつでも3五の歩を突いて仕掛けられるぞ！',
+        player: { type: 'move', from: { r: 6, c: 5 }, to: { r: 5, c: 6 }, code: 'GI' }, // 11.▲3六銀 (4七銀が3六へ)
+        guideText: '銀を３六へ進出させ、早繰り銀の攻撃陣容を完成せしめよ！',
+        reason: '▲3六銀！ これぞ早繰り銀の理想形！ 次に▲3五歩と突いて敵陣の歩をかすめ取り、電光石火の速攻を仕掛けられるぞ！',
         enemyReply: null,
         enemyComment: '見事なり！ 迅速果断なる進軍、蜻蛉切の如き鋭利な先制態勢にござる！'
       }
@@ -116,34 +219,41 @@ const SENPO_TACTICS_DATA = [
     difficulty: 3,
     desc: '電光石火の飛車先交換！ 互いの飛車先を突破し合う緊迫の空中戦。',
     aim: '互いに飛車先を突き合い、歩を交換して手駒を増やしながら主導権を握る！',
+    castleInfo: '【相性の良い囲い】中住まい・イチゴ囲い。激しい空中戦になるため守りを固める暇がなく、玉を中央（5八や5九）に据えて金銀をバランスよく配置する中住まいが王道じゃ。',
+    keyTerm: '相掛かり',
     moves: [
       {
-        player: { type: 'move', from: { r: 6, c: 7 }, to: { r: 5, c: 7 }, code: 'FU' }, // ▲2六歩
+        player: { type: 'move', from: { r: 6, c: 7 }, to: { r: 5, c: 7 }, code: 'FU' }, // 1.▲2六歩
         guideText: '竜の進撃！ 飛車先の歩を威風堂々と前進させよ！',
-        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // △8四歩
+        reason: '相掛かりの合戦は互いの飛車先を突き合う電撃戦。まずは2筋の歩を堂々と押し出す！',
+        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // 2.△8四歩
         enemyComment: '相手も真っ向勝負！ 飛車先の歩を伸ばしてきたぞ！'
       },
       {
-        player: { type: 'move', from: { r: 5, c: 7 }, to: { r: 4, c: 7 }, code: 'FU' }, // ▲2五歩
+        player: { type: 'move', from: { r: 5, c: 7 }, to: { r: 4, c: 7 }, code: 'FU' }, // 3.▲2五歩
         guideText: '受けて立つのじゃ！ 更に歩を進めて先手を取れ！',
-        enemyReply: { type: 'move', from: { r: 3, c: 1 }, to: { r: 4, c: 1 }, code: 'FU' }, // △8五歩
+        reason: '飛車先を伸ばし合う緊迫の駆け引き。相手より先に2筋を突き進めて主導権を奪取する！',
+        enemyReply: { type: 'move', from: { r: 3, c: 1 }, to: { r: 4, c: 1 }, code: 'FU' }, // 4.△8五歩
         enemyComment: '両軍互いに一歩も引かぬ相掛かりの激突！ ここで歩を突き捨てて突破口を開く！'
       },
       {
-        player: { type: 'move', from: { r: 4, c: 7 }, to: { r: 3, c: 7 }, code: 'FU' }, // ▲2四歩
+        player: { type: 'move', from: { r: 4, c: 7 }, to: { r: 3, c: 7 }, code: 'FU' }, // 5.▲2四歩
         guideText: '▲２四歩！ 飛車先交換の電撃戦を仕掛けるのじゃ！',
-        enemyReply: { type: 'move', from: { r: 2, c: 7 }, to: { r: 3, c: 7 }, code: 'FU', isCap: true }, // △同歩
+        reason: '歩をぶつけて【歩の交換】を要求！ 持ち駒に歩を収めることで、今後の攻めの幅が無限に広がるぞ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 7 }, to: { r: 3, c: 7 }, code: 'FU', isCap: true }, // 6.△同歩
         enemyComment: '相手が取ってきた！ 飛車で豪快に食らいつくべし！'
       },
       {
-        player: { type: 'move', from: { r: 7, c: 7 }, to: { r: 3, c: 7 }, code: 'HI', isCap: true }, // ▲2四同飛
-        guideText: '▲２四同飛！ 敵陣の歩をかすめ取り、持ち駒に歩を収めたぞ！',
-        enemyReply: { type: 'drop', to: { r: 2, c: 7 }, code: 'FU' }, // △2三歩打
+        player: { type: 'move', from: { r: 7, c: 7 }, to: { r: 3, c: 7 }, code: 'HI', isCap: true }, // 7.▲2四同飛
+        guideText: '▲２四同飛！ 敵陣の歩をかすめ取り、持ち駒に歩を収めるべし！',
+        reason: '飛車で歩を取り返す！ これで手駒に歩を1枚ゲットし、飛車が前線へ躍り出た瞬間じゃ。',
+        enemyReply: { type: 'drop', to: { r: 2, c: 7 }, code: 'FU' }, // 8.△2三歩打
         enemyComment: '相手は△2三歩と受けてきた。深追いせず飛車を元の位置（または2八）へ引き揚げよ！'
       },
       {
-        player: { type: 'move', from: { r: 3, c: 7 }, to: { r: 5, c: 7 }, code: 'HI' }, // ▲2六飛
-        guideText: '▲２六飛！ 浮き飛車に構え、横利きで自陣を守りつつ敵陣を牽制するのじゃ！',
+        player: { type: 'move', from: { r: 3, c: 7 }, to: { r: 5, c: 7 }, code: 'HI' }, // 9.▲2六飛
+        guideText: '飛車を２六へ引き揚げて「浮き飛車」に構え、敵陣を牽制せよ！',
+        reason: '【浮き飛車の手筋】飛車を完全に引かず2六で待機させることで、横方向（横利き）に睨みを利かせ、相手の△8六歩の攻めを自陣から防ぐ名手じゃ！',
         enemyReply: null,
         enemyComment: '天晴れ！ 独眼竜の電撃戦、相掛かりの基本定跡を完全体得いたし候！'
       }
@@ -161,34 +271,41 @@ const SENPO_TACTICS_DATA = [
     difficulty: 1,
     desc: '守って良し攻めて良しの万能布陣。美濃囲いから反撃の狼煙を上げる！',
     aim: '飛車を左から4番目（6筋）に振り、美濃囲いに玉を収めてカウンターを狙う！',
+    castleInfo: '【相性の良い囲い】美濃囲い（相性100点）。玉を戦場から最も遠い右下へ避難させ、金銀3枚でガッチリ組む美濃囲いは、手数がかからず横からの攻めに無類の強さを誇るぞ。',
+    keyTerm: '四間飛車',
     moves: [
       {
-        player: { type: 'move', from: { r: 6, c: 2 }, to: { r: 5, c: 2 }, code: 'FU' }, // ▲7六歩
+        player: { type: 'move', from: { r: 6, c: 2 }, to: { r: 5, c: 2 }, code: 'FU' }, // 1.▲7六歩
         guideText: 'まずは角道を開いて相手の出方を伺うべし！',
-        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // △3四歩
+        reason: '角道を開けて盤面全体を牽制。相手の指し手を見てから、居飛車にするか振り飛車にするか選べる万能の初手じゃ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // 2.△3四歩
         enemyComment: '相手も角道を開けて参った。角交換を防ぐため、角道を止めるのじゃ！'
       },
       {
-        player: { type: 'move', from: { r: 6, c: 3 }, to: { r: 5, c: 3 }, code: 'FU' }, // ▲6六歩
+        player: { type: 'move', from: { r: 6, c: 3 }, to: { r: 5, c: 3 }, code: 'FU' }, // 3.▲6六歩
         guideText: '▲６六歩！ これぞ四間飛車の要。角道をしっかり閉ざして守りを固める！',
-        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // △8四歩
+        reason: '【角道を止める一手】四間飛車の生命線！ 角交換を拒否することで、相手からの急戦を封じ、安全に美濃囲いを築く時間を作るのじゃ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // 4.△8四歩
         enemyComment: '敵は居飛車の構え。いざ、飛車を6筋へと振る刻が参った！'
       },
       {
-        player: { type: 'move', from: { r: 7, c: 7 }, to: { r: 7, c: 3 }, code: 'HI' }, // ▲6八飛
+        player: { type: 'move', from: { r: 7, c: 7 }, to: { r: 7, c: 3 }, code: 'HI' }, // 5.▲6八飛 (2八飛が6八へ)
         guideText: '▲６八飛！ 四間飛車の旗揚げ！ 盤上の中央を鉄壁に制圧するのじゃ！',
-        enemyReply: { type: 'move', from: { r: 3, c: 1 }, to: { r: 4, c: 1 }, code: 'FU' }, // △8五歩
+        reason: '飛車を左から4番目（6筋）へスライド！ これぞ四間飛車！ 自陣の中央を守りつつ、将来の反撃ルートを6筋に定めるぞ！',
+        enemyReply: { type: 'move', from: { r: 3, c: 1 }, to: { r: 4, c: 1 }, code: 'FU' }, // 6.△8五歩
         enemyComment: '敵が8筋を伸ばしてきた。ここは角を守るため銀を上がれ！'
       },
       {
-        player: { type: 'move', from: { r: 8, c: 2 }, to: { r: 7, c: 2 }, code: 'GI' }, // ▲7八銀
+        player: { type: 'move', from: { r: 8, c: 2 }, to: { r: 7, c: 2 }, code: 'GI' }, // 7.▲7八銀 (7九銀が7八へ)
         guideText: '▲７八銀！ 角の頭を銀でガッチリ補強。これで8筋の突破は完全に防いだぞ！',
-        enemyReply: { type: 'move', from: { r: 0, c: 6 }, to: { r: 1, c: 7 }, code: 'GI' }, // △6二銀
+        reason: '銀を角の真横に配し、8筋からの突破を鉄壁ガード！ これで自陣の左側はビクともしない防壁が完成した。',
+        enemyReply: { type: 'move', from: { r: 0, c: 2 }, to: { r: 1, c: 3 }, code: 'GI' }, // 8.△6二銀 (敵7一銀が6二へ)
         enemyComment: '陣形が安定した。ここから玉を右側へ避難させ、美濃囲いを築くのじゃ！'
       },
       {
-        player: { type: 'move', from: { r: 8, c: 4 }, to: { r: 7, c: 5 }, code: 'OU' }, // ▲4八玉
-        guideText: '▲４八玉！ 美濃囲いへの第一歩。戦火から玉を遠ざけるべし！',
+        player: { type: 'move', from: { r: 8, c: 4 }, to: { r: 7, c: 5 }, code: 'OU' }, // 9.▲4八玉 (5九玉が4八へ)
+        guideText: '玉を４八へ進め、美濃囲いへ向けて避難を開始せよ！',
+        reason: '【玉の囲い】「玉飛接近すべからず」の格言通り、戦場となる左側（6・7筋）から玉を右側へ遠ざけ、美濃囲いの安住の地へ導くのじゃ！',
         enemyReply: null,
         enemyComment: '見事！ 愛と義の四間飛車、基本布陣の完成にござる！'
       }
@@ -202,28 +319,34 @@ const SENPO_TACTICS_DATA = [
     difficulty: 2,
     desc: '傾奇者の中央大突破！ 角道を開けたまま飛車を中央に据える超攻撃陣。',
     aim: '角道を止めずに飛車を5筋に振り、機動力を活かして盤上の中央を制圧する！',
+    castleInfo: '【相性の良い囲い】片美濃囲い・美濃囲い。中央から豪快に攻め込むため、玉は素早く右側へ寄せて片美濃囲いや美濃囲いにサッと収めて即座に反撃態勢をとるのが急所じゃ。',
+    keyTerm: 'ゴキゲン中飛車',
     moves: [
       {
-        player: { type: 'move', from: { r: 6, c: 2 }, to: { r: 5, c: 2 }, code: 'FU' }, // ▲7六歩
+        player: { type: 'move', from: { r: 6, c: 2 }, to: { r: 5, c: 2 }, code: 'FU' }, // 1.▲7六歩
         guideText: '天下の傾奇者、まずは豪快に角道を開けるぜ！',
-        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // △3四歩
+        reason: '角道を開いて相手を挑発！ ゴキゲン中飛車は角道を止めずに攻め立てるのが最大の魅力じゃ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // 2.△3四歩
         enemyComment: '相手も角道を開けてきた。普通は角道を止めるが、ゴキゲンは中央の歩を突く！'
       },
       {
-        player: { type: 'move', from: { r: 6, c: 4 }, to: { r: 5, c: 4 }, code: 'FU' }, // ▲5六歩
+        player: { type: 'move', from: { r: 6, c: 4 }, to: { r: 5, c: 4 }, code: 'FU' }, // 3.▲5六歩
         guideText: '▲５六歩！ 中央制圧の狼煙！ 飛車を振るための道を切り開く！',
-        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // △8四歩
+        reason: '中央の歩を突いて飛車の通り道を作る！ 角の睨み合いを恐れず中央から制圧する傾奇者の呼吸じゃ！',
+        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // 4.△8四歩
         enemyComment: '相手が飛車先を突いてきた。いざ、飛車をド真ん中へ据えるぜ！'
       },
       {
-        player: { type: 'move', from: { r: 7, c: 7 }, to: { r: 7, c: 4 }, code: 'HI' }, // ▲5八飛
+        player: { type: 'move', from: { r: 7, c: 7 }, to: { r: 7, c: 4 }, code: 'HI' }, // 5.▲5八飛 (2八飛が5八へ)
         guideText: '▲５八飛！ ゴキゲン中飛車、見参！ 中央の圧力で相手を圧倒するのじゃ！',
-        enemyReply: { type: 'move', from: { r: 3, c: 1 }, to: { r: 4, c: 1 }, code: 'FU' }, // △8五歩
+        reason: '飛車をド真ん中（5筋）へドカンと配備！ 角の利きと飛車の直射が盤上全体を支配し、相手を強烈に威圧するぞ！',
+        enemyReply: { type: 'move', from: { r: 3, c: 1 }, to: { r: 4, c: 1 }, code: 'FU' }, // 6.△8五歩
         enemyComment: '相手が8筋を突いてきた。ここで銀を5七へ向けて前進させるぞ！'
       },
       {
-        player: { type: 'move', from: { r: 8, c: 6 }, to: { r: 7, c: 5 }, code: 'GI' }, // ▲3八銀
-        guideText: '▲３八銀！ 将来の▲５七銀を見据え、下陣の銀を立ち上がらせる！',
+        player: { type: 'move', from: { r: 8, c: 6 }, to: { r: 7, c: 6 }, code: 'GI' }, // 7.▲3八銀 (3九銀が3八へ)
+        guideText: '銀を３八へ繰り出し、中央突破へ向けた陣容を固めるべし！',
+        reason: '銀を3八へ繰り出す！ 将来的に4七〜5七へと中央へ補強し、中央突破の強力なエンジンにするための布石じゃ！',
         enemyReply: null,
         enemyComment: '大儀！ 豪快無比なるゴキゲン中飛車、天下を傾ける布陣の完成じゃ！'
       }
@@ -237,28 +360,34 @@ const SENPO_TACTICS_DATA = [
     difficulty: 3,
     desc: '火の如き猛攻と風の如き軽快さ！ 7筋に飛車を配して敵の隙を突く鋭利な攻め。',
     aim: '飛車を7筋に振り、石田流の好形を目指して軽快に敵陣を翻弄する！',
+    castleInfo: '【相性の良い囲い】美濃囲い・高美濃囲い。美濃囲いをさらに一段高く発展させた高美濃囲いに組むことで、上からの攻めにも強くなり、三間飛車の攻撃力と相乗効果を生むぞ。',
+    keyTerm: '三間飛車',
     moves: [
       {
-        player: { type: 'move', from: { r: 6, c: 2 }, to: { r: 5, c: 2 }, code: 'FU' }, // ▲7六歩
+        player: { type: 'move', from: { r: 6, c: 2 }, to: { r: 5, c: 2 }, code: 'FU' }, // 1.▲7六歩
         guideText: '風林火山・動かざること山の如し！ まずは角道を開けよ！',
-        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // △3四歩
+        reason: 'まずは7筋の歩を進めて角を利かせる。三間飛車の石田流はここから7筋の支配が始まるのじゃ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // 2.△3四歩
         enemyComment: '相手も角道を開けて参った。ここは三間飛車の急所、7筋の歩を伸ばす！'
       },
       {
-        player: { type: 'move', from: { r: 5, c: 2 }, to: { r: 4, c: 2 }, code: 'FU' }, // ▲7五歩
+        player: { type: 'move', from: { r: 5, c: 2 }, to: { r: 4, c: 2 }, code: 'FU' }, // 3.▲7五歩
         guideText: '▲７五歩！ これぞ石田流の急所！ 飛車を浮き飛車にするスペースを作る！',
-        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // △8四歩
+        reason: '【石田流の急所】7筋の歩をさらに伸ばす！ 飛車を7六へ浮かせる（浮き飛車）ための空間を作り、7筋からの電撃突破を狙う鋭利な一手じゃ！',
+        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // 4.△8四歩
         enemyComment: '相手が8筋を突いてきた。いざ、飛車を7筋へ振り入れるぞ！'
       },
       {
-        player: { type: 'move', from: { r: 7, c: 7 }, to: { r: 7, c: 2 }, code: 'HI' }, // ▲7八飛
+        player: { type: 'move', from: { r: 7, c: 7 }, to: { r: 7, c: 2 }, code: 'HI' }, // 5.▲7八飛 (2八飛が7八へ)
         guideText: '▲７八飛！ 三間飛車の構え！ 7筋から火の如き猛攻を仕掛ける準備完了じゃ！',
-        enemyReply: { type: 'move', from: { r: 3, c: 1 }, to: { r: 4, c: 1 }, code: 'FU' }, // △8五歩
+        reason: '飛車を左から3番目の7筋へ振る！ 伸ばした7五歩の真下に飛車を据え、いつでも7四からの仕掛けを狙える攻撃陣容じゃ！',
+        enemyReply: { type: 'move', from: { r: 3, c: 1 }, to: { r: 4, c: 1 }, code: 'FU' }, // 6.△8五歩
         enemyComment: '相手が8五まで伸ばしてきた。ここは角を守るため銀を上がれ！'
       },
       {
-        player: { type: 'move', from: { r: 8, c: 6 }, to: { r: 7, c: 5 }, code: 'GI' }, // ▲3八銀
-        guideText: '▲３八銀！ 玉側の守りを固めつつ、相手の速攻に備えるべし！',
+        player: { type: 'move', from: { r: 8, c: 6 }, to: { r: 7, c: 6 }, code: 'GI' }, // 7.▲3八銀 (3九銀が3八へ)
+        guideText: '銀を３八へ繰り出し、美濃囲いの準備を進めるべし！',
+        reason: '攻めだけでなく守りも万全に！ 3八銀から美濃囲いを素早く築き、玉の安全を確保してから火の如き猛攻を仕掛けるのじゃ！',
         enemyReply: null,
         enemyComment: '見事！ 風林火山の三間飛車、縦横無尽なる捌きの準備が整い候！'
       }
@@ -280,6 +409,7 @@ let senpoValidMoves = [];                     // 合法移動先リスト
 let senpoMoveHistory = [];                    // 一手戻し用スナップショット
 let senpoClearedIds = new Set();              // 平定・伝授済みの戦法ID
 let isSenpoGuideActive = true;                // 黄金指南光彩の表示フラグ
+let isSenpoAiAsking = false;                  // Gemini軍師問答通信中フラグ
 
 /* =========================================================
    三、平定進捗 ＆ LocalStorage永続化管理
@@ -354,6 +484,7 @@ function closeSenpoShogiModal() {
     isSenpoActive = false;
   }
   document.getElementById('senpo-modal').style.display = 'none';
+  closeSenpoQaDialog();
 }
 
 function switchSenpoCategoryTab(cat) {
@@ -373,6 +504,18 @@ function renderSenpoTacticsList() {
   if (!listEl) return;
   listEl.innerHTML = '';
 
+  // トップ案内：六大戦法極意・囲い相性絵巻ボタン
+  const introBanner = document.createElement('div');
+  introBanner.className = 'senpo-intro-banner-strip';
+  introBanner.style.cssText = 'margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(255,215,0,0.12), rgba(0,0,0,0.6)); border:1px solid #ffd700; border-radius:4px; padding:4px 8px;';
+  introBanner.innerHTML = `
+    <span style="font-size:9.5px; color:#ffd700; font-weight:900;">📜 六大戦法の違いと囲い（守り）の相性手引</span>
+    <button class="btn-3d" onclick="showSenpoOverviewDialog()" style="font-size:8.5px; padding:2px 8px; background:#4a2c00; color:#fff7b8; border:1px solid #ffd700; border-radius:3px;">
+      紐解く
+    </button>
+  `;
+  listEl.appendChild(introBanner);
+
   const filtered = SENPO_TACTICS_DATA.filter(t => t.category === currentSenpoCategory);
 
   filtered.forEach(t => {
@@ -381,7 +524,6 @@ function renderSenpoTacticsList() {
     card.className = `senpo-card-item ${isCleared ? 'is-cleared' : ''}`;
     card.onclick = () => startSenpoTactics(t.id);
 
-    // 武将データ取得
     const wData = (typeof PLAYER_WARLORDS !== 'undefined' && PLAYER_WARLORDS[t.warlordId]) 
       ? PLAYER_WARLORDS[t.warlordId] 
       : { name: '名軍師', clan: '天下' };
@@ -407,6 +549,35 @@ function renderSenpoTacticsList() {
   });
 }
 
+// 六大戦法の全体比較と囲い相性小窓
+function showSenpoOverviewDialog() {
+  playUiClickSound();
+  const speechText = `六大戦法の極意と囲いの相性。居飛車は飛車を右側に据えて真っ向勝負。原始棒銀はカニ囲い、早繰り銀は中住まい、相掛かりは中住まいと相性抜群。振り飛車は飛車を左側へ振る陣形。四間飛車、ゴキゲン中飛車、三間飛車は鉄壁の美濃囲いと最高の相性を誇ります。`;
+
+  openSenpoQaDialog({
+    title: `📜 六大戦法の違いと囲い（守り）の相性絵巻`,
+    badge: '兵法大綱',
+    content: `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; background:rgba(255,215,0,0.08); padding:3px 6px; border-radius:4px; border:1px solid rgba(255,215,0,0.25);">
+        <span style="font-size:9px; color:#ffd700; font-weight:900;">📜 陣営別の使い分けと城郭</span>
+        <button class="btn-3d" onclick="speakSenpoAudio('${speechText.replace(/'/g, "\\'")}')" style="font-size:8.5px; padding:2px 7px; background:#4a2c00; color:#fff7b8; border:1px solid #ffd700; border-radius:3px;">
+          📢 朗読
+        </button>
+      </div>
+      <div style="font-size:9.5px; line-height:1.5; color:#fcedcb; max-height:220px; overflow-y:auto; padding-right:4px;">
+        <div style="color:#ffd700; font-weight:900; margin-bottom:3px; border-bottom:1px solid #73511f;">⚔ 居飛車（いびしゃ）陣営：飛車を元の右側に据えて真っ向勝負！</div>
+        ・<b>真田幸村・原始棒銀</b>：歩と銀が一直線に2筋を速攻強襲！ 相性の良い城は素早く組める<span style="color:#7ec8ff;">「カニ囲い」「舟囲い」</span>。<br>
+        ・<b>本多忠勝・早繰り銀</b>：4六歩から銀を中央へ繰り出す機動戦！ 相性の良い城はバランス重視の<span style="color:#7ec8ff;">「中住まい」「カニ囲い」</span>。<br>
+        ・<b>伊達政宗・相掛かり</b>：互いに飛車先を突き合う空中戦！ 相性の良い城は玉を中央に据える<span style="color:#7ec8ff;">「中住まい」</span>。<br><br>
+        <div style="color:#ffd700; font-weight:900; margin-bottom:3px; border-bottom:1px solid #73511f;">🪭 振り飛車（ふりびしゃ）陣営：飛車を左側へ振って鉄壁迎撃！</div>
+        ・<b>直江兼続・四間飛車</b>：角道を閉じて受ける万能陣！ 相性の良い城は振り飛車の王道<span style="color:#ff8e7e;">「美濃囲い（相性100点）」</span>！<br>
+        ・<b>前田慶次・ゴキゲン中飛車</b>：角道を開けたまま飛車を中央に据える超攻撃陣！ 相性の良い城は快速の<span style="color:#ff8e7e;">「片美濃囲い」「美濃囲い」</span>。<br>
+        ・<b>武田信玄・三間飛車</b>：7筋に飛車を据えて軽快に捌く石田流！ 相性の良い城は上にも強い<span style="color:#ff8e7e;">「美濃囲い」「高美濃囲い」</span>。
+      </div>
+    `
+  });
+}
+
 /* =========================================================
    五、戦法修練プレイ進行（道場盤面制御）
    ========================================================= */
@@ -422,17 +593,27 @@ function startSenpoTactics(tacticsId) {
   senpoSelectedPos = null;
   senpoValidMoves = [];
 
-  // 平手初期配置の構築
+  // 平手初期配置の正確な構築（9×9）
   senpoBoard = Array.from({ length: 9 }, () => Array(9).fill(null));
   senpoHands = { PLAYER: {}, AI: {} };
 
-  senpoBoard[0] = [{code:'KY',owner:'AI'},{code:'KE',owner:'AI'},{code:'GI',owner:'AI'},{code:'KI',owner:'AI'},{code:'OU',owner:'AI'},{code:'KI',owner:'AI'},{code:'GI',owner:'AI'},{code:'KE',owner:'AI'},{code:'KY',owner:'AI'}];
-  senpoBoard[1][1] = {code:'HI',owner:'AI'}; senpoBoard[1][7] = {code:'KA',owner:'AI'};
-  for (let c = 0; c < 9; c++) senpoBoard[2][c] = {code:'FU',owner:'AI'};
-  
-  for (let c = 0; c < 9; c++) senpoBoard[6][c] = {code:'FU',owner:'PLAYER'};
-  senpoBoard[7][1] = {code:'KA',owner:'PLAYER'}; senpoBoard[7][7] = {code:'HI',owner:'PLAYER'};
-  senpoBoard[8] = [{code:'KY',owner:'PLAYER'},{code:'KE',owner:'PLAYER'},{code:'GI',owner:'PLAYER'},{code:'KI',owner:'PLAYER'},{code:'OU',owner:'PLAYER'},{code:'KI',owner:'PLAYER'},{code:'GI',owner:'PLAYER'},{code:'KE',owner:'PLAYER'},{code:'KY',owner:'PLAYER'}];
+  // 上陣（敵軍）
+  senpoBoard[0] = [
+    { code: 'KY', owner: 'AI' }, { code: 'KE', owner: 'AI' }, { code: 'GI', owner: 'AI' }, { code: 'KI', owner: 'AI' },
+    { code: 'OU', owner: 'AI' }, { code: 'KI', owner: 'AI' }, { code: 'GI', owner: 'AI' }, { code: 'KE', owner: 'AI' }, { code: 'KY', owner: 'AI' }
+  ];
+  senpoBoard[1][1] = { code: 'HI', owner: 'AI' }; // 8二飛
+  senpoBoard[1][7] = { code: 'KA', owner: 'AI' }; // 2二角
+  for (let c = 0; c < 9; c++) senpoBoard[2][c] = { code: 'FU', owner: 'AI' }; // 3段目歩
+
+  // 下陣（自軍）
+  for (let c = 0; c < 9; c++) senpoBoard[6][c] = { code: 'FU', owner: 'PLAYER' }; // 7段目歩
+  senpoBoard[7][1] = { code: 'KA', owner: 'PLAYER' }; // 8八角
+  senpoBoard[7][7] = { code: 'HI', owner: 'PLAYER' }; // 2八飛
+  senpoBoard[8] = [
+    { code: 'KY', owner: 'PLAYER' }, { code: 'KE', owner: 'PLAYER' }, { code: 'GI', owner: 'PLAYER' }, { code: 'KI', owner: 'PLAYER' },
+    { code: 'OU', owner: 'PLAYER' }, { code: 'KI', owner: 'PLAYER' }, { code: 'GI', owner: 'PLAYER' }, { code: 'KE', owner: 'PLAYER' }, { code: 'KY', owner: 'PLAYER' }
+  ];
 
   // 画面切り替え
   document.getElementById('senpo-select-view').style.display = 'none';
@@ -456,7 +637,7 @@ function startSenpoTactics(tacticsId) {
     stratNameTag.textContent = `軍師:${wData.strategistShort || '昌幸'}`;
   }
 
-  // ステップ高札の初期更新
+  // ステップ高札・UI・盤面初期化
   updateSenpoStepUI();
   renderSenpoBoard();
   renderSenpoHands();
@@ -480,6 +661,10 @@ function updateSenpoStepUI() {
   if (stepData) {
     setSenpoMemo(stepData.guideText, `【大局観】${currentSenpoTactics.aim}`, '指南伝授');
   }
+
+  // 次へ進むボタンの非表示保証
+  const nextBtn = document.getElementById('btn-senpo-next-tactics');
+  if (nextBtn) nextBtn.style.display = 'none';
 }
 
 function setSenpoMemo(line1, line2, statusTag = '兵法指南') {
@@ -776,6 +961,7 @@ function restartCurrentSenpo() {
 function backToSenpoList() {
   playUiClickSound();
   isSenpoActive = false;
+  closeSenpoQaDialog();
   document.getElementById('senpo-select-view').style.display = 'flex';
   document.getElementById('senpo-play-view').style.display = 'none';
   renderSenpoTacticsList();
@@ -812,14 +998,344 @@ function toggleSenpoSpeech() {
   const l1 = document.getElementById('senpo-memo-line1')?.textContent || '';
   const l2 = document.getElementById('senpo-memo-line2')?.textContent || '';
   const speechText = `${l1} ${l2}`;
+  speakSenpoAudio(speechText);
+}
 
-  if (window.VOICEVOX_ENGINE && typeof window.VOICEVOX_ENGINE.speakTextPipeline === 'function') {
-    window.VOICEVOX_ENGINE.speakTextPipeline(speechText, 'guide');
-  } else if ('speechSynthesis' in window) {
+// 汎用音声読み上げパイプライン（VOICEVOX先行合成・標準音声完全フォールバック両立版）
+function speakSenpoAudio(textToSpeak) {
+  if (!textToSpeak) return;
+  const plainText = textToSpeak.replace(/<[^>]+>/g, '').trim();
+  if (!plainText) return;
+
+  // Web Audio Context の再生ロック解除
+  if (typeof initAudio === 'function') initAudio();
+
+  // ① VOICEVOXエンジン稼働・疎通確認
+  if (
+    typeof window !== 'undefined' &&
+    window.VOICEVOX_ENGINE &&
+    typeof window.VOICEVOX_ENGINE.startPipelineReading === 'function' &&
+    typeof window.VOICEVOX_ENGINE.isConnected === 'function' &&
+    window.VOICEVOX_ENGINE.isConnected()
+  ) {
+    // 既存音声をクリア（VOICEVOX＆標準音声）
+    if (typeof window.VOICEVOX_ENGINE.stopPipelineReading === 'function') {
+      window.VOICEVOX_ENGINE.stopPipelineReading();
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+
+    // 指南役話者による高品質先行合成パイプライン朗読を開始
+    window.VOICEVOX_ENGINE.startPipelineReading(plainText);
+    return;
+  }
+
+  // ② VOICEVOX未接続・PCローカル外フォールバック（Web Speech API）
+  if ('speechSynthesis' in window) {
     window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(speechText);
+    const u = new SpeechSynthesisUtterance(plainText);
     u.lang = 'ja-JP';
     u.rate = 1.0;
     window.speechSynthesis.speak(u);
+  }
+}
+
+/* =========================================================
+   七、兵法手引（なぜこの手・兵法用語・軍師問答・長文朗読）
+   ========================================================= */
+
+// ①「なぜこの手？」の狙い解説を表示
+function showCurrentSenpoReason() {
+  playUiClickSound();
+  if (!currentSenpoTactics) return;
+
+  const stepData = currentSenpoTactics.moves[currentSenpoStepIndex] || currentSenpoTactics.moves[currentSenpoTactics.moves.length - 1];
+  const curStepNum = Math.min(currentSenpoStepIndex + 1, currentSenpoTactics.moves.length);
+  const reasonTxt = stepData?.reason || currentSenpoTactics.aim;
+  const castleTxt = currentSenpoTactics?.castleInfo || '';
+  const speechTargetText = `第${curStepNum}手の狙い。${reasonTxt} ${castleTxt}`;
+
+  openSenpoQaDialog({
+    title: `💡 第${curStepNum}手【なぜこの手？】`,
+    badge: '兵法の狙い',
+    content: `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; background:rgba(255,215,0,0.08); padding:3px 6px; border-radius:4px; border:1px solid rgba(255,215,0,0.25);">
+        <span style="font-size:9px; color:#ffd700; font-weight:900;">📜 この手の兵法・大局観</span>
+        <button class="btn-3d" onclick="speakSenpoAudio('${speechTargetText.replace(/'/g, "\\'")}')" style="font-size:8.5px; padding:2px 7px; background:#4a2c00; color:#fff7b8; border:1px solid #ffd700; border-radius:3px;">
+          📢 朗読
+        </button>
+      </div>
+      <div style="font-size:11px; line-height:1.6; color:#ffe699; margin-bottom:8px;">
+        ${reasonTxt}
+      </div>
+      <div style="font-size:9.5px; color:#d6be89; background:rgba(0,0,0,0.5); border:1px solid #73511f; border-radius:4px; padding:5px 6px; line-height:1.45;">
+        🏯 ${castleTxt}
+      </div>
+    `
+  });
+}
+
+// ②「兵法用語手引」の表示
+function showSenpoGlossary() {
+  playUiClickSound();
+  const termKey = currentSenpoTactics?.keyTerm || '棒銀';
+  const glossary = SENPO_GLOSSARY_DICT[termKey] || SENPO_GLOSSARY_DICT['棒銀'];
+
+  let otherButtonsHtml = '';
+  Object.keys(SENPO_GLOSSARY_DICT).forEach(k => {
+    if (k !== termKey) {
+      otherButtonsHtml += `<button class="btn-3d" onclick="switchSenpoGlossary('${k}')" style="font-size:8px; padding:2px 5px; margin:2px; border-radius:3px; background:#241105; color:#d6be89; border:0.8px solid #73511f;">${k}</button>`;
+    }
+  });
+
+  const speechTargetText = `${glossary.term}。${glossary.summary}。${glossary.detail}`;
+
+  openSenpoQaDialog({
+    title: `📜 兵法手引：${glossary.term}`,
+    badge: '用語の極意',
+    content: `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; background:rgba(255,215,0,0.08); padding:3px 6px; border-radius:4px; border:1px solid rgba(255,215,0,0.25);">
+        <span style="font-size:9px; color:#ffd700; font-weight:900;">📜 用語の要約と解説</span>
+        <button id="senpo-glossary-speech-btn" class="btn-3d" onclick="speakSenpoAudio('${speechTargetText.replace(/'/g, "\\'")}')" style="font-size:8.5px; padding:2px 7px; background:#4a2c00; color:#fff7b8; border:1px solid #ffd700; border-radius:3px;">
+          📢 朗読
+        </button>
+      </div>
+      <div id="senpo-glossary-content-slot">
+        <div style="font-size:11.5px; font-weight:900; color:#ffd700; margin-bottom:4px;">
+          ${glossary.summary}
+        </div>
+        <div style="font-size:9.5px; line-height:1.55; color:#fcedcb; margin-bottom:8px;">
+          ${glossary.detail}
+        </div>
+      </div>
+      <div style="margin-top:6px; border-top:1px dashed rgba(255,215,0,0.3); padding-top:4px;">
+        <div style="font-size:8px; color:#ffd700; font-weight:900; margin-bottom:3px;">他なる兵法用語を紐解く：</div>
+        <div style="display:flex; flex-wrap:wrap; gap:2px;">
+          ${otherButtonsHtml}
+        </div>
+      </div>
+    `
+  });
+}
+
+function switchSenpoGlossary(termKey) {
+  playUiClickSound();
+  const glossary = SENPO_GLOSSARY_DICT[termKey];
+  if (!glossary) return;
+
+  const slot = document.getElementById('senpo-glossary-content-slot');
+  if (slot) {
+    slot.innerHTML = `
+      <div style="font-size:11.5px; font-weight:900; color:#ffd700; margin-bottom:4px;">
+        ${glossary.term}：${glossary.summary}
+      </div>
+      <div style="font-size:9.5px; line-height:1.55; color:#fcedcb; margin-bottom:8px;">
+        ${glossary.detail}
+      </div>
+    `;
+  }
+
+  const speechBtn = document.getElementById('senpo-glossary-speech-btn');
+  if (speechBtn) {
+    const speechTargetText = `${glossary.term}。${glossary.summary}。${glossary.detail}`;
+    speechBtn.setAttribute('onclick', `speakSenpoAudio('${speechTargetText.replace(/'/g, "\\'")}')`);
+  }
+}
+
+// ③「軍師に問答（Gemini AI相談）」の表示
+function openSenpoAiAskDialog() {
+  playUiClickSound();
+  const tacticsName = currentSenpoTactics ? currentSenpoTactics.name : '定跡';
+
+  const quickQuestions = [
+    `この手は何を狙っていますか？`,
+    `${tacticsName}はどういう戦法ですか？`,
+    `なぜ相手はこう受けてきたのですか？`,
+    `相性の良い囲いは何ですか？`
+  ];
+
+  let quickBtnsHtml = quickQuestions.map(q => `
+    <button class="btn-3d" onclick="runSenpoAiAsk('${q.replace(/'/g, "\\'")}')" style="font-size:8.5px; padding:3px 6px; text-align:left; border-radius:3px; background:#1f3a57; color:#dcf0ff; border:1px solid #4da6ff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+      💬 ${q}
+    </button>
+  `).join('');
+
+  openSenpoQaDialog({
+    title: `🪭 軍師兵法問答（Gemini AI相談室）`,
+    badge: '軍師謁見',
+    content: `
+      <div style="font-size:9.5px; color:#fcedcb; margin-bottom:6px; line-height:1.4;">
+        戦法や局面で疑問に思うことを、専属軍師に直接お尋ねくだされ。
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-bottom:6px;">
+        ${quickBtnsHtml}
+      </div>
+      <div style="display:flex; gap:4px; margin-bottom:6px;">
+        <input type="text" id="senpo-qa-input" placeholder="自由に入力（例: なんで歩を取らないの？）" style="flex:1; height:26px; background:#0c0502; border:1.2px solid #ffd700; border-radius:3px; color:#fff8e7; font-size:9.5px; padding:2px 6px; outline:none;" onkeydown="if(event.key==='Enter') runSenpoAiAsk();">
+        <button class="btn-3d btn-start-hero" onclick="runSenpoAiAsk()" style="font-size:9.5px; padding:0 8px; height:26px; white-space:nowrap;">問う</button>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; background:rgba(0,0,0,0.4); padding:2px 6px; border-radius:3px;">
+        <span style="font-size:9px; color:#ffd700; font-weight:900;">🪭 軍師の返答</span>
+        <button id="senpo-qa-speech-btn" class="btn-3d" style="display:none; font-size:8.5px; padding:2px 7px; background:#4a2c00; color:#fff7b8; border:1px solid #ffd700; border-radius:3px;">
+          📢 朗読
+        </button>
+      </div>
+      <div id="senpo-qa-response-box" style="min-height:48px; max-height:140px; overflow-y:auto; background:rgba(0,0,0,0.6); border:1.1px solid #73511f; border-radius:4px; padding:6px; font-size:9.5px; line-height:1.55; color:#ffe699;">
+        軍師が主君のご下問をお待ち申し上げております。
+      </div>
+    `
+  });
+}
+
+// Gemini API送信 または オフラインフォールバック実行
+async function runSenpoAiAsk(customQuestion) {
+  if (isSenpoAiAsking) return;
+  const inputEl = document.getElementById('senpo-qa-input');
+  const question = customQuestion || (inputEl ? inputEl.value.trim() : '');
+  if (!question) return;
+
+  const respBox = document.getElementById('senpo-qa-response-box');
+  const speechBtn = document.getElementById('senpo-qa-speech-btn');
+  if (speechBtn) speechBtn.style.display = 'none';
+
+  if (respBox) {
+    respBox.innerHTML = '🪭 軍師が兵法書を紐解き、思案中にて候…（少々お待ちを）';
+  }
+
+  isSenpoAiAsking = true;
+  playUiClickSound();
+
+  const apiKey = localStorage.getItem('shogi_gemini_api_key');
+  const tactics = currentSenpoTactics;
+  const curStep = tactics?.moves[currentSenpoStepIndex];
+  const curStepNum = currentSenpoStepIndex + 1;
+
+  // APIキーがない場合、またはオフライン環境時は内蔵フォールバック解説を即時返答
+  if (!apiKey) {
+    setTimeout(() => {
+      let fallbackText = `「主君、よいご下問にござる！ ${tactics?.name || 'この戦法'}の第${curStepNum}手は、【${curStep?.reason || tactics?.aim || '局面の優位'}】を狙う定跡の急所。<br><br>${tactics?.castleInfo || ''}<br><br>将棋では、焦らず歩を進め、大駒（飛車・角）の道を開いてから攻めるのが基本にござるぞ！」`;
+      if (respBox) {
+        respBox.innerHTML = fallbackText;
+      }
+      if (speechBtn) {
+        speechBtn.style.display = 'inline-flex';
+        speechBtn.onclick = () => speakSenpoAudio(fallbackText);
+      }
+      isSenpoAiAsking = false;
+    }, 400);
+    return;
+  }
+
+  // Gemini API呼び出し（規定モデル: 第1優先 gemini-3.5-flash-lite, 第2優先 gemini-flash-lite-latest）
+  const systemPrompt = `あなたは安土桃山時代の戦国軍師です。将棋初心者である主君に対し、現在修練中の将棋戦法について分かりやすく、戦国風の威厳と親しみのある口調（「〜にござる」「〜じゃ」等）で教えてください。
+現在の戦法: ${tactics?.name || '定跡'}
+手番ステップ: 第${curStepNum}手
+現在の手の狙い: ${curStep?.reason || tactics?.aim || '敵陣突破'}
+相性の良い囲い: ${tactics?.castleInfo || '美濃囲い等'}
+質問者への回答条件:
+1. 専門用語は必ず平易に噛み砕くこと。
+2. 200文字以内で要点をズバッと親切に解説すること。`;
+
+  const payload = {
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { text: `${systemPrompt}\n\n主君からの質問: ${question}` }
+        ]
+      }
+    ],
+    generationConfig: {
+      temperature: 0.5,
+      maxOutputTokens: 250
+    }
+  };
+
+  const models = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
+  let answer = '';
+
+  for (const m of models) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (txt) {
+        answer = txt.trim();
+        break;
+      }
+    } catch (err) {}
+  }
+
+  if (!answer) {
+    answer = `「主君、ただいま伝令の狼煙が途切れ申し候。されど兵法の理は明快！ この手は【${curStep?.reason || tactics?.aim}】を狙う定跡の王道。迷わず前進されよ！」`;
+  }
+
+  if (respBox) {
+    respBox.innerHTML = answer.replace(/\n/g, '<br>');
+  }
+  if (speechBtn) {
+    speechBtn.style.display = 'inline-flex';
+    speechBtn.onclick = () => speakSenpoAudio(answer);
+  }
+  isSenpoAiAsking = false;
+}
+
+// 共通問答ダイアログ（モーダル内小窓）
+function openSenpoQaDialog(opt) {
+  let dialog = document.getElementById('senpo-qa-dialog');
+  if (!dialog) {
+    dialog = document.createElement('div');
+    dialog.id = 'senpo-qa-dialog';
+    dialog.style.position = 'fixed';
+    dialog.style.inset = '0';
+    dialog.style.background = 'rgba(0,0,0,0.85)';
+    dialog.style.display = 'flex';
+    dialog.style.alignItems = 'center';
+    dialog.style.justifyContent = 'center';
+    dialog.style.zIndex = '3600';
+    dialog.style.padding = '10px';
+    document.body.appendChild(dialog);
+  }
+
+  dialog.innerHTML = `
+    <div class="modal-content" style="width:min(94vw, 440px); background:radial-gradient(circle at center, #2e1408 0%, #0d0401 100%); border:1.8px solid #ffd700; border-radius:6px; padding:10px; box-shadow:0 8px 30px rgba(0,0,0,0.98); display:flex; flex-direction:column; gap:6px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1.3px solid #b88a32; padding-bottom:4px;">
+        <div style="font-family:var(--font-kaisho); font-size:12px; font-weight:900; color:#ffd700;">${opt.title}</div>
+        <span style="font-size:8px; font-weight:900; color:#1a0800; background:linear-gradient(135deg,#fff7b8,#ffd700); padding:1px 5px; border-radius:2px;">${opt.badge || '兵法指南'}</span>
+      </div>
+      <div style="margin:4px 0;">
+        ${opt.content}
+      </div>
+      <div style="display:flex; justify-content:flex-end; border-top:1px dashed rgba(255,215,0,0.3); padding-top:6px; margin-top:2px;">
+        <button class="btn-3d modal-close-btn" onclick="closeSenpoQaDialog()" style="font-size:9.5px; padding:4px 14px;">閉じる</button>
+      </div>
+    </div>
+  `;
+  dialog.style.display = 'flex';
+}
+
+function closeSenpoQaDialog() {
+  const dialog = document.getElementById('senpo-qa-dialog');
+  if (dialog) dialog.style.display = 'none';
+
+  // VOICEVOX先行合成パイプライン音声の完全停止
+  if (
+    typeof window !== 'undefined' &&
+    window.VOICEVOX_ENGINE &&
+    typeof window.VOICEVOX_ENGINE.stopPipelineReading === 'function'
+  ) {
+    window.VOICEVOX_ENGINE.stopPipelineReading();
+  }
+
+  // Web Speech API 音声の完全停止
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
   }
 }
