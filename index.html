@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.16] メインスクリプト3分割集約（shogi_battle.js, tsume_shogi.js, main.js）適正順序配置版 -->
+<!-- [稼働Ver 作業版 Rev.17] 天下統一・戦法絵巻（其の弐ポータル開講・専用モーダル・スクリプト読込）完全統合版 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -376,7 +376,8 @@
       </div>
       <div class="exhibition-mode-desc-plaque" id="exhibition-mode-desc-plaque">
         ※<b>通常本将棋</b>＝最大8.5秒考慮。高段位・軍師AI・将棋名人が本来の神算鬼謀と最強棋力を発揮します。<br>
-        ※<b>早指し戦</b>＝思考時間が<b>2.5秒に制限</b>されるため、最強AIでも見落としが生じて即断即決の乱戦・波乱が起きやすくなります。
+        ※<b>早指し戦</b>＝思考時間が<b>2.5秒に制限</b>されるため、最強AIでも見落としが生じて即断即決の乱戦・波乱が起きやすくなります。<br>
+        ※観戦中は高札内の［⏸ 一時停止］ボタンでいつでも進行を止め、じっくり局面を観察できます。
       </div>
     </div>
 
@@ -764,7 +765,7 @@
             <h4>🏯 兵法修練所（軍学道場）</h4>
             <span class="changelog-current-badge">修練の刻</span>
           </div>
-          実戦で敵将の首級を確実に挙げるための軍事演習場にござる。詰将棋を極め、最短の手数で本陣を攻略されよ！<br><br>
+          実戦で敵将の首級を確実に挙げるための軍事演習場にござる。詰将棋を極め、戦法を学び、最短の手数で本陣を攻略されよ！<br><br>
           
           <!-- ① 詰将棋 虎の巻エントリ -->
           <div class="tsume-portal-box">
@@ -777,17 +778,19 @@
             <button class="btn-3d btn-start-hero btn-open-tsume-modal" onclick="openTsumeShogiModal()">📜 詰将棋 虎の巻を開く（修練開始）</button>
           </div>
 
-          <!-- ② 戦法絵巻スロット（近日開講） -->
-          <div class="tsume-portal-slot-disabled">
-            <div class="tsume-slot-header">
-              <span class="tsume-slot-name">🏯 其の弐：天下一統・戦法絵巻（矢倉・四間飛車・棒銀等）</span>
-              <span class="tsume-slot-badge">近日開講</span>
+          <!-- ② 戦法絵巻道場ポータルカード（開講） -->
+          <div class="tsume-portal-box" style="margin-top:6px;">
+            <div class="tsume-portal-title">🏯 其の弐：天下一統・戦法絵巻（王道・奇襲定跡）</div>
+            <div class="tsume-rule-summary-list">
+              ・<b class="kw-gold">定跡急所の体得</b>：棒銀、早繰り銀、四間飛車など、武将の気風に合わせた王道戦法を指南。<br>
+              ・<b class="kw-gold">黄金指南光彩</b>：次に指すべき急所の手順と狙いを専属軍師が盤上で光彩指南。<br>
+              ・<b class="kw-gold">皆伝の極印</b>：定跡の急所を完全に撃ち抜くことで、朱色花押「極」が刻印されます。
             </div>
-            <div class="tsume-slot-desc">名軍師たちが編み出した天下分け目の王道・奇襲戦法を体験学習する修練場。</div>
+            <button class="btn-3d btn-start-hero btn-open-tsume-modal" onclick="openSenpoShogiModal()">📜 戦法絵巻道場へ入門（修練開始）</button>
           </div>
 
           <!-- ③ 城郭囲い録スロット（近日開講） -->
-          <div class="tsume-portal-slot-disabled">
+          <div class="tsume-portal-slot-disabled" style="margin-top:6px;">
             <div class="tsume-slot-header">
               <span class="tsume-slot-name">🛡 其の参：難攻不落・城郭囲い録（美濃・穴熊・矢倉囲い等）</span>
               <span class="tsume-slot-badge">近日開講</span>
@@ -1292,7 +1295,136 @@
   </div>
 </div>
 
-<!-- スクリプト群（version.js最優先・詰将棋データ・音響・VOICEVOX・AI思考エンジン・合戦対局・詰将棋道場・システム統括） -->
+<!-- =========================================================
+     【新設】天下統一・戦法絵巻モーダル（定跡道場・居飛車/振り飛車・本榧大盤・軍師伝授高札）
+     ========================================================= -->
+<div id="senpo-modal" class="modal-overlay" style="display: none;">
+  <div class="modal-content senpo-modal-box">
+    
+    <!-- ビュー①：戦法選定・修練絵巻（一覧画面） -->
+    <div class="senpo-view-container" id="senpo-select-view">
+      <div class="modal-gold-plaque" style="justify-content:space-between;">
+        <div class="plaque-corner plaque-tl"></div>
+        <div class="plaque-corner plaque-tr"></div>
+        <div class="plaque-corner plaque-bl"></div>
+        <div class="plaque-corner plaque-br"></div>
+        <h3 class="modal-title-shikkoku" style="margin-left:auto; margin-right:auto;">
+          📜 天下統一・戦法絵巻<br>
+          <span class="kifu-title-sub">（名軍師が授ける王道・奇襲定跡道場）</span>
+        </h3>
+      </div>
+
+      <!-- 進捗バナー ＆ 一括初期化ボタン -->
+      <div class="senpo-progress-banner">
+        <div class="senpo-progress-left-group">
+          <span class="senpo-progress-txt">皆伝状況：<b id="senpo-cleared-count-disp" style="color:#ffd700;">0 / 0 戦法</b></span>
+          <div class="conquest-progress-fill" style="width:110px;">
+            <div class="conquest-progress-bar" id="senpo-progress-bar" style="width:0%;"></div>
+          </div>
+          <span class="senpo-progress-pct" id="senpo-progress-pct-disp" style="color:#ffb74d;">0% 皆伝</span>
+        </div>
+        <button class="btn-3d btn-senpo-reset-cleared" onclick="resetSenpoClearedProgress()" title="戦法絵巻の皆伝印を初期化して学び直す">🔄 記録初期化（再挑戦）</button>
+      </div>
+
+      <!-- 陣営切り替えタブ（居飛車・王道陣 / 振り飛車・変幻陣） -->
+      <div class="senpo-tab-bar">
+        <button class="senpo-tab-btn btn-3d active" id="btn-senpo-tab-ibisha" onclick="switchSenpoCategoryTab('ibisha')">⚔ 居飛車・王道陣</button>
+        <button class="senpo-tab-btn btn-3d" id="btn-senpo-tab-furibisha" onclick="switchSenpoCategoryTab('furibisha')">🪭 振り飛車・変幻陣</button>
+      </div>
+
+      <!-- 戦法一覧スクロールグリッド -->
+      <div class="senpo-tactics-grid" id="senpo-tactics-list"></div>
+
+      <!-- 最下部ボタン列 -->
+      <div class="modal-buttons" style="justify-content:flex-end;">
+        <button class="btn-3d modal-close-btn" onclick="closeSenpoShogiModal()">閉じる</button>
+      </div>
+    </div>
+
+    <!-- ビュー②：極上・戦法修練の間（専用プレイビュー・本榧盤・軍師指南高札・黄金指南光彩） -->
+    <div class="senpo-view-container" id="senpo-play-view" style="display: none;">
+      <div class="modal-gold-plaque" style="justify-content:space-between;">
+        <div class="plaque-corner plaque-tl"></div>
+        <div class="plaque-corner plaque-tr"></div>
+        <div class="plaque-corner plaque-bl"></div>
+        <div class="plaque-corner plaque-br"></div>
+        <h3 class="modal-title-shikkoku" id="senpo-play-title-disp">戦法名</h3>
+        <span class="senpo-step-badge" id="senpo-step-target-badge">🎯 第1手</span>
+      </div>
+
+      <!-- 上段：敵駒台 -->
+      <div class="senpo-stage-top-bar">
+        <div class="senpo-hand-dock" id="senpo-enemy-dock">
+          <span class="dock-label">敵駒</span>
+          <div class="senpo-hand-box warlord-hand-box" id="senpo-enemy-hand"></div>
+        </div>
+        <button class="btn-3d btn-senpo-guide-toggle" id="btn-senpo-guide-toggle" onclick="toggleSenpoGuide()" title="次に指すべき急所の手順を光彩表示">💡 指南光彩: 入</button>
+      </div>
+
+      <!-- 中段：本榧・金漆柾目の大迫力戦法盤（9×9 ＆ 星印4箇所完全装備） -->
+      <div class="senpo-board-wrapper">
+        <div class="shogi-board-frame senpo-board-frame">
+          <div class="board-top-row">
+            <div class="rank-index-container">
+              <div class="rank-cell">9</div><div class="rank-cell">8</div><div class="rank-cell">7</div>
+              <div class="rank-cell">6</div><div class="rank-cell">5</div><div class="rank-cell">4</div>
+              <div class="rank-cell">3</div><div class="rank-cell">2</div><div class="rank-cell">1</div>
+            </div>
+            <div class="rank-corner-spacer"></div>
+          </div>
+          <div class="board-main-row">
+            <div id="senpo-board">
+              <div class="board-star" id="senpo-star-1"></div>
+              <div class="board-star" id="senpo-star-2"></div>
+              <div class="board-star" id="senpo-star-3"></div>
+              <div class="board-star" id="senpo-star-4"></div>
+            </div>
+            <div class="file-index-col">
+              <div class="file-cell">一</div><div class="file-cell">二</div><div class="file-cell">三</div>
+              <div class="file-cell">四</div><div class="file-cell">五</div><div class="file-cell">六</div>
+              <div class="file-cell">七</div><div class="file-cell">八</div><div class="file-cell">九</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 自軍持ち駒台 -->
+      <div class="senpo-stage-bottom-bar">
+        <div class="senpo-hand-dock" id="senpo-player-dock">
+          <div class="senpo-hand-box warlord-hand-box" id="senpo-player-hand"></div>
+          <span class="dock-label">自駒</span>
+        </div>
+      </div>
+
+      <!-- 下段：専属軍師パネル ＆ 定跡伝授高札（3行固定表示＋縦スクロール対応） -->
+      <div class="senpo-strategist-stage-panel" id="senpo-strategist-panel">
+        <div class="senpo-avatar-container" id="senpo-avatar-box"></div>
+        <div class="senpo-memo-content-box" id="senpo-memo-content-box">
+          <div class="senpo-memo-header">
+            <div class="senpo-memo-header-left">
+              <span class="senpo-strategist-name-tag" id="senpo-strategist-name-tag">軍師:真田昌幸</span>
+              <span class="senpo-memo-status-tag" id="senpo-memo-status-tag">兵法指南</span>
+            </div>
+            <button class="card-speech-btn btn-3d" id="btn-senpo-speech" onclick="toggleSenpoSpeech()">🔊 朗読</button>
+          </div>
+          <div class="senpo-memo-line1" id="senpo-memo-line1">「戦法の急所を体得せよ！ 一手一手の狙いを心に刻むべし。」</div>
+          <div class="senpo-memo-line2" id="senpo-memo-line2">💡 黄金に光るマスが軍師の指南する定跡の急所じゃ。</div>
+        </div>
+      </div>
+
+      <!-- 最下部：本編統一・超立体3Dアクションボタン列 -->
+      <div class="senpo-play-actions-row">
+        <button class="cmd-btn btn-3d btn-undo" id="btn-senpo-undo" onclick="undoSenpoMove()" title="一手戻す">↩ 一手戻す</button>
+        <button class="cmd-btn btn-3d btn-history" id="btn-senpo-restart" onclick="restartCurrentSenpo()" title="初手からやり直す">🔄 最初から</button>
+        <button class="cmd-btn btn-3d btn-conquest-cmd" id="btn-senpo-back-list" onclick="backToSenpoList()" title="戦法一覧へ戻る">📜 一覧へ</button>
+        <button class="cmd-btn btn-3d btn-start-hero" id="btn-senpo-next-tactics" onclick="goToNextSenpoTactics()" style="display:none;" title="次の戦法へ進む">➡ 次の戦法へ</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- スクリプト群（version.js最優先・詰将棋データ・音響・VOICEVOX・AI思考エンジン・合戦対局・詰将棋道場・戦法絵巻・システム統括） -->
 <script src="version.js"></script>
 <script src="warlords_data.js"></script>
 <script src="tsumeshogi_data.js"></script>
@@ -1302,6 +1434,7 @@
 <script src="external_ai.js"></script>
 <script src="shogi_battle.js"></script>
 <script src="tsume_shogi.js"></script>
+<script src="senpo_shogi.js"></script>
 <script src="main.js"></script>
 </body>
 </html>
