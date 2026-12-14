@@ -1,0 +1,1431 @@
+// [稼働Ver 作業版 Rev.1] 難攻不落・城郭囲い録（美濃・矢倉・穴熊等六大名城道場・黄金指南光彩・皆伝花押・Gemini軍師問答）新設版
+/* =========================================================
+   将棋王 2026 〜 天下統一・戦国決戦 〜
+   難攻不落・城郭囲い録 統合モジュール (kakoi_shogi.js)
+   【城郭データ辞書 ＆ 囲い道場進行 ＆ 軍師兵法伝授・Gemini問答エンジン】
+   ========================================================= */
+
+/* =========================================================
+   零、城郭・囲い用語の兵法手引辞書（SSOT）
+   ========================================================= */
+const KAKOI_GLOSSARY_DICT = {
+  '囲い': {
+    term: '囲い（かこい）',
+    ruby: 'かこい',
+    summary: '玉将の周りに金銀を集めて築く、難攻不落の防壁・お城のことじゃ！',
+    detail: '将棋は玉を討ち取られたら敗北となる合戦。「玉飛接近すべからず」の格言通り、玉を戦火から遠ざけ、金銀のスクラムで守りを固める陣形を「囲い（城）」と呼ぶのじゃ。'
+  },
+  '美濃囲い': {
+    term: '美濃囲い（みのがこい）',
+    ruby: 'みのがこい',
+    summary: '振り飛車の代名詞！ わずか数手で完成し、横からの攻めに無類の強さを誇る快速名城。',
+    detail: '玉を右下に避難させ、銀1枚と金2枚が連結して玉を守る。手数が短く素早く組める上、飛車や角の横からの直射に対して無類の防御力を発揮する、戦国屈指の人気城郭じゃ。'
+  },
+  '高美濃囲い': {
+    term: '高美濃囲い（たかみのがこい）',
+    ruby: 'たかみのがこい',
+    summary: '美濃囲いの金を一段高く押し上げ、上部からの攻めに対する防壁を強化した発展城郭！',
+    detail: '美濃囲いの弱点である「上からの攻め（頭への攻撃）」を克服するため、金を4七へと押し上げた陣形。三間飛車や四間飛車から自然に発展でき、中盤の押し合いに強いのが特徴じゃ。'
+  },
+  '銀冠': {
+    term: '銀冠（ぎんかんむり）',
+    ruby: 'ぎんかんむり',
+    summary: '美濃囲いの最高峰！ 銀を玉の頭上に冠のように戴き、上からの猛攻を跳ね返す巨城。',
+    detail: '高美濃囲いからさらに銀を2七へと引き上げ、玉の頭をガッチリ守る究極の美濃系城郭。手数はかかるが、完成すれば上からの攻めにも横からの攻めにも極めて堅牢な名城となるぞ。'
+  },
+  '矢倉囲い': {
+    term: '金矢倉囲い（きんやぐら）',
+    ruby: 'きんやぐら',
+    summary: '「将棋の純文学」と称される居飛車伝統の堅城！ 上からの攻めを鉄壁に防ぎ切る。',
+    detail: '相居飛車の戦いで最も愛されてきた王道の城。金2枚と銀1枚が玉の頭上と前方を取り囲み、上からの突撃に対して無類の強さを誇る。江戸時代より磨き抜かれた伝統の防壁じゃ。'
+  },
+  '舟囲い': {
+    term: '舟囲い（ふながこい）',
+    ruby: 'ふながこい',
+    summary: 'わずか数手でサッと組める快速城！ 対振り飛車急戦で先手を取るための軽快陣。',
+    detail: '玉を舟のような形に配置し、短手数で守りを形作る。堅牢さは控えめなれど、相手が陣形を整える前に棒銀や早繰り銀で速攻を仕掛ける（急戦）には最適な足場となるのじゃ。'
+  },
+  '穴熊囲い': {
+    term: '穴熊囲い（あなぐま）',
+    ruby: 'あなぐま',
+    summary: '香車を上げて玉を盤の最深部（隅）へ潜らせる、現代将棋における絶対堅牢の要塞！',
+    detail: '玉が隅（9九または1一）に完全に収まり、その前に金銀が幾重にもフタをする。「王手がかからない（ゼット）」局面を作りやすく、終盤に自玉の安全を信じて敵陣へ猛攻を叩き込める最強の城じゃ。'
+  },
+  '入城': {
+    term: '入城（にゅうじょう）',
+    ruby: 'にゅうじょう',
+    summary: '初期位置の5筋から、完成した囲いの安全な中心マスへと玉将が足を踏み入れること。',
+    detail: '金銀で城郭の骨組みを整えた後、玉がその中へスッと収まる瞬間を入城と呼ぶ。入城を果たして初めて、合戦を仕掛ける（開戦する）準備が完了するのじゃ。'
+  },
+  '玉のコビン': {
+    term: '玉のコビン（こびん）',
+    ruby: 'こびん',
+    summary: '玉の斜め前（角の射線が直撃する急所）のこと。城郭崩しの最大の標的となる！',
+    detail: '人間の首筋（急所）になぞらえて「コビン」と呼ばれる。例えば美濃囲いにおける3六や2六の斜めラインは角の睨みが直撃しやすく、ここを突破されると名城も一気に落城するぞ。'
+  }
+};
+
+/* =========================================================
+   一、六大名城囲いデータ辞書（単一情報源：SSOT・全移動物理完全合法版）
+   将棋盤座標マッピング：
+   筋（列 c）: 9筋=0, 8筋=1, 7筋=2, 6筋=3, 5筋=4, 4筋=5, 3筋=6, 2筋=7, 1筋=8
+   段（行 r）: 一段=0, 二段=1, 三段=2, 四段=3, 五段=4, 六段=5, 七段=6, 八段=7, 九段=8
+   ========================================================= */
+const KAKOI_CASTLE_DATA = [
+  /* ---------------------------------------------------------
+     【居飛車・王道城郭】
+     --------------------------------------------------------- */
+  {
+    id: 'kakoi_yagura',
+    name: '徳川家康・鉄壁の金矢倉',
+    category: 'ibisha',
+    warlordId: 'tadakatsu',
+    difficulty: 2,
+    desc: '上からの攻めに無類の強さを誇る居飛車の伝統堅城。じっくり組んで敵を跳ね返す！',
+    aim: '銀と金を玉の頭上にスクラムを組ませ、8八の奥深き本丸へと玉を入城させる！',
+    feature: '【長所と短所】上からの攻めには最強の耐久力を誇るが、横からの攻めや端攻め（9筋）、雀刺しには注意が必要じゃ。',
+    keyTerm: '矢倉囲い',
+    moves: [
+      {
+        player: { type: 'move', from: { r: 6, c: 2 }, to: { r: 5, c: 2 }, code: 'FU' }, // 1.▲7六歩
+        guideText: '角道を開け、金矢倉の骨組みを整える第一歩を踏み出すのじゃ！',
+        reason: '角道を開いて盤面を牽制しつつ、将来銀が7七へ進出するための道を切り開く一手じゃ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // 2.△8四歩
+        enemyComment: '相手も居飛車、飛車先を伸ばして真っ向勝負の構えじゃな！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 2 }, to: { r: 7, c: 3 }, code: 'GI' }, // 3.▲6八銀 (7九銀が6八へ)
+        guideText: '銀を６八へ進め、矢倉の屋根を支える柱とするべし！',
+        reason: '「矢倉は銀から」。まずは銀を6八へ繰り出し、次に7七へ上がるための足場を固めるのじゃ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // 4.△3四歩
+        enemyComment: '相手も角道を開けてきた。ここで銀を7七へ押し上げるのじゃ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 3 }, to: { r: 6, c: 2 }, code: 'GI' }, // 5.▲7七銀 (6八銀が7七へ)
+        guideText: '▲７七銀！ 角の後ろから銀がせり上がり、上部防壁の要となる！',
+        reason: '【矢倉の要・7七銀】銀が7七へ進出することで、相手の8筋突破を未然に防ぎ、強固な防壁を築く！',
+        enemyReply: { type: 'move', from: { r: 0, c: 2 }, to: { r: 1, c: 3 }, code: 'GI' }, // 6.△6二銀
+        enemyComment: '相手も矢倉の構え。ここは金を7八へ上がって守りを固めよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 3 }, to: { r: 7, c: 2 }, code: 'KI' }, // 7.▲7八金 (6九金が7八へ)
+        guideText: '金が７八へ進出！ 銀と金が美しく連結し、矢倉の胸壁が完成す！',
+        reason: '金を7八へ寄せることで、銀の真横を鉄壁にサポート！ これで上からの攻めはビクともせぬぞ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 4 }, to: { r: 3, c: 4 }, code: 'FU' }, // 8.△5四歩
+        enemyComment: '敵陣も整ってきた。いよいよ本丸へ向けて玉の親征を開始せよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 4 }, to: { r: 8, c: 3 }, code: 'OU' }, // 9.▲6九玉 (5九玉が6九へ)
+        guideText: '玉を６九へ進め、戦火から遠ざかる入城の旅へ出立せよ！',
+        reason: '玉を初期位置の中央（5九）から安全地帯の左下へ移動開始！ 「玉飛接近すべからず」じゃ。',
+        enemyReply: { type: 'move', from: { r: 0, c: 6 }, to: { r: 1, c: 5 }, code: 'GI' }, // 10.△4二銀
+        enemyComment: '相手が陣形を組む間に、もう一枚の金を中央に寄せるのじゃ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 5 }, to: { r: 7, c: 4 }, code: 'KI' }, // 11.▲5八金 (4九金が5八へ)
+        guideText: '▲５八金！ 二枚の金が手を結び、玉の逃げ道と中央の守りを確立！',
+        reason: '4九の金を5八へ寄せて中央を補強！ これで金銀3枚が完璧なスクラムを組む準備が整った！',
+        enemyReply: { type: 'move', from: { r: 0, c: 5 }, to: { r: 1, c: 6 }, code: 'KI' }, // 12.△3二金
+        enemyComment: 'さあ、玉を矢倉の城内深くへと導くのじゃ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 3 }, to: { r: 8, c: 2 }, code: 'OU' }, // 13.▲7九玉 (6九玉が7九へ)
+        guideText: '玉が７九へ！ 金銀の防壁の懐深くへと歩を進めるべし！',
+        reason: '玉が7九へ移動！ 金と銀の守備ラインの内側に入り、王手の危険が大幅に遠のいたぞ。',
+        enemyReply: { type: 'move', from: { r: 0, c: 3 }, to: { r: 1, c: 4 }, code: 'KI' }, // 14.△5二金
+        enemyComment: 'いざ、天守閣（8八）へ！ 金矢倉を完全落成せしめよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 2 }, to: { r: 7, c: 1 }, code: 'OU' }, // 15.▲8八玉 (7九玉が8八へ入城！)
+        guideText: '▲８八玉！ 堂々の入城！ 難攻不落・金矢倉城の完成じゃ！',
+        reason: '【祝・金矢倉完成】玉が8八の天守閣へ着座！ 金2枚・銀1枚が玉の前方を完全に遮蔽する鉄壁の名城じゃ！',
+        enemyReply: null,
+        enemyComment: '天晴れ！ 泰平の世を築くが如き不抜の金矢倉、見事落成いたし候！'
+      }
+    ]
+  },
+  {
+    id: 'kakoi_funagakoi',
+    name: '真田幸村・電撃出陣の舟囲い',
+    category: 'ibisha',
+    warlordId: 'sanada',
+    difficulty: 1,
+    desc: 'わずか数手でサッと組める快速城！ 対振り飛車急戦で先手を取るための軽快陣。',
+    aim: '銀と金を素早く配置して玉を7八へ寄せ、棒銀や早繰り銀の速攻へ繋ぐ！',
+    feature: '【長所と短所】組む手数が極めて短く速攻に向くが、横からの攻めや竜の侵入には脆いため、素早く攻め切る決断が肝要じゃ。',
+    keyTerm: '舟囲い',
+    moves: [
+      {
+        player: { type: 'move', from: { r: 6, c: 7 }, to: { r: 5, c: 7 }, code: 'FU' }, // 1.▲2六歩
+        guideText: 'まずは飛車先を突き、敵の振り飛車を牽制するのじゃ！',
+        reason: '居飛車の基本。敵が飛車を振ってくるのを見越し、速攻の足場を固める。',
+        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // 2.△3四歩
+        enemyComment: '相手は角道を開けてきた。まずは銀を4八へ繰り出せ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 6 }, to: { r: 7, c: 5 }, code: 'GI' }, // 3.▲4八銀 (3九銀が4八へ)
+        guideText: '銀を４八へ上げ、中央の守りと速攻の準備を両立せよ！',
+        reason: '銀を4八へ上げることで、舟囲いの船首を形作りつつ、棒銀や早繰り銀への発展余地を残す！',
+        enemyReply: { type: 'move', from: { r: 2, c: 3 }, to: { r: 3, c: 3 }, code: 'FU' }, // 4.△4四歩 (角道を止める)
+        enemyComment: '敵は角道を止めて四間飛車の構えじゃな。金を5八へ寄せよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 5 }, to: { r: 7, c: 4 }, code: 'KI' }, // 5.▲5八金右 (4九金が5八へ)
+        guideText: '▲５八金右！ 玉の右隣に金を配し、舟の底板を築くべし！',
+        reason: '金を5八に配備！ これにより玉の周りを金銀がガードし、舟囲いの骨格が組み上がる。',
+        enemyReply: { type: 'move', from: { r: 1, c: 1 }, to: { r: 1, c: 5 }, code: 'HI' }, // 6.△4二飛 (敵が四間飛車へ)
+        enemyComment: '敵が四間飛車に振ってきた！ 恐れず玉を6八へ退避させよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 4 }, to: { r: 7, c: 3 }, code: 'OU' }, // 7.▲6八玉 (5九玉が6八へ)
+        guideText: '玉を６八へ進め、戦火の予想される2筋から遠ざけるのじゃ！',
+        reason: '玉を中央から左へ移動！ 舟囲いの中へと乗り込む第一歩じゃ。',
+        enemyReply: { type: 'move', from: { r: 0, c: 6 }, to: { r: 1, c: 5 }, code: 'GI' }, // 8.△4二銀
+        enemyComment: '相手が陣形を整える前に、玉を7八へ収めて舟囲いを完成せよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 3 }, to: { r: 7, c: 2 }, code: 'OU' }, // 9.▲7八玉 (6八玉が7八へ)
+        guideText: '▲７八玉！ これぞ快速舟囲い！ 電撃速攻への出撃準備完了じゃ！',
+        reason: '【祝・舟囲い完成】わずか数手で玉が安全な7八へ避難完了！ ここから原始棒銀などで一気に敵陣粉砕へ突撃できるぞ！',
+        enemyReply: null,
+        enemyComment: '見事！ 赤備えの速攻に相応しき快速の舟城、堂々の落成にござる！'
+      }
+    ]
+  },
+  {
+    id: 'kakoi_ibisha_anaguma',
+    name: '本多忠勝・無傷の居飛車穴熊',
+    category: 'ibisha',
+    warlordId: 'tadakatsu',
+    difficulty: 3,
+    desc: '香車を上げて玉を最深部の隅に埋める！ 「絶対に王手がかからない」現代最強の要塞。',
+    aim: '9八香から9九玉と潜り、金銀のフタをして絶対の安全地帯を築く！',
+    feature: '【長所と短所】王手がかからないため終盤の猛攻が絶対に間に合うが、手数が多く組む途中に急襲されるリスクがある。',
+    keyTerm: '穴熊囲い',
+    moves: [
+      {
+        player: { type: 'move', from: { r: 6, c: 2 }, to: { r: 5, c: 2 }, code: 'FU' }, // 1.▲7六歩
+        guideText: '角道を開いて相手の出方を伺いつつ、穴熊の築城準備を始めるべし！',
+        reason: '居飛車の第一手。角の利きを通しつつ、将来の角交換や穴熊のスペースを確保する。',
+        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // 2.△3四歩
+        enemyComment: '相手も角道を開けてきた。まずは玉を6八へ寄せるのじゃ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 4 }, to: { r: 7, c: 3 }, code: 'OU' }, // 3.▲6八玉 (5九玉が6八へ)
+        guideText: '穴熊への親征！ 玉を６八へ進め、一気に左隅を目指す！',
+        reason: '穴熊は玉が盤の最深部（9九）へ向かう長旅。早めに玉を動かし始めるのが急所じゃ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 4 }, to: { r: 3, c: 4 }, code: 'FU' }, // 4.△5四歩
+        enemyComment: '敵は中央を突いてきた。玉をさらに7八へ進めよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 3 }, to: { r: 7, c: 2 }, code: 'OU' }, // 5.▲7八玉 (6八玉が7八へ)
+        guideText: '玉を７八へ前進！ 穴熊の入り口が視界に入ってきたぞ！',
+        reason: '着実に左隅へと玉を近づける。手数を無駄にせずサッサと潜り込ませるのが要訣じゃ。',
+        enemyReply: { type: 'move', from: { r: 1, c: 1 }, to: { r: 1, c: 4 }, code: 'HI' }, // 6.△5二飛 (敵中飛車)
+        enemyComment: '敵は中飛車で中央突破を狙っている。恐れず玉を8八へ進めよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 2 }, to: { r: 7, c: 1 }, code: 'OU' }, // 7.▲8八玉 (7八玉が8八へ)
+        guideText: '玉が８八へ到達！ いよいよ穴を掘る準備を整えるべし！',
+        reason: '玉が8八へ来たことで、次に香車を上げて9九のマスを空ける準備が整った！',
+        enemyReply: { type: 'move', from: { r: 0, c: 6 }, to: { r: 1, c: 5 }, code: 'GI' }, // 8.△4二銀
+        enemyComment: 'ここが穴熊の最重要手筋！ 香車を9八へ吊り上げよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 0 }, to: { r: 7, c: 0 }, code: 'KY' }, // 9.▲9八香 (9九香が9八へ)
+        guideText: '▲９八香！ これぞ穴熊の象徴！ 最深部の穴（9九）を空ける手筋じゃ！',
+        reason: '【穴熊の絶対手筋】香車を9八へ上げる！ これにより9九のマスが綺麗に空き、玉が完全に潜り込めるようになる！',
+        enemyReply: { type: 'move', from: { r: 1, c: 5 }, to: { r: 2, c: 4 }, code: 'GI' }, // 10.△5三銀
+        enemyComment: '敵の銀が進軍してきたが意に介さず！ 玉を穴の底へ潜らせよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 1 }, to: { r: 8, c: 0 }, code: 'OU' }, // 11.▲9九玉 (8八玉が9九へ潜入！)
+        guideText: '▲９九玉！ ついに穴の底へ潜入！ 玉が絶対の安住地へ入城したぞ！',
+        reason: '玉が盤上最も遠い9九の奥深くに埋まった！ どんな大駒もここまで直接王手をかけることはできぬ！',
+        enemyReply: { type: 'move', from: { r: 0, c: 5 }, to: { r: 1, c: 6 }, code: 'KI' }, // 12.△3二金
+        enemyComment: '仕上げじゃ！ 8八の穴の入り口を銀でガッチリ塞げ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 2 }, to: { r: 7, c: 1 }, code: 'GI' }, // 13.▲8八銀 (7九銀が8八へフタをする)
+        guideText: '▲８八銀！ 穴の入り口に銀のフタ！ 難攻不落・居飛車穴熊の落成じゃ！',
+        reason: '【祝・穴熊完成】銀でフタをして絶対要塞が完成！ 王手すら一切かからぬ「ゼット」の力で、恐れず敵陣を蹂躙せよ！',
+        enemyReply: null,
+        enemyComment: '天晴れ！ 蜻蛉切の如き無傷を誇る居飛車穴熊、天下無双の要塞にござる！'
+      }
+    ]
+  },
+
+  /* ---------------------------------------------------------
+     【振り飛車・堅城変幻】
+     --------------------------------------------------------- */
+  {
+    id: 'kakoi_mino',
+    name: '直江兼続・愛と義の本美濃囲い',
+    category: 'furibisha',
+    warlordId: 'kanetsugu',
+    difficulty: 1,
+    desc: '振り飛車愛好家の絶対基本！ 数手で金銀三枚がガッチリ組まれる横撃無敵の名城。',
+    aim: '玉を2八へ収め、銀を3八、金を4九・5八に配置して美しいスクラムを組む！',
+    feature: '【長所と短所】横からの攻めには極めて堅く手数も短いが、上からの攻めや玉のコビン（斜め）を狙われると脆い面がある。',
+    keyTerm: '美濃囲い',
+    moves: [
+      {
+        player: { type: 'move', from: { r: 6, c: 2 }, to: { r: 5, c: 2 }, code: 'FU' }, // 1.▲7六歩
+        guideText: '角道を開いて相手を牽制しつつ、振り飛車と美濃囲いを目指すべし！',
+        reason: '美濃囲いを築くための第一歩。戦場となる左側と、玉の避難所となる右側を分ける。',
+        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // 2.△3四歩
+        enemyComment: '相手も角道を開けてきた。角交換を防ぐため角道を閉ざせ！'
+      },
+      {
+        player: { type: 'move', from: { r: 6, c: 3 }, to: { r: 5, c: 3 }, code: 'FU' }, // 3.▲6六歩
+        guideText: '▲６六歩！ 角道をしっかり止め、安全に美濃囲いを築く時間を稼ぐ！',
+        reason: '四間飛車・三間飛車の要訣。角交換を拒否することで、相手からの急戦を封じる。',
+        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // 4.△8四歩
+        enemyComment: '敵は居飛車の構え。いざ、飛車を6筋へ振って合戦準備じゃ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 7 }, to: { r: 7, c: 3 }, code: 'HI' }, // 5.▲6八飛 (2八飛が6八へ)
+        guideText: '飛車を６八へ！ これで右側が完全に空き、美濃囲いを組む舞台が整った！',
+        reason: '飛車を左側へ振ることで、右側に広大なスペースが生まれ、玉が安全に避難できるようになる！',
+        enemyReply: { type: 'move', from: { r: 0, c: 2 }, to: { r: 1, c: 3 }, code: 'GI' }, // 6.△6二銀
+        enemyComment: '敵が陣形を整えてきた。いざ、玉を右側の安住地へ進軍させよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 4 }, to: { r: 7, c: 5 }, code: 'OU' }, // 7.▲4八玉 (5九玉が4八へ)
+        guideText: '▲４八玉！ 美濃の城下町へ向けて玉の避難を開始するのじゃ！',
+        reason: '「玉飛接近すべからず」！ 戦火が起きる左側から、玉を右側へと遠ざける第一歩じゃ。',
+        enemyReply: { type: 'move', from: { r: 1, c: 3 }, to: { r: 2, c: 4 }, code: 'GI' }, // 8.△5三銀
+        enemyComment: '敵が進軍してきたが慌てるでない。玉をさらに3八へ進めよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 5 }, to: { r: 7, c: 6 }, code: 'OU' }, // 9.▲3八玉 (4八玉が3八へ)
+        guideText: '玉を３八へ前進！ 美濃囲いの本丸へあと一歩じゃ！',
+        reason: '玉をさらに右へ。3八〜2八のラインは戦場から最も遠く、安全な隠れ家となる。',
+        enemyReply: { type: 'move', from: { r: 2, c: 7 }, to: { r: 3, c: 7 }, code: 'FU' }, // 10.△2四歩
+        enemyComment: '敵が歩を突いてきた。ここで玉を2八へ収めて入城を果たせ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 6 }, to: { r: 7, c: 7 }, code: 'OU' }, // 11.▲2八玉 (3八玉が2八へ入城！)
+        guideText: '▲２八玉！ 見事な入城！ ここから金銀の城壁で玉を囲い込むぞ！',
+        reason: '玉が2八の本丸へ到着！ ここから銀と金を寄せて鉄壁のスクラムを組むのじゃ。',
+        enemyReply: { type: 'move', from: { r: 0, c: 6 }, to: { r: 1, c: 6 }, code: 'GI' }, // 12.△3二銀
+        enemyComment: '敵も守りを固めている。まずは銀を3八へ引き連れよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 6 }, to: { r: 7, c: 6 }, code: 'GI' }, // 13.▲3八銀 (3九銀が3八へ)
+        guideText: '▲３八銀！ 玉の斜め前を守る銀の防壁！ 「片美濃囲い」の完成じゃ！',
+        reason: '銀が3八へ進出！ これだけでも「片美濃」と呼ばれる頑丈な城じゃが、さらに金を寄せて本美濃にするぞ！',
+        enemyReply: { type: 'move', from: { r: 0, c: 5 }, to: { r: 1, c: 4 }, code: 'KI' }, // 14.△5二金右
+        enemyComment: 'さあ仕上げじゃ！ 4九の金を5八へ寄せて鉄壁のスクラムを組め！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 5 }, to: { r: 7, c: 4 }, code: 'KI' }, // 15.▲5八金左 (4九金が5八へ)
+        guideText: '▲５八金左！ 金銀三枚が美しく連結！ 難攻不落・本美濃囲いの落成じゃ！',
+        reason: '【祝・本美濃囲い完成】銀1枚と金2枚が連結して玉を守る黄金陣形！ 横からの攻めには無類の強さを誇るぞ！',
+        enemyReply: null,
+        enemyComment: '見事！ 愛と義の心宿る本美濃囲い、完璧なる落成にござる！'
+      }
+    ]
+  },
+  {
+    id: 'kakoi_takamino',
+    name: '武田信玄・風林火山の高美濃囲い',
+    category: 'furibisha',
+    warlordId: 'masamune',
+    difficulty: 2,
+    desc: '美濃囲いから金を一段高く押し上げ、上部からの猛攻を跳ね返す実戦名城！',
+    aim: '本美濃囲いからさらに4七金と押し上げ、敵の頭上からの攻めをシャットアウトする！',
+    feature: '【長所と短所】美濃囲いの弱点である「上からの攻め」を大幅に強化。攻守のバランスに優れ、持久戦に極めて強い。',
+    keyTerm: '高美濃囲い',
+    moves: [
+      {
+        player: { type: 'move', from: { r: 6, c: 2 }, to: { r: 5, c: 2 }, code: 'FU' }, // 1.▲7六歩
+        guideText: 'まずは角道を開き、三間飛車と美濃囲いの基礎を築くのじゃ！',
+        reason: '振り飛車の基本。角の利きを通し、局面の主導権を握る。',
+        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // 2.△3四歩
+        enemyComment: '相手も角道を開けてきた。角道を止めずに7五歩と伸ばせ！'
+      },
+      {
+        player: { type: 'move', from: { r: 5, c: 2 }, to: { r: 4, c: 2 }, code: 'FU' }, // 3.▲7五歩
+        guideText: '▲７五歩！ 石田流の急所を突き、敵陣を牽制せよ！',
+        reason: '7筋を制圧し、飛車を浮き飛車にするスペースを作る一手じゃ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // 4.△8四歩
+        enemyComment: '敵が飛車先を突いてきた。いざ、飛車を7筋へ振れ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 7 }, to: { r: 7, c: 2 }, code: 'HI' }, // 5.▲7八飛 (2八飛が7八へ)
+        guideText: '▲７八飛！ 三間飛車の構え！ これで右側に美濃を組む準備完了じゃ！',
+        reason: '飛車を7筋に配備！ これで右陣が完全にフリーとなり、悠々と美濃囲いを築ける。',
+        enemyReply: { type: 'move', from: { r: 0, c: 2 }, to: { r: 1, c: 3 }, code: 'GI' }, // 6.△6二銀
+        enemyComment: '玉を右側へ避難開始！ まずは4八へ上がれ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 4 }, to: { r: 7, c: 5 }, code: 'OU' }, // 7.▲4八玉 (5九玉が4八へ)
+        guideText: '玉を４八へ進め、高美濃への長い道程を進み始めるべし！',
+        reason: '美濃囲いのルートに乗せる。焦らず一手ずつ右へ玉を運ぶ。',
+        enemyReply: { type: 'move', from: { r: 1, c: 3 }, to: { r: 2, c: 4 }, code: 'GI' }, // 8.△5三銀
+        enemyComment: '敵の銀が出てきた。構わず玉を3八へ進めよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 5 }, to: { r: 7, c: 6 }, code: 'OU' }, // 9.▲3八玉 (4八玉が3八へ)
+        guideText: '玉を３八へ前進！ 銀の支えを待つべし！',
+        reason: '美濃囲いの本陣へ向けてさらに前進。',
+        enemyReply: { type: 'move', from: { r: 2, c: 7 }, to: { r: 3, c: 7 }, code: 'FU' }, // 10.△2四歩
+        enemyComment: '玉を2八の本丸へ収めよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 6 }, to: { r: 7, c: 7 }, code: 'OU' }, // 11.▲2八玉 (3八玉が2八へ入城)
+        guideText: '▲２八玉！ 本丸へ入城！ ここから銀と金を組んでいくぞ！',
+        reason: '玉が入城完了！ ここから高美濃へ向けた金銀の配置に入る。',
+        enemyReply: { type: 'move', from: { r: 0, c: 6 }, to: { r: 1, c: 6 }, code: 'GI' }, // 12.△3二銀
+        enemyComment: '銀を3八へ引き寄せて片美濃を完成せよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 6 }, to: { r: 7, c: 6 }, code: 'GI' }, // 13.▲3八銀 (3九銀が3八へ)
+        guideText: '銀を３八へ！ 玉の盾となりて敵の斜め攻めを阻むべし！',
+        reason: '銀を玉の隣に据え、守りの要とする。',
+        enemyReply: { type: 'move', from: { r: 0, c: 5 }, to: { r: 1, c: 4 }, code: 'KI' }, // 14.△5二金右
+        enemyComment: '金を5八へ寄せてまずは本美濃囲いを築け！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 5 }, to: { r: 7, c: 4 }, code: 'KI' }, // 15.▲5八金左 (4九金が5八へ)
+        guideText: '金を５八へ寄せ、まずは基本の本美濃囲いを落成せよ！',
+        reason: '金が連結して本美濃囲いが完成！ ここから金をさらに高く押し上げるのが「高美濃」じゃ！',
+        enemyReply: { type: 'move', from: { r: 2, c: 3 }, to: { r: 3, c: 3 }, code: 'FU' }, // 16.△4四歩
+        enemyComment: 'ここが進化の刻！ 4筋の歩を突いて金が進む道を空けよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 6, c: 5 }, to: { r: 5, c: 5 }, code: 'FU' }, // 17.▲4六歩 (4七歩を突いてスペース確保)
+        guideText: '▲４六歩！ 金が高く進出するための足場（4七マス）を空けるのじゃ！',
+        reason: '【高美濃への跳躍台】歩を4六へ突くことで、5八の金が4七へスムーズに進出できるようになる！',
+        enemyReply: { type: 'move', from: { r: 3, c: 1 }, to: { r: 4, c: 1 }, code: 'FU' }, // 18.△8五歩
+        enemyComment: '敵が仕掛けてくる前に、金を4七へと堂々押し上げよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 4 }, to: { r: 6, c: 5 }, code: 'KI' }, // 19.▲4七金 (5八金が4七へ進出！)
+        guideText: '▲４七金！ 高美濃囲い、見参！ 上からの攻めをも完封する巨城の完成じゃ！',
+        reason: '【祝・高美濃囲い完成】金が一段高く4七に君臨！ 美濃囲いの横の堅さに加え、頭上からの攻めをも完全にシャットアウトする名陣じゃ！',
+        enemyReply: null,
+        enemyComment: '見事！ 動かざること山の如し、風林火山の高美濃囲い落成いたし候！'
+      }
+    ]
+  },
+  {
+    id: 'kakoi_furi_anaguma',
+    name: '前田慶次・傾奇者の振り飛車穴熊',
+    category: 'furibisha',
+    warlordId: 'keiji',
+    difficulty: 3,
+    desc: '振り飛車から玉を1一へ潜らせる！ 敵の猛攻を物ともせず大逆転を狙う最強要塞。',
+    aim: '1八香から1九玉と潜り、金銀を隙間なく詰め込んで絶対無敵の城郭を築く！',
+    feature: '【長所と短所】玉が戦場から最も遠い右隅（1九）に位置するため、敵の攻めを完全に無視して自分だけ敵陣を破れる無双の堅城じゃ。',
+    keyTerm: '穴熊囲い',
+    moves: [
+      {
+        player: { type: 'move', from: { r: 6, c: 2 }, to: { r: 5, c: 2 }, code: 'FU' }, // 1.▲7六歩
+        guideText: '天下の傾奇者、まずは豪快に角道を開けて参るぜ！',
+        reason: '振り飛車穴熊の初手。相手の出方を見つつ、飛車を振る準備をする。',
+        enemyReply: { type: 'move', from: { r: 2, c: 6 }, to: { r: 3, c: 6 }, code: 'FU' }, // 2.△3四歩
+        enemyComment: '相手も角道を開けてきた。角道を止めて守りを固めるぜ！'
+      },
+      {
+        player: { type: 'move', from: { r: 6, c: 3 }, to: { r: 5, c: 3 }, code: 'FU' }, // 3.▲6六歩
+        guideText: '▲６六歩！ 角道をしっかり止め、穴熊の築城時間を確保するぜ！',
+        reason: '角道を閉ざすことで相手の急戦を防ぎ、じっくり穴熊を組む態勢に入る。',
+        enemyReply: { type: 'move', from: { r: 2, c: 1 }, to: { r: 3, c: 1 }, code: 'FU' }, // 4.△8四歩
+        enemyComment: '敵は居飛車の構え。いざ、飛車を振るぜ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 7 }, to: { r: 7, c: 3 }, code: 'HI' }, // 5.▲6八飛 (2八飛が6八へ)
+        guideText: '飛車を６八へ！ これで右陣はすべて穴熊のための城郭用地じゃ！',
+        reason: '飛車を振って右側を完全解放！ ここから右隅の穴熊へ玉を親征させる！',
+        enemyReply: { type: 'move', from: { r: 0, c: 2 }, to: { r: 1, c: 3 }, code: 'GI' }, // 6.△6二銀
+        enemyComment: 'さあ玉の行軍じゃ！ まずは4八へ上がれ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 4 }, to: { r: 7, c: 5 }, code: 'OU' }, // 7.▲4八玉 (5九玉が4八へ)
+        guideText: '玉を４八へ！ 1筋の最深部（1九）を目指して突き進むぜ！',
+        reason: '玉を右側へ移動開始。穴熊への大行軍じゃ。',
+        enemyReply: { type: 'move', from: { r: 2, c: 3 }, to: { r: 3, c: 3 }, code: 'FU' }, // 8.△4四歩
+        enemyComment: '相手も守りを固めている。玉をさらに3八へ進めよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 5 }, to: { r: 7, c: 6 }, code: 'OU' }, // 9.▲3八玉 (4八玉が3八へ)
+        guideText: '玉を３八へ！ 穴熊の入り口が近づいてきたぜ！',
+        reason: '歩みを止めず右へ。美濃ならここで止まるが、穴熊はさらに奥へ潜る！',
+        enemyReply: { type: 'move', from: { r: 0, c: 6 }, to: { r: 1, c: 6 }, code: 'GI' }, // 10.△3二銀
+        enemyComment: '玉を2八へ進め、香車を上げる準備をせよ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 6 }, to: { r: 7, c: 7 }, code: 'OU' }, // 11.▲2八玉 (3八玉が2八へ)
+        guideText: '▲２八玉！ ここで香車を上げて最深部の穴を掘るぜ！',
+        reason: '玉が2八へ到着！ 次に1八香と上げて1九のマスを空けるのが急所じゃ！',
+        enemyReply: { type: 'move', from: { r: 0, c: 5 }, to: { r: 1, c: 4 }, code: 'KI' }, // 12.△5二金右
+        enemyComment: 'ここが穴熊の極意！ 香車を1八へ吊り上げろ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 8 }, to: { r: 7, c: 8 }, code: 'KY' }, // 13.▲1八香 (1九香が1八へ)
+        guideText: '▲１八香！ 傾奇者の穴掘り！ １九のマスを美しく開放するぜ！',
+        reason: '【振り飛車穴熊の手筋】香車を1八へ上げる！ これにより1九のマスが空き、玉が隅の底へ潜れるようになる！',
+        enemyReply: { type: 'move', from: { r: 1, c: 4 }, to: { r: 2, c: 3 }, code: 'KI' }, // 14.△4三金
+        enemyComment: '敵が陣形を整えようと構わん！ 玉を穴の底（1九）へ潜らせろ！'
+      },
+      {
+        player: { type: 'move', from: { r: 7, c: 7 }, to: { r: 8, c: 8 }, code: 'OU' }, // 15.▲1九玉 (2八玉が1九へ潜入！)
+        guideText: '▲１九玉！ 穴の最深部へ完全潜入！ これぞ傾奇者の安住の地じゃ！',
+        reason: '玉が右隅（1九）へ完全に潜り込んだ！ 戦場から最も遠い無敵のポジションじゃ！',
+        enemyReply: { type: 'move', from: { r: 1, c: 6 }, to: { r: 2, c: 6 }, code: 'GI' }, // 16.△3三銀
+        enemyComment: '仕上げじゃ！ 2八の穴の入り口を銀でガッチリ塞げ！'
+      },
+      {
+        player: { type: 'move', from: { r: 8, c: 6 }, to: { r: 7, c: 7 }, code: 'GI' }, // 17.▲2八銀 (3九銀が2八へフタをする)
+        guideText: '▲２八銀！ 穴の入り口に銀のフタ！ 振り飛車穴熊、堂々の落成じゃ！',
+        reason: '【祝・振り飛車穴熊完成】銀でフタをして無敵要塞が完成！ 玉に王手がかからぬ間に、盤上をド派手に傾き倒せ！',
+        enemyReply: null,
+        enemyComment: '大儀！ 豪快無比なる振り飛車穴熊、天下を傾ける要塞の落成じゃ！'
+      }
+    ]
+  }
+];
+
+/* =========================================================
+   二、城郭絵巻 状態管理変数
+   ========================================================= */
+let isKakoiActive = false;                    // 城郭修練中フラグ（通常オートセーブ完全除外）
+let currentKakoiCategory = 'ibisha';          // 選択中の陣営タブ ('ibisha' | 'furibisha')
+let currentKakoiCastle = null;                // 現在挑戦中の囲いオブジェクト
+let currentKakoiStepIndex = 0;                // 現在の手順ステップ番号（0から開始）
+let kakoiBoard = null;                        // 城郭専用の9×9二次元盤面
+let kakoiHands = { PLAYER: {}, AI: {} };      // 城郭専用の持ち駒
+let kakoiSelectedPos = null;                  // 選択中のマス { r, c }
+let kakoiValidMoves = [];                     // 合法移動先リスト
+let kakoiMoveHistory = [];                    // 一手戻し用スナップショット
+let kakoiClearedIds = new Set();              // 平定・伝授済みの囲いID
+let isKakoiGuideActive = true;                // 黄金指南光彩の表示フラグ
+let isKakoiAiAsking = false;                  // Gemini軍師問答通信中フラグ
+
+/* =========================================================
+   三、平定進捗 ＆ LocalStorage永続化管理
+   ========================================================= */
+function loadKakoiClearedProgress() {
+  try {
+    const raw = localStorage.getItem('shogi_kakoi_cleared');
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        kakoiClearedIds = new Set(arr);
+      }
+    }
+  } catch (e) {
+    kakoiClearedIds = new Set();
+  }
+}
+
+function saveKakoiClearedProgress(castleId) {
+  kakoiClearedIds.add(castleId);
+  try {
+    localStorage.setItem('shogi_kakoi_cleared', JSON.stringify(Array.from(kakoiClearedIds)));
+  } catch (e) {}
+  updateKakoiProgressUI();
+}
+
+function resetKakoiClearedProgress() {
+  if (!confirm('城郭囲い録の平定印（皆伝の証）を初期化して、もう一周学び直しますか？')) return;
+  playUiClickSound();
+  kakoiClearedIds.clear();
+  try {
+    localStorage.removeItem('shogi_kakoi_cleared');
+  } catch (e) {}
+  updateKakoiProgressUI();
+  renderKakoiCastleList();
+  triggerCutin('城郭囲い録の記録を初期化いたし候', false);
+}
+
+function updateKakoiProgressUI() {
+  const countEl = document.getElementById('kakoi-cleared-count-disp');
+  const barEl = document.getElementById('kakoi-progress-bar');
+  const pctEl = document.getElementById('kakoi-progress-pct-disp');
+
+  const total = KAKOI_CASTLE_DATA.length;
+  const cleared = KAKOI_CASTLE_DATA.filter(c => kakoiClearedIds.has(c.id)).length;
+  const pct = total > 0 ? Math.round((cleared / total) * 100) : 0;
+
+  if (countEl) countEl.textContent = `${cleared} / ${total} 城郭`;
+  if (barEl) barEl.style.width = `${pct}%`;
+  if (pctEl) pctEl.textContent = `${pct}% 皆伝`;
+}
+
+/* =========================================================
+   四、城郭道場モーダル・一覧制御
+   ========================================================= */
+function openKakoiShogiModal() {
+  if (typeof initAudio === 'function') initAudio();
+  playUiClickSound();
+  loadKakoiClearedProgress();
+
+  document.getElementById('kakoi-modal').style.display = 'flex';
+  document.getElementById('kakoi-select-view').style.display = 'flex';
+  document.getElementById('kakoi-play-view').style.display = 'none';
+
+  updateKakoiProgressUI();
+  switchKakoiCategoryTab(currentKakoiCategory);
+}
+
+function closeKakoiShogiModal() {
+  playUiClickSound();
+  if (isKakoiActive) {
+    isKakoiActive = false;
+  }
+  document.getElementById('kakoi-modal').style.display = 'none';
+  closeKakoiQaDialog();
+}
+
+function switchKakoiCategoryTab(cat) {
+  playUiClickSound();
+  currentKakoiCategory = cat;
+
+  const btnIbisha = document.getElementById('btn-kakoi-tab-ibisha');
+  const btnFuribisha = document.getElementById('btn-kakoi-tab-furibisha');
+  if (btnIbisha) btnIbisha.classList.toggle('active', cat === 'ibisha');
+  if (btnFuribisha) btnFuribisha.classList.toggle('active', cat === 'furibisha');
+
+  renderKakoiCastleList();
+}
+
+function renderKakoiCastleList() {
+  const listEl = document.getElementById('kakoi-castle-list');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+
+  // トップ案内：名城大綱絵巻ボタン
+  const introBanner = document.createElement('div');
+  introBanner.className = 'kakoi-intro-banner-strip';
+  introBanner.style.cssText = 'margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(255,215,0,0.12), rgba(0,0,0,0.6)); border:1px solid #ffd700; border-radius:4px; padding:4px 8px;';
+  introBanner.innerHTML = `
+    <span style="font-size:9.5px; color:#ffd700; font-weight:900;">🏯 六大名城の違いと守りの要訣絵巻</span>
+    <button class="btn-3d" onclick="showKakoiOverviewDialog()" style="font-size:8.5px; padding:2px 8px; background:#4a2c00; color:#fff7b8; border:1px solid #ffd700; border-radius:3px;">
+      紐解く
+    </button>
+  `;
+  listEl.appendChild(introBanner);
+
+  const filtered = KAKOI_CASTLE_DATA.filter(c => c.category === currentKakoiCategory);
+
+  filtered.forEach(c => {
+    const isCleared = kakoiClearedIds.has(c.id);
+    const card = document.createElement('div');
+    card.className = `kakoi-card-item ${isCleared ? 'is-cleared' : ''}`;
+    card.onclick = () => startKakoiCastle(c.id);
+
+    const wData = (typeof PLAYER_WARLORDS !== 'undefined' && PLAYER_WARLORDS[c.warlordId]) 
+      ? PLAYER_WARLORDS[c.warlordId] 
+      : { name: '名軍師', clan: '天下' };
+
+    const starsHtml = '★'.repeat(c.difficulty) + '☆'.repeat(3 - c.difficulty);
+    const stampHtml = isCleared ? `<div class="kakoi-stamp-cleared" title="普請皆伝">極</div>` : '';
+
+    card.innerHTML = `
+      <div class="kakoi-card-meta">
+        <div class="kakoi-card-title-row">
+          <span class="kakoi-card-title">${c.name}</span>
+          <span class="kakoi-card-diff">${starsHtml}</span>
+        </div>
+        <div class="kakoi-card-desc">${c.desc}</div>
+        <div class="kakoi-card-warlord-tag">🏯 築城武将: ${wData.name}（${wData.clan}）</div>
+      </div>
+      <div class="kakoi-card-right-group">
+        ${stampHtml}
+        <button class="btn-3d btn-start-hero" style="font-size:9.5px; padding:3px 8px;">普請</button>
+      </div>
+    `;
+    listEl.appendChild(card);
+  });
+}
+
+// 六大名城の全体比較と築城手引小窓
+function showKakoiOverviewDialog() {
+  playUiClickSound();
+  const speechText = `六大名城の極意。居飛車城郭は上からの攻めに強い金矢倉、快速の舟囲い、絶対堅牢の居飛車穴熊。振り飛車城郭は横からの攻めに無類の強さを誇る本美濃囲い、上部を補強した高美濃囲い、大逆転を生む振り飛車穴熊です。`;
+
+  openKakoiQaDialog({
+    title: `🏯 六大名城の違いと守りの要訣絵巻`,
+    badge: '築城大綱',
+    content: `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; background:rgba(255,215,0,0.08); padding:3px 6px; border-radius:4px; border:1px solid rgba(255,215,0,0.25);">
+        <span style="font-size:9px; color:#ffd700; font-weight:900;">📜 陣営別の名城と特徴</span>
+        <button class="btn-3d" onclick="speakKakoiAudio('${speechText.replace(/'/g, "\\'")}')" style="font-size:8.5px; padding:2px 7px; background:#4a2c00; color:#fff7b8; border:1px solid #ffd700; border-radius:3px;">
+          📢 朗読
+        </button>
+      </div>
+      <div style="font-size:9.5px; line-height:1.5; color:#fcedcb; max-height:220px; overflow-y:auto; padding-right:4px;">
+        <div style="color:#ffd700; font-weight:900; margin-bottom:3px; border-bottom:1px solid #73511f;">⚔ 居飛車（いびしゃ）陣営の名城：戦況に合わせて使い分ける！</div>
+        ・<b>徳川家康・金矢倉</b>：上からの攻めに無類の耐久力！ 相居飛車でじっくり戦う際の最高峰。<br>
+        ・<b>真田幸村・舟囲い</b>：わずか数手でサッと組める快速城！ 対振り飛車急戦で先手を取る要塞。<br>
+        ・<b>本多忠勝・居飛車穴熊</b>：香車を上げて隅に玉を潜らせる！ 王手が絶対に届かぬ現代最強の要塞。<br><br>
+        <div style="color:#ffd700; font-weight:900; margin-bottom:3px; border-bottom:1px solid #73511f;">🪭 振り飛車（ふりびしゃ）陣営の名城：横からの攻めを完封！</div>
+        ・<b>直江兼続・本美濃囲い</b>：振り飛車の代名詞！ 手数が短く横からの攻めに無敵の強さを誇る。<br>
+        ・<b>武田信玄・高美濃囲い</b>：美濃から金を高く押し上げ、弱点の上部攻めをも完封する発展城。<br>
+        ・<b>前田慶次・振り飛車穴熊</b>：振り飛車から右隅へ潜る！ 敵の猛攻を無視して敵陣を粉砕する無双城。
+      </div>
+    `
+  });
+}
+
+/* =========================================================
+   五、城郭修練プレイ進行（道場盤面制御）
+   ========================================================= */
+function startKakoiCastle(castleId) {
+  playUiClickSound();
+  const castle = KAKOI_CASTLE_DATA.find(c => c.id === castleId);
+  if (!castle) return;
+
+  currentKakoiCastle = castle;
+  currentKakoiStepIndex = 0;
+  isKakoiActive = true;
+  kakoiMoveHistory = [];
+  kakoiSelectedPos = null;
+  kakoiValidMoves = [];
+
+  // 平手初期配置の正確な構築（9×9）
+  kakoiBoard = Array.from({ length: 9 }, () => Array(9).fill(null));
+  kakoiHands = { PLAYER: {}, AI: {} };
+
+  // 上陣（敵軍）
+  kakoiBoard[0] = [
+    { code: 'KY', owner: 'AI' }, { code: 'KE', owner: 'AI' }, { code: 'GI', owner: 'AI' }, { code: 'KI', owner: 'AI' },
+    { code: 'OU', owner: 'AI' }, { code: 'KI', owner: 'AI' }, { code: 'GI', owner: 'AI' }, { code: 'KE', owner: 'AI' }, { code: 'KY', owner: 'AI' }
+  ];
+  kakoiBoard[1][1] = { code: 'HI', owner: 'AI' }; // 8二飛
+  kakoiBoard[1][7] = { code: 'KA', owner: 'AI' }; // 2二角
+  for (let c = 0; c < 9; c++) kakoiBoard[2][c] = { code: 'FU', owner: 'AI' }; // 3段目歩
+
+  // 下陣（自軍）
+  for (let c = 0; c < 9; c++) kakoiBoard[6][c] = { code: 'FU', owner: 'PLAYER' }; // 7段目歩
+  kakoiBoard[7][1] = { code: 'KA', owner: 'PLAYER' }; // 8八角
+  kakoiBoard[7][7] = { code: 'HI', owner: 'PLAYER' }; // 2八飛
+  kakoiBoard[8] = [
+    { code: 'KY', owner: 'PLAYER' }, { code: 'KE', owner: 'PLAYER' }, { code: 'GI', owner: 'PLAYER' }, { code: 'KI', owner: 'PLAYER' },
+    { code: 'OU', owner: 'PLAYER' }, { code: 'KI', owner: 'PLAYER' }, { code: 'GI', owner: 'PLAYER' }, { code: 'KE', owner: 'PLAYER' }, { code: 'KY', owner: 'PLAYER' }
+  ];
+
+  // 画面切り替え
+  document.getElementById('kakoi-select-view').style.display = 'none';
+  document.getElementById('kakoi-play-view').style.display = 'flex';
+
+  // タイトルと軍師肖像画の更新
+  const titleDisp = document.getElementById('kakoi-play-title-disp');
+  if (titleDisp) titleDisp.textContent = castle.name;
+
+  const wData = (typeof PLAYER_WARLORDS !== 'undefined' && PLAYER_WARLORDS[castle.warlordId])
+    ? PLAYER_WARLORDS[castle.warlordId]
+    : PLAYER_WARLORDS['sanada'];
+
+  const avatarBox = document.getElementById('kakoi-avatar-box');
+  if (avatarBox && typeof getWarlordPortraitHtml === 'function') {
+    avatarBox.innerHTML = getWarlordPortraitHtml(wData, false);
+  }
+
+  const stratNameTag = document.getElementById('kakoi-strategist-name-tag');
+  if (stratNameTag) {
+    stratNameTag.textContent = `軍師:${wData.strategistShort || '昌幸'}`;
+  }
+
+  // ステップ高札・UI・盤面初期化
+  updateKakoiStepUI();
+  renderKakoiBoard();
+  renderKakoiHands();
+  syncKakoiPieceScale();
+
+  triggerCutin(`【${castle.name}】の普請を開帳！`, false);
+}
+
+function updateKakoiStepUI() {
+  if (!currentKakoiCastle) return;
+
+  const totalSteps = currentKakoiCastle.moves.length;
+  const curStep = currentKakoiStepIndex + 1;
+
+  const stepBadge = document.getElementById('kakoi-step-target-badge');
+  if (stepBadge) {
+    stepBadge.textContent = `第${curStep}手 / 全${totalSteps}手`;
+  }
+
+  const stepData = currentKakoiCastle.moves[currentKakoiStepIndex];
+  if (stepData) {
+    setKakoiMemo(stepData.guideText, `【築城大綱】${currentKakoiCastle.aim}`, '普請指南');
+  }
+
+  // 次へ進むボタンの非表示保証
+  const nextBtn = document.getElementById('btn-kakoi-next-castle');
+  if (nextBtn) nextBtn.style.display = 'none';
+}
+
+function setKakoiMemo(line1, line2, statusTag = '築城指南') {
+  const l1 = document.getElementById('kakoi-memo-line1');
+  const l2 = document.getElementById('kakoi-memo-line2');
+  const st = document.getElementById('kakoi-memo-status-tag');
+  if (l1) l1.textContent = line1;
+  if (l2) l2.textContent = line2;
+  if (st) st.textContent = statusTag;
+}
+
+function syncKakoiPieceScale() {
+  const bEl = document.getElementById('kakoi-board');
+  if (!bEl) return;
+  const firstCell = bEl.querySelector('.cell');
+  if (firstCell && firstCell.clientWidth > 0) {
+    const cellSize = firstCell.clientWidth;
+    const calcFontSize = Math.max(10, Math.round(cellSize * 0.38));
+    bEl.style.setProperty('--piece-font-size', `${calcFontSize}px`);
+  }
+}
+
+/* =========================================================
+   六、城郭盤面レンダリング ＆ タップ着手
+   ========================================================= */
+function renderKakoiBoard() {
+  const boardEl = document.getElementById('kakoi-board');
+  if (!boardEl || !kakoiBoard) return;
+
+  const existingCells = boardEl.querySelectorAll('.cell');
+  const targetStep = currentKakoiCastle?.moves[currentKakoiStepIndex];
+  const targetMove = targetStep ? targetStep.player : null;
+
+  if (existingCells.length === 81) {
+    let idx = 0;
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 9; c++) {
+        const cell = existingCells[idx++];
+        cell.className = 'cell';
+        cell.innerHTML = '';
+        cell.onclick = () => onKakoiCellClick(r, c);
+
+        const piece = kakoiBoard[r][c];
+        if (piece) {
+          const pEl = document.createElement('div');
+          const isPromoted = (typeof PROMOTED_PIECES !== 'undefined' && PROMOTED_PIECES.includes(piece.code));
+          pEl.className = `piece ${piece.owner.toLowerCase()} ${isPromoted ? 'promoted' : ''}`;
+          pEl.innerHTML = typeof getPieceDisplayName === 'function' ? getPieceDisplayName(piece.code) : piece.code;
+          cell.appendChild(pEl);
+        }
+
+        // 選択中ハイライト
+        if (kakoiSelectedPos && kakoiSelectedPos.r === r && kakoiSelectedPos.c === c) {
+          cell.classList.add('selected');
+        }
+
+        // 合法移動先ハイライト
+        if (kakoiValidMoves.some(m => m.r === r && m.c === c)) {
+          if (piece) cell.classList.add('target-capture');
+          else cell.classList.add('target-move');
+        }
+
+        // 黄金指南ガイド（次に動かすべき駒と移動先）
+        if (isKakoiGuideActive && targetMove) {
+          if (targetMove.type === 'move' && targetMove.from.r === r && targetMove.from.c === c) {
+            cell.classList.add('hint-source');
+          }
+          if (targetMove.to.r === r && targetMove.to.c === c) {
+            cell.classList.add('hint-target');
+          }
+        }
+      }
+    }
+  } else {
+    boardEl.innerHTML = `
+      <div class="board-star" id="kakoi-star-1"></div>
+      <div class="board-star" id="kakoi-star-2"></div>
+      <div class="board-star" id="kakoi-star-3"></div>
+      <div class="board-star" id="kakoi-star-4"></div>
+    `;
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 9; c++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.onclick = () => onKakoiCellClick(r, c);
+
+        const piece = kakoiBoard[r][c];
+        if (piece) {
+          const pEl = document.createElement('div');
+          const isPromoted = (typeof PROMOTED_PIECES !== 'undefined' && PROMOTED_PIECES.includes(piece.code));
+          pEl.className = `piece ${piece.owner.toLowerCase()} ${isPromoted ? 'promoted' : ''}`;
+          pEl.innerHTML = typeof getPieceDisplayName === 'function' ? getPieceDisplayName(piece.code) : piece.code;
+          cell.appendChild(pEl);
+        }
+        boardEl.appendChild(cell);
+      }
+    }
+  }
+
+  syncKakoiPieceScale();
+}
+
+function renderKakoiHands() {
+  const pHandBox = document.getElementById('kakoi-player-hand');
+  const aiHandBox = document.getElementById('kakoi-enemy-hand');
+  if (pHandBox) pHandBox.innerHTML = '';
+  if (aiHandBox) aiHandBox.innerHTML = '';
+
+  const pieceOrder = ['HI', 'KA', 'KI', 'GI', 'KE', 'KY', 'FU'];
+  pieceOrder.forEach(code => {
+    const pCount = kakoiHands.PLAYER[code] || 0;
+    if (pCount > 0 && pHandBox) {
+      const pieceEl = document.createElement('div');
+      pieceEl.className = 'hand-piece player';
+      let countHtml = (pCount > 1) ? `<span class="hand-piece-count">${pCount}</span>` : '';
+      pieceEl.innerHTML = `
+        <div class="hand-piece-shape">${typeof getPieceDisplayName === 'function' ? getPieceDisplayName(code) : code}</div>
+        ${countHtml}
+      `;
+      pHandBox.appendChild(pieceEl);
+    }
+
+    const aiCount = kakoiHands.AI[code] || 0;
+    if (aiCount > 0 && aiHandBox) {
+      const pieceEl = document.createElement('div');
+      pieceEl.className = 'hand-piece ai';
+      let countHtml = (aiCount > 1) ? `<span class="hand-piece-count">${aiCount}</span>` : '';
+      pieceEl.innerHTML = `
+        <div class="hand-piece-shape">${typeof getPieceDisplayName === 'function' ? getPieceDisplayName(code) : code}</div>
+        ${countHtml}
+      `;
+      aiHandBox.appendChild(pieceEl);
+    }
+  });
+}
+
+function onKakoiCellClick(r, c) {
+  if (!isKakoiActive || !currentKakoiCastle) return;
+
+  const piece = kakoiBoard[r][c];
+
+  // 1. すでに駒を選択しており、移動先をクリックした場合
+  if (kakoiSelectedPos) {
+    if (kakoiValidMoves.some(m => m.r === r && m.c === c)) {
+      executeKakoiPlayerMove({
+        type: 'move',
+        from: { r: kakoiSelectedPos.r, c: kakoiSelectedPos.c },
+        to: { r, c },
+        code: kakoiBoard[kakoiSelectedPos.r][kakoiSelectedPos.c].code
+      });
+      kakoiSelectedPos = null;
+      kakoiValidMoves = [];
+      renderKakoiBoard();
+      return;
+    }
+  }
+
+  // 2. 自軍の駒をクリックして選択
+  if (piece && piece.owner === 'PLAYER') {
+    playUiClickSound();
+    kakoiSelectedPos = { r, c };
+    if (typeof getValidBoardMoves === 'function') {
+      kakoiValidMoves = getValidBoardMoves(r, c, 'PLAYER', kakoiBoard);
+    } else {
+      kakoiValidMoves = [];
+    }
+    renderKakoiBoard();
+    return;
+  }
+
+  // 3. 空白マス等のクリックで選択解除
+  kakoiSelectedPos = null;
+  kakoiValidMoves = [];
+  renderKakoiBoard();
+}
+
+function executeKakoiPlayerMove(moveObj) {
+  const stepData = currentKakoiCastle.moves[currentKakoiStepIndex];
+  if (!stepData) return;
+
+  const exp = stepData.player;
+
+  // 普請手順との照合
+  const isMatch = (
+    exp.type === moveObj.type &&
+    exp.from.r === moveObj.from.r &&
+    exp.from.c === moveObj.from.c &&
+    exp.to.r === moveObj.to.r &&
+    exp.to.c === moveObj.to.c
+  );
+
+  if (!isMatch) {
+    playPieceSound();
+    triggerCutin('築城の手順と異なります！ 再考されよ', false);
+    setKakoiMemo('「待たれよ！ その手も一興なれど、城郭の急所とは異なる。軍師の指南をよく見られよ。」', `【急所の教え】${stepData.guideText}`, '一手再考');
+    return;
+  }
+
+  // 正解着手の適用
+  playPieceSound();
+
+  // スナップショット退避
+  kakoiMoveHistory.push({
+    board: JSON.parse(JSON.stringify(kakoiBoard)),
+    hands: JSON.parse(JSON.stringify(kakoiHands)),
+    stepIndex: currentKakoiStepIndex
+  });
+
+  applyKakoiMoveInternal(moveObj, 'PLAYER');
+  renderKakoiBoard();
+  renderKakoiHands();
+
+  // 相手の応手がある場合
+  if (stepData.enemyReply) {
+    setKakoiMemo(stepData.enemyComment, '敵軍が定跡通りに牽制を指して参る…', '敵陣牽制');
+    setTimeout(() => {
+      playPieceSound();
+      applyKakoiMoveInternal(stepData.enemyReply, 'AI');
+      currentKakoiStepIndex++;
+      updateKakoiStepUI();
+      renderKakoiBoard();
+      renderKakoiHands();
+    }, 600);
+  } else {
+    // 最終手達成！ 落成皆伝
+    currentKakoiStepIndex++;
+    handleKakoiSuccess();
+  }
+}
+
+function applyKakoiMoveInternal(m, owner) {
+  if (m.type === 'move') {
+    const movingPiece = kakoiBoard[m.from.r][m.from.c];
+    const targetPiece = kakoiBoard[m.to.r][m.to.c];
+
+    // 駒討捕
+    if (targetPiece) {
+      let capturedCode = targetPiece.code;
+      if (typeof UNPROMOTE_MAP !== 'undefined' && UNPROMOTE_MAP[capturedCode]) {
+        capturedCode = UNPROMOTE_MAP[capturedCode];
+      }
+      kakoiHands[owner][capturedCode] = (kakoiHands[owner][capturedCode] || 0) + 1;
+    }
+
+    kakoiBoard[m.to.r][m.to.c] = movingPiece;
+    kakoiBoard[m.from.r][m.from.c] = null;
+
+    if (m.promote && typeof PROMOTE_MAP !== 'undefined' && PROMOTE_MAP[movingPiece.code]) {
+      movingPiece.code = PROMOTE_MAP[movingPiece.code];
+    }
+  } else if (m.type === 'drop') {
+    kakoiBoard[m.to.r][m.to.c] = { code: m.code, owner };
+    kakoiHands[owner][m.code] = Math.max(0, (kakoiHands[owner][m.code] || 1) - 1);
+  }
+}
+
+function handleKakoiSuccess() {
+  saveKakoiClearedProgress(currentKakoiCastle.id);
+
+  if (typeof playVictoryFanfare === 'function') playVictoryFanfare();
+  if (typeof startCelebrationFireworks === 'function') startCelebrationFireworks();
+
+  triggerCutin(`【${currentKakoiCastle.name}】完全落成！`, true);
+  setKakoiMemo(`【皆伝達成】見事なり！ ${currentKakoiCastle.name}の普請を完璧に体得いたし候！`, 'この名城を実際の合戦でも存分に築かれよ！', '落成皆伝');
+
+  const nextBtn = document.getElementById('btn-kakoi-next-castle');
+  if (nextBtn) nextBtn.style.display = 'inline-flex';
+}
+
+function undoKakoiMove() {
+  if (kakoiMoveHistory.length === 0) return;
+  playUiClickSound();
+
+  const prev = kakoiMoveHistory.pop();
+  kakoiBoard = prev.board;
+  kakoiHands = prev.hands;
+  currentKakoiStepIndex = prev.stepIndex;
+  kakoiSelectedPos = null;
+  kakoiValidMoves = [];
+
+  const nextBtn = document.getElementById('btn-kakoi-next-castle');
+  if (nextBtn) nextBtn.style.display = 'none';
+
+  updateKakoiStepUI();
+  renderKakoiBoard();
+  renderKakoiHands();
+}
+
+function restartCurrentKakoi() {
+  if (!currentKakoiCastle) return;
+  startKakoiCastle(currentKakoiCastle.id);
+}
+
+function backToKakoiList() {
+  playUiClickSound();
+  isKakoiActive = false;
+  closeKakoiQaDialog();
+  document.getElementById('kakoi-select-view').style.display = 'flex';
+  document.getElementById('kakoi-play-view').style.display = 'none';
+  renderKakoiCastleList();
+  updateKakoiProgressUI();
+}
+
+function goToNextKakoiCastle() {
+  playUiClickSound();
+  const nextBtn = document.getElementById('btn-kakoi-next-castle');
+  if (nextBtn) nextBtn.style.display = 'none';
+
+  const list = KAKOI_CASTLE_DATA.filter(c => c.category === currentKakoiCategory);
+  const curIdx = list.findIndex(c => c.id === currentKakoiCastle?.id);
+
+  if (curIdx !== -1 && curIdx + 1 < list.length) {
+    startKakoiCastle(list[curIdx + 1].id);
+  } else {
+    backToKakoiList();
+  }
+}
+
+function toggleKakoiGuide() {
+  playUiClickSound();
+  isKakoiGuideActive = !isKakoiGuideActive;
+  const btn = document.getElementById('btn-kakoi-guide-toggle');
+  if (btn) {
+    btn.textContent = isKakoiGuideActive ? '💡 指南光彩: 入' : '💡 指南光彩: 切';
+  }
+  renderKakoiBoard();
+}
+
+function toggleKakoiSpeech() {
+  playUiClickSound();
+  const l1 = document.getElementById('kakoi-memo-line1')?.textContent || '';
+  const l2 = document.getElementById('kakoi-memo-line2')?.textContent || '';
+  const speechText = `${l1} ${l2}`;
+  speakKakoiAudio(speechText);
+}
+
+// 汎用音声読み上げパイプライン（VOICEVOX先行合成・標準音声完全フォールバック両立版）
+function speakKakoiAudio(textToSpeak) {
+  if (!textToSpeak) return;
+  const plainText = textToSpeak.replace(/<[^>]+>/g, '').trim();
+  if (!plainText) return;
+
+  if (typeof initAudio === 'function') initAudio();
+
+  // ① VOICEVOXエンジン稼働確認
+  if (
+    typeof window !== 'undefined' &&
+    window.VOICEVOX_ENGINE &&
+    typeof window.VOICEVOX_ENGINE.startPipelineReading === 'function' &&
+    typeof window.VOICEVOX_ENGINE.isConnected === 'function' &&
+    window.VOICEVOX_ENGINE.isConnected()
+  ) {
+    if (typeof window.VOICEVOX_ENGINE.stopPipelineReading === 'function') {
+      window.VOICEVOX_ENGINE.stopPipelineReading();
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+
+    window.VOICEVOX_ENGINE.startPipelineReading(plainText);
+    return;
+  }
+
+  // ② Web Speech APIフォールバック
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(plainText);
+    u.lang = 'ja-JP';
+    u.rate = 1.0;
+    window.speechSynthesis.speak(u);
+  }
+}
+
+/* =========================================================
+   七、兵法手引（なぜこの手・城郭用語・軍師問答・長文朗読）
+   ========================================================= */
+
+// ①「なぜこの手？」の狙い解説を表示
+function showCurrentKakoiReason() {
+  playUiClickSound();
+  if (!currentKakoiCastle) return;
+
+  const stepData = currentKakoiCastle.moves[currentKakoiStepIndex] || currentKakoiCastle.moves[currentKakoiCastle.moves.length - 1];
+  const curStepNum = Math.min(currentKakoiStepIndex + 1, currentKakoiCastle.moves.length);
+  const reasonTxt = stepData?.reason || currentKakoiCastle.aim;
+  const featureTxt = currentKakoiCastle?.feature || '';
+  const speechTargetText = `第${curStepNum}手の狙い。${reasonTxt} ${featureTxt}`;
+
+  openKakoiQaDialog({
+    title: `💡 第${curStepNum}手【なぜこの手？】`,
+    badge: '築城の狙い',
+    content: `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; background:rgba(255,215,0,0.08); padding:3px 6px; border-radius:4px; border:1px solid rgba(255,215,0,0.25);">
+        <span style="font-size:9px; color:#ffd700; font-weight:900;">📜 この手の築城兵法・大局観</span>
+        <button class="btn-3d" onclick="speakKakoiAudio('${speechTargetText.replace(/'/g, "\\'")}')" style="font-size:8.5px; padding:2px 7px; background:#4a2c00; color:#fff7b8; border:1px solid #ffd700; border-radius:3px;">
+          📢 朗読
+        </button>
+      </div>
+      <div style="font-size:11px; line-height:1.6; color:#ffe699; margin-bottom:8px;">
+        ${reasonTxt}
+      </div>
+      <div style="font-size:9.5px; color:#d6be89; background:rgba(0,0,0,0.5); border:1px solid #73511f; border-radius:4px; padding:5px 6px; line-height:1.45;">
+        🏯 ${featureTxt}
+      </div>
+    `
+  });
+}
+
+// ②「城郭用語手引」の表示
+function showKakoiGlossary() {
+  playUiClickSound();
+  const termKey = currentKakoiCastle?.keyTerm || '囲い';
+  const glossary = KAKOI_GLOSSARY_DICT[termKey] || KAKOI_GLOSSARY_DICT['囲い'];
+
+  let otherButtonsHtml = '';
+  Object.keys(KAKOI_GLOSSARY_DICT).forEach(k => {
+    if (k !== termKey) {
+      otherButtonsHtml += `<button class="btn-3d" onclick="switchKakoiGlossary('${k}')" style="font-size:8px; padding:2px 5px; margin:2px; border-radius:3px; background:#241105; color:#d6be89; border:0.8px solid #73511f;">${k}</button>`;
+    }
+  });
+
+  const speechTargetText = `${glossary.term}。${glossary.summary}。${glossary.detail}`;
+
+  openKakoiQaDialog({
+    title: `📜 城郭手引：${glossary.term}`,
+    badge: '名城の極意',
+    content: `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; background:rgba(255,215,0,0.08); padding:3px 6px; border-radius:4px; border:1px solid rgba(255,215,0,0.25);">
+        <span style="font-size:9px; color:#ffd700; font-weight:900;">📜 用語の要約と解説</span>
+        <button id="kakoi-glossary-speech-btn" class="btn-3d" onclick="speakKakoiAudio('${speechTargetText.replace(/'/g, "\\'")}')" style="font-size:8.5px; padding:2px 7px; background:#4a2c00; color:#fff7b8; border:1px solid #ffd700; border-radius:3px;">
+          📢 朗読
+        </button>
+      </div>
+      <div id="kakoi-glossary-content-slot">
+        <div style="font-size:11.5px; font-weight:900; color:#ffd700; margin-bottom:4px;">
+          ${glossary.summary}
+        </div>
+        <div style="font-size:9.5px; line-height:1.55; color:#fcedcb; margin-bottom:8px;">
+          ${glossary.detail}
+        </div>
+      </div>
+      <div style="margin-top:6px; border-top:1px dashed rgba(255,215,0,0.3); padding-top:4px;">
+        <div style="font-size:8px; color:#ffd700; font-weight:900; margin-bottom:3px;">他なる城郭用語を紐解く：</div>
+        <div style="display:flex; flex-wrap:wrap; gap:2px;">
+          ${otherButtonsHtml}
+        </div>
+      </div>
+    `
+  });
+}
+
+function switchKakoiGlossary(termKey) {
+  playUiClickSound();
+  const glossary = KAKOI_GLOSSARY_DICT[termKey];
+  if (!glossary) return;
+
+  const slot = document.getElementById('kakoi-glossary-content-slot');
+  if (slot) {
+    slot.innerHTML = `
+      <div style="font-size:11.5px; font-weight:900; color:#ffd700; margin-bottom:4px;">
+        ${glossary.term}：${glossary.summary}
+      </div>
+      <div style="font-size:9.5px; line-height:1.55; color:#fcedcb; margin-bottom:8px;">
+        ${glossary.detail}
+      </div>
+    `;
+  }
+
+  const speechBtn = document.getElementById('kakoi-glossary-speech-btn');
+  if (speechBtn) {
+    const speechTargetText = `${glossary.term}。${glossary.summary}。${glossary.detail}`;
+    speechBtn.setAttribute('onclick', `speakKakoiAudio('${speechTargetText.replace(/'/g, "\\'")}')`);
+  }
+}
+
+// ③「軍師に問答（Gemini AI相談）」の表示
+function openKakoiAiAskDialog() {
+  playUiClickSound();
+  const castleName = currentKakoiCastle ? currentKakoiCastle.name : '囲い';
+
+  const quickQuestions = [
+    `この手は何を狙っていますか？`,
+    `${castleName}はどういう城郭ですか？`,
+    `この囲いの弱点は何ですか？`,
+    `相性の良い戦法は何ですか？`
+  ];
+
+  let quickBtnsHtml = quickQuestions.map(q => `
+    <button class="btn-3d" onclick="runKakoiAiAsk('${q.replace(/'/g, "\\'")}')" style="font-size:8.5px; padding:3px 6px; text-align:left; border-radius:3px; background:#1f3a57; color:#dcf0ff; border:1px solid #4da6ff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+      💬 ${q}
+    </button>
+  `).join('');
+
+  openKakoiQaDialog({
+    title: `🪭 軍師築城問答（Gemini AI相談室）`,
+    badge: '軍師謁見',
+    content: `
+      <div style="font-size:9.5px; color:#fcedcb; margin-bottom:6px; line-height:1.4;">
+        城郭の普請や局面で疑問に思うことを、専属軍師に直接お尋ねくだされ。
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-bottom:6px;">
+        ${quickBtnsHtml}
+      </div>
+      <div style="display:flex; gap:4px; margin-bottom:6px;">
+        <input type="text" id="kakoi-qa-input" placeholder="自由に入力（例: なんで香車を上げるの？）" style="flex:1; height:26px; background:#0c0502; border:1.2px solid #ffd700; border-radius:3px; color:#fff8e7; font-size:9.5px; padding:2px 6px; outline:none;" onkeydown="if(event.key==='Enter') runKakoiAiAsk();">
+        <button class="btn-3d btn-start-hero" onclick="runKakoiAiAsk()" style="font-size:9.5px; padding:0 8px; height:26px; white-space:nowrap;">問う</button>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; background:rgba(0,0,0,0.4); padding:2px 6px; border-radius:3px;">
+        <span style="font-size:9px; color:#ffd700; font-weight:900;">🪭 軍師の返答</span>
+        <button id="kakoi-qa-speech-btn" class="btn-3d" style="display:none; font-size:8.5px; padding:2px 7px; background:#4a2c00; color:#fff7b8; border:1px solid #ffd700; border-radius:3px;">
+          📢 朗読
+        </button>
+      </div>
+      <div id="kakoi-qa-response-box" style="min-height:48px; max-height:140px; overflow-y:auto; background:rgba(0,0,0,0.6); border:1.1px solid #73511f; border-radius:4px; padding:6px; font-size:9.5px; line-height:1.55; color:#ffe699;">
+        軍師が主君のご下問をお待ち申し上げております。
+      </div>
+    `
+  });
+}
+
+// Gemini API送信 または オフラインフォールバック実行
+async function runKakoiAiAsk(customQuestion) {
+  if (isKakoiAiAsking) return;
+  const inputEl = document.getElementById('kakoi-qa-input');
+  const question = customQuestion || (inputEl ? inputEl.value.trim() : '');
+  if (!question) return;
+
+  const respBox = document.getElementById('kakoi-qa-response-box');
+  const speechBtn = document.getElementById('kakoi-qa-speech-btn');
+  if (speechBtn) speechBtn.style.display = 'none';
+
+  if (respBox) {
+    respBox.innerHTML = '🪭 軍師が兵法書を紐解き、思案中にて候…（少々お待ちを）';
+  }
+
+  isKakoiAiAsking = true;
+  playUiClickSound();
+
+  const apiKey = localStorage.getItem('shogi_gemini_api_key');
+  const castle = currentKakoiCastle;
+  const curStep = castle?.moves[currentKakoiStepIndex];
+  const curStepNum = currentKakoiStepIndex + 1;
+
+  // APIキーがない場合、またはオフライン環境時は内蔵フォールバック解説を即時返答
+  if (!apiKey) {
+    setTimeout(() => {
+      let fallbackText = `「主君、よいご下問にござる！ ${castle?.name || 'この城郭'}の第${curStepNum}手は、【${curStep?.reason || castle?.aim || '陣形の防壁強化'}】を狙う普請の要訣。<br><br>${castle?.feature || ''}<br><br>玉将を戦火から遠ざけ、金銀でしっかりと守りを固めてから攻めるのが天下布武の基本にござるぞ！」`;
+      if (respBox) {
+        respBox.innerHTML = fallbackText;
+      }
+      if (speechBtn) {
+        speechBtn.style.display = 'inline-flex';
+        speechBtn.onclick = () => speakKakoiAudio(fallbackText);
+      }
+      isKakoiAiAsking = false;
+    }, 400);
+    return;
+  }
+
+  // Gemini API呼び出し（規定モデル: 第1優先 gemini-3.5-flash-lite, 第2優先 gemini-flash-lite-latest）
+  const systemPrompt = `あなたは安土桃山時代の戦国軍師です。将棋初心者である主君に対し、現在修練中の将棋の囲い（城郭・守りの陣形）について分かりやすく、戦国風の威厳と親しみのある口調（「〜にござる」「〜じゃ」等）で教えてください。
+現在の城郭: ${castle?.name || '囲い'}
+手番ステップ: 第${curStepNum}手
+現在の手の狙い: ${curStep?.reason || castle?.aim || '玉の保護'}
+城郭の特徴と弱点: ${castle?.feature || '金銀による守備'}
+質問者への回答条件:
+1. 専門用語は必ず平易に噛み砕くこと。
+2. 200文字以内で要点をズバッと親切に解説すること。`;
+
+  const payload = {
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { text: `${systemPrompt}\n\n主君からの質問: ${question}` }
+        ]
+      }
+    ],
+    generationConfig: {
+      temperature: 0.5,
+      maxOutputTokens: 250
+    }
+  };
+
+  const models = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
+  let answer = '';
+
+  for (const m of models) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (txt) {
+        answer = txt.trim();
+        break;
+      }
+    } catch (err) {}
+  }
+
+  if (!answer) {
+    answer = `「主君、ただいま伝令の狼煙が途切れ申し候。されど築城の理は明快！ この手は【${curStep?.reason || castle?.aim}】を狙う城郭の急所。迷わず堅城を築かれよ！」`;
+  }
+
+  if (respBox) {
+    respBox.innerHTML = answer.replace(/\n/g, '<br>');
+  }
+  if (speechBtn) {
+    speechBtn.style.display = 'inline-flex';
+    speechBtn.onclick = () => speakKakoiAudio(answer);
+  }
+  isKakoiAiAsking = false;
+}
+
+// 共通問答ダイアログ（モーダル内小窓）
+function openKakoiQaDialog(opt) {
+  let dialog = document.getElementById('kakoi-qa-dialog');
+  if (!dialog) {
+    dialog = document.createElement('div');
+    dialog.id = 'kakoi-qa-dialog';
+    dialog.style.position = 'fixed';
+    dialog.style.inset = '0';
+    dialog.style.background = 'rgba(0,0,0,0.85)';
+    dialog.style.display = 'flex';
+    dialog.style.alignItems = 'center';
+    dialog.style.justifyContent = 'center';
+    dialog.style.zIndex = '3600';
+    dialog.style.padding = '10px';
+    document.body.appendChild(dialog);
+  }
+
+  dialog.innerHTML = `
+    <div class="modal-content" style="width:min(94vw, 440px); background:radial-gradient(circle at center, #2e1408 0%, #0d0401 100%); border:1.8px solid #ffd700; border-radius:6px; padding:10px; box-shadow:0 8px 30px rgba(0,0,0,0.98); display:flex; flex-direction:column; gap:6px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1.3px solid #b88a32; padding-bottom:4px;">
+        <div style="font-family:var(--font-kaisho); font-size:12px; font-weight:900; color:#ffd700;">${opt.title}</div>
+        <span style="font-size:8px; font-weight:900; color:#1a0800; background:linear-gradient(135deg,#fff7b8,#ffd700); padding:1px 5px; border-radius:2px;">${opt.badge || '築城指南'}</span>
+      </div>
+      <div style="margin:4px 0;">
+        ${opt.content}
+      </div>
+      <div style="display:flex; justify-content:flex-end; border-top:1px dashed rgba(255,215,0,0.3); padding-top:6px; margin-top:2px;">
+        <button class="btn-3d modal-close-btn" onclick="closeKakoiQaDialog()" style="font-size:9.5px; padding:4px 14px;">閉じる</button>
+      </div>
+    </div>
+  `;
+  dialog.style.display = 'flex';
+}
+
+function closeKakoiQaDialog() {
+  const dialog = document.getElementById('kakoi-qa-dialog');
+  if (dialog) dialog.style.display = 'none';
+
+  // VOICEVOX先行合成パイプライン音声の完全停止
+  if (
+    typeof window !== 'undefined' &&
+    window.VOICEVOX_ENGINE &&
+    typeof window.VOICEVOX_ENGINE.stopPipelineReading === 'function'
+  ) {
+    window.VOICEVOX_ENGINE.stopPipelineReading();
+  }
+
+  // Web Speech API 音声の完全停止
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+}
