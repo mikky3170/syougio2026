@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.28] システム統括・名盤換装・合戦絵巻グラフ・軍令帳保存・起動シーケンス統合モジュール
+// [稼働Ver 作業版 Rev.29] 天下統一・戦法絵巻（オートセーブ除外ガード・マス実寸同期・軍令帳バックアップ統合）版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -40,6 +40,7 @@ function cycleBoardTheme() {
   renderBoard();
   if (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) renderTsumeBoard();
   if (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) renderEditorBoard();
+  if (typeof isSenpoActive !== 'undefined' && isSenpoActive) renderSenpoBoard();
   triggerCutin(`名盤換装：【${theme.name}】`, false);
 }
 
@@ -58,7 +59,7 @@ function getKomaMarkHtml(isSente, sizeType = 'normal') {
    【盤面マス実寸・駒文字スケーリング完全同期エンジン】
    ========================================================= */
 function syncBoardPieceScale() {
-  const boardIds = ['board', 'tsume-board', 'editor-board'];
+  const boardIds = ['board', 'tsume-board', 'editor-board', 'senpo-board'];
   boardIds.forEach(id => {
     const bEl = document.getElementById(id);
     if (!bEl) return;
@@ -1718,7 +1719,7 @@ function drawTerritoryChart() {
    【オートセーブ（一手ごと自動退避） ＆ 陣中復帰の儀】
    ========================================================= */
 function saveAutoSaveState() {
-  if (isGameOver || isReviewingPast() || isExhibitionActive || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive)) return;
+  if (isGameOver || isReviewingPast() || isExhibitionActive || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive)) return;
   if (getMoveCount() === 0) return;
 
   try {
@@ -1743,7 +1744,7 @@ function saveAutoSaveState() {
 }
 
 function manualSaveBattleState() {
-  if (isGameOver || isReviewingPast() || isExhibitionActive || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive)) return;
+  if (isGameOver || isReviewingPast() || isExhibitionActive || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive)) return;
   if (getMoveCount() === 0) {
     triggerCutin('初手を指してから保存されよ', false);
     return;
@@ -1823,6 +1824,7 @@ function confirmResumeBattle() {
     isExhibitionActive = false;
     if (typeof isTsumeShogiActive !== 'undefined') isTsumeShogiActive = false;
     if (typeof isTsumeEditorActive !== 'undefined') isTsumeEditorActive = false;
+    if (typeof isSenpoActive !== 'undefined') isSenpoActive = false;
 
     setPlayerWarlord(currentMyWarlordId);
     selectConquestProvince(currentAiLevel);
@@ -1873,6 +1875,7 @@ function generateFullBackupObject() {
       tsumeCleared: JSON.parse(localStorage.getItem('shogi_tsumeshogi_cleared') || '[]'),
       tsumeCustomProblems: JSON.parse(localStorage.getItem('shogi_tsumeshogi_custom_problems') || '[]'),
       tsumeSourceHistory: JSON.parse(localStorage.getItem('shogi_tsumeshogi_source_history') || '[]'),
+      senpoCleared: JSON.parse(localStorage.getItem('shogi_senpo_cleared') || '[]'),
       myWarlord: localStorage.getItem('shogi_my_warlord') || 'sanada',
       boardTheme: localStorage.getItem('shogi_board_theme') || 'kaya',
       voicevoxRoles: JSON.parse(localStorage.getItem('shogi_voicevox_roles') || '{}'),
@@ -1950,6 +1953,10 @@ function restoreFromBackupObject(backupObj) {
     if (Array.isArray(d.tsumeSourceHistory)) {
       localStorage.setItem('shogi_tsumeshogi_source_history', JSON.stringify(d.tsumeSourceHistory));
     }
+    if (Array.isArray(d.senpoCleared)) {
+      localStorage.setItem('shogi_senpo_cleared', JSON.stringify(d.senpoCleared));
+      if (typeof loadSenpoClearedProgress === 'function') loadSenpoClearedProgress();
+    }
     if (d.myWarlord) {
       localStorage.setItem('shogi_my_warlord', d.myWarlord);
     }
@@ -1976,6 +1983,8 @@ function restoreFromBackupObject(backupObj) {
     if (typeof updateTsumeProgressUI === 'function') updateTsumeProgressUI();
     if (typeof populateTsumeSourceSelect === 'function') populateTsumeSourceSelect();
     if (typeof renderTsumeProblemList === 'function') renderTsumeProblemList();
+    if (typeof updateSenpoProgressUI === 'function') updateSenpoProgressUI();
+    if (typeof renderSenpoTacticsList === 'function') renderSenpoTacticsList();
 
     triggerCutin('御意！ 軍令帳の継承が完了いたし候！', true);
   } catch (err) {
@@ -2178,7 +2187,7 @@ window.addEventListener('storage', function(e) {
     try {
       clearedProvinces = JSON.parse(e.newValue || '[]').filter(lvl => lvl <= 10);
       updateConquestMapUI();
-      if (!isExhibitionActive && !isGameOver && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive)) {
+      if (!isExhibitionActive && !isGameOver && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive)) {
         updateTroopsAndSituation();
       }
     } catch (err) {}
@@ -2192,6 +2201,10 @@ window.addEventListener('storage', function(e) {
     if (typeof loadTsumeCustomProblems === 'function') loadTsumeCustomProblems();
     if (typeof updateTsumeProgressUI === 'function') updateTsumeProgressUI();
     if (typeof renderTsumeProblemList === 'function') renderTsumeProblemList();
+  } else if (e.key === 'shogi_senpo_cleared') {
+    if (typeof loadSenpoClearedProgress === 'function') loadSenpoClearedProgress();
+    if (typeof updateSenpoProgressUI === 'function') updateSenpoProgressUI();
+    if (typeof renderSenpoTacticsList === 'function') renderSenpoTacticsList();
   }
 });
 
@@ -2211,6 +2224,7 @@ setPlayerWarlord(currentMyWarlordId);
 initVoicevoxConnectionCheck();
 if (typeof loadTsumeClearedProgress === 'function') loadTsumeClearedProgress();
 if (typeof loadTsumeCustomProblems === 'function') loadTsumeCustomProblems();
+if (typeof loadSenpoClearedProgress === 'function') loadSenpoClearedProgress();
 
 if (typeof renderAppVersionUI === 'function') {
   renderAppVersionUI();
