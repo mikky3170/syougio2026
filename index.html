@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.17] 天下統一・戦法絵巻（其の弐ポータル開講・専用モーダル・スクリプト読込）完全統合版 -->
+<!-- [稼働Ver 作業版 Rev.20] 指南書「其の弐：兵法」城郭囲い録道場開放 ＆ #kakoi-modal 配備 ＆ kakoi_shogi.js読込版 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -661,7 +661,7 @@
   </div>
 </div>
 
-<!-- 指南モーダル（本文領域100%解放・音声設定ポップアップ分離版） -->
+<!-- 指南モーダル（本文領域100%解放・序盤/中盤/終盤完全整流化版） -->
 <div id="guide-modal" class="modal-overlay" style="display: none;">
   <div class="modal-content guide-modal-box">
     <div class="guide-modal-header">
@@ -758,71 +758,117 @@
         <div id="guide-changelog-slot"></div>
       </div>
 
+      <!-- 其の弐：兵法（序盤・中盤・終盤の完全整流化 ＆ 六大戦法囲い相性絵巻） -->
       <div class="guide-pane" id="guide-pane-2">
-        <!-- 兵法修練所（道場）統合カード -->
-        <div class="guide-card-box beginner-highlight-box tsume-guide-entry-card" id="guide-card-training-hub">
-          <div class="guide-card-header-row">
-            <h4>🏯 兵法修練所（軍学道場）</h4>
-            <span class="changelog-current-badge">修練の刻</span>
-          </div>
-          実戦で敵将の首級を確実に挙げるための軍事演習場にござる。詰将棋を極め、戦法を学び、最短の手数で本陣を攻略されよ！<br><br>
-          
-          <!-- ① 詰将棋 虎の巻エントリ -->
-          <div class="tsume-portal-box">
-            <div class="tsume-portal-title">⚜ 其の壱：乾坤一擲・詰将棋 虎の巻（実戦名手筋）</div>
-            <div class="tsume-rule-summary-list">
-              ・<b class="kw-gold">王手連続の掟</b>：すべての一手で王手をかけ続けよ（王手以外の着手は無念の失敗）。<br>
-              ・<b class="kw-gold">最短手数の極意</b>：規定手数（1手・3手・5手）以内で敵玉を完全に討ち取るべし。<br>
-              ・<b class="kw-gold">軍師進言・詳細兵法解説</b>：迷ったときは専属軍師の助言（ヒント）や討ち取り後の詳細兵法を仰がれよ（音声朗読付き）。
-            </div>
-            <button class="btn-3d btn-start-hero btn-open-tsume-modal" onclick="openTsumeShogiModal()">📜 詰将棋 虎の巻を開く（修練開始）</button>
-          </div>
-
-          <!-- ② 戦法絵巻道場ポータルカード（開講） -->
-          <div class="tsume-portal-box" style="margin-top:6px;">
-            <div class="tsume-portal-title">🏯 其の弐：天下一統・戦法絵巻（王道・奇襲定跡）</div>
-            <div class="tsume-rule-summary-list">
-              ・<b class="kw-gold">定跡急所の体得</b>：棒銀、早繰り銀、四間飛車など、武将の気風に合わせた王道戦法を指南。<br>
-              ・<b class="kw-gold">黄金指南光彩</b>：次に指すべき急所の手順と狙いを専属軍師が盤上で光彩指南。<br>
-              ・<b class="kw-gold">皆伝の極印</b>：定跡の急所を完全に撃ち抜くことで、朱色花押「極」が刻印されます。
-            </div>
-            <button class="btn-3d btn-start-hero btn-open-tsume-modal" onclick="openSenpoShogiModal()">📜 戦法絵巻道場へ入門（修練開始）</button>
-          </div>
-
-          <!-- ③ 城郭囲い録スロット（近日開講） -->
-          <div class="tsume-portal-slot-disabled" style="margin-top:6px;">
-            <div class="tsume-slot-header">
-              <span class="tsume-slot-name">🛡 其の参：難攻不落・城郭囲い録（美濃・穴熊・矢倉囲い等）</span>
-              <span class="tsume-slot-badge">近日開講</span>
-            </div>
-            <div class="tsume-slot-desc">本陣玉将を鉄壁に守り抜く名城の陣形と、その急所・崩し方を学ぶ修練場。</div>
-          </div>
-        </div>
-
+        
+        <!-- ==========================================
+             壱、序盤の兵法（布陣・六大戦法・囲いの極意）
+             ========================================== -->
         <div class="guide-card-box" id="guide-card-tactics-1">
           <div class="guide-card-header-row">
-            <h4>🛡 一、序盤の心得「玉飛接近すべからず」</h4>
+            <h4>🛡 壱、序盤の心得「玉飛接近すべからず」</h4>
             <button class="card-speech-btn btn-3d" onclick="toggleCardSpeech('guide-card-tactics-1')">🔊 朗読</button>
           </div>
-          ・戦火の起こる場所へ玉を置くことなかれ。まずは玉を<span class="kw-blue">「美濃囲い」</span>や<span class="kw-blue">「矢倉囲い」</span>などの堅牢な陣形へと囲うべし。<br>
-          ・<span class="kw-gold">飛車・角行</span>の大駒の射程を確保するため、歩を突いて道を開き、盤上を制圧するべし。
+          ・戦火の起こる場所へ玉を置くことなかれ。まずは玉を自陣の安全な場所へ遠ざけ、金銀で堅牢に囲うべし。<br>
+          ・<span class="kw-gold">飛車・角行</span>の大駒の射程を確保するため、歩を突いて道を開き、盤上全域に睨みを利かせるのじゃ！
         </div>
+
+        <!-- 六大戦法の違い・使い分け・囲い（守り）の相性絵巻 -->
+        <div class="guide-card-box beginner-highlight-box" id="guide-card-senpo-summary">
+          <div class="guide-card-header-row">
+            <h4>📜 六大戦法の極意と囲い（守り）の相性絵巻</h4>
+            <button class="card-speech-btn btn-3d" onclick="toggleCardSpeech('guide-card-senpo-summary')">🔊 朗読</button>
+          </div>
+          戦況や好みに応じて戦法を使い分け、相性の良い囲い（お城）と組み合わせるのが必勝の極意にござる！<br><br>
+
+          <div style="font-size:10px; font-weight:900; color:#ffd700; margin-bottom:4px; border-bottom:1px solid #73511f; padding-bottom:2px;">
+            ⚔ 居飛車（いびしゃ）陣営：飛車を元の右側に据えて真っ向勝負！
+          </div>
+          <div style="font-size:9.5px; line-height:1.55; color:#fcedcb; margin-bottom:8px;">
+            ・<b class="kw-gold">真田の赤備え・原始棒銀</b>：歩と銀が2筋を一直線に電撃強襲！ 相手が角道を止めてじっくり組む時に最速突破。相性の良い囲いは素早く組める<b class="kw-blue">「カニ囲い」「舟囲い」</b>。<br>
+            ・<b class="kw-gold">本多忠勝・早繰り銀</b>：銀を中央からジグザグと電光石火で繰り出す機動戦。相手が矢倉などを組む前に急襲。相性の良い囲いはバランス重視の<b class="kw-blue">「中住まい」「カニ囲い」</b>。<br>
+            ・<b class="kw-gold">伊達政宗・相掛かり</b>：互いに飛車先を突き合い歩を交換する激闘の空中戦。相手も居飛車の時に選ぶ。相性の良い囲いは玉を中央に据える<b class="kw-blue">「中住まい」</b>。
+          </div>
+
+          <div style="font-size:10px; font-weight:900; color:#ffd700; margin-bottom:4px; border-bottom:1px solid #73511f; padding-bottom:2px;">
+            🪭 振り飛車（ふりびしゃ）陣営：飛車を左側へ振って鉄壁迎撃！
+          </div>
+          <div style="font-size:9.5px; line-height:1.55; color:#fcedcb; margin-bottom:6px;">
+            ・<b class="kw-gold">直江兼続・四間飛車</b>：飛車を左から4番目（6筋）に振り、角道を閉じて受ける万能陣。相性の良い囲いは振り飛車の代名詞<b class="kw-crimson">「美濃囲い（相性100点）」</b>！<br>
+            ・<b class="kw-gold">前田慶次・ゴキゲン中飛車</b>：角道を開けたまま飛車を中央（5筋）へ据える現代超攻撃陣。相手がのんびり構えた時に中央突破。相性の良い囲いは快速の<b class="kw-crimson">「片美濃囲い」「美濃囲い」</b>。<br>
+            ・<b class="kw-gold">武田信玄・三間飛車</b>：飛車を左から3番目（7筋）に振る石田流。軽快な捌きで敵を翻弄。相性の良い囲いは上からの攻めにも強い<b class="kw-crimson">「美濃囲い」「高美濃囲い」</b>。
+          </div>
+        </div>
+
+        <!-- 【実践道場①】：天下統一・戦法絵巻道場ポータルカード -->
+        <div class="guide-card-box tsume-guide-entry-card" id="guide-card-senpo-entry">
+          <div class="guide-card-header-row">
+            <h4>🏯【実践道場】天下統一・戦法絵巻（定跡修練所）</h4>
+            <span class="changelog-current-badge">序盤を鍛える</span>
+          </div>
+          王道六大戦法の定跡手順を、専属軍師の指南と黄金光彩で体得する実践道場じゃ！<br><br>
+          <div class="tsume-rule-summary-list">
+            ・<b class="kw-gold">定跡急所の体得</b>：棒銀、早繰り銀、四間飛車など、武将の気風に合わせた王道戦法を一手ずつ修練。<br>
+            ・<b class="kw-gold">黄金指南光彩</b>：次に指すべき急所の手順と狙いを盤上で美しく光彩表示。<br>
+            ・<b class="kw-gold">兵法手引小判札</b>：なぜこの手？ 用語解説、Gemini軍師問答で疑問を即座に解決（朗読付き）。
+          </div>
+          <button class="btn-3d btn-start-hero btn-open-tsume-modal" onclick="openSenpoShogiModal()">📜 戦法絵巻道場へ入門（修練開始）</button>
+        </div>
+
+        <!-- 【実践道場②】：難攻不落・城郭囲い録ポータルカード -->
+        <div class="guide-card-box tsume-guide-entry-card" id="guide-card-kakoi-entry">
+          <div class="guide-card-header-row">
+            <h4>🛡【実践道場】難攻不落・城郭囲い録（名城築城所）</h4>
+            <span class="changelog-current-badge">守りを鍛える</span>
+          </div>
+          本陣玉将を鉄壁に守り抜く六大名城の築城手順を、専属軍師の指南と黄金光彩で体得する道場じゃ！<br><br>
+          <div class="tsume-rule-summary-list">
+            ・<b class="kw-gold">六大名城の普請</b>：金矢倉、舟囲い、居飛車穴熊、本美濃囲い、高美濃囲い、振り飛車穴熊の手順を一手ずつ体得。<br>
+            ・<b class="kw-gold">黄金指南光彩</b>：次に動かすべき金銀や玉将の進路と配置マスを盤上で美しく光彩表示。<br>
+            ・<b class="kw-gold">築城手引小判札</b>：なぜこの手？ 城郭用語、Gemini軍師問答で築城の要訣を即座に解決（朗読付き）。
+          </div>
+          <button class="btn-3d btn-start-hero btn-open-tsume-modal" onclick="openKakoiShogiModal()">📜 城郭囲い録道場へ入門（普請開始）</button>
+        </div>
+
+        <!-- ==========================================
+             弐、中盤の兵法（攻防の機微と大局観）
+             ========================================== -->
         <div class="guide-card-box" id="guide-card-tactics-2">
           <div class="guide-card-header-row">
-            <h4>⚔ 二、中盤の心得「拠点を制し、連携を重んず」</h4>
+            <h4>⚔ 弐、中盤の心得「拠点を制し、連携を重んず」</h4>
             <button class="card-speech-btn btn-3d" onclick="toggleCardSpeech('guide-card-tactics-2')">🔊 朗読</button>
           </div>
           ・「銀は千鳥に歩け」。歩の頭を銀で叩き、敵陣の急所へ<span class="kw-green">拠点の歩</span>を打ち込め。<br>
           ・守りのない<span class="kw-crimson">「浮き駒」</span>は格好の標的。駒同士の守りの利き（紐付き）を保ち、敵の守りの要である金銀を狙い撃て。
         </div>
+
+        <!-- ==========================================
+             参、終盤の兵法（玉を討ち取る寄せと詰み）
+             ========================================== -->
         <div class="guide-card-box" id="guide-card-tactics-3">
           <div class="guide-card-header-row">
-            <h4>👑 三、終盤の心得「一手勝ちの美学・玉を包む寄せ」</h4>
+            <h4>👑 参、終盤の心得「一手勝ちの美学・玉を包む寄せ」</h4>
             <button class="card-speech-btn btn-3d" onclick="toggleCardSpeech('guide-card-tactics-3')">🔊 朗読</button>
           </div>
           ・終盤は「駒の損得より速度」。自玉が詰まないか見極め、一手早く敵玉に<span class="kw-crimson">詰めろ・王手</span>をかけよ。<br>
           ・敵玉は一方向から追うと逃げ延びる。<span class="kw-gold">「玉は包むように寄せよ」</span>。両脇と退路を桂馬・香車・持ち駒で塞ぎ、退路を断つべし。
         </div>
+
+        <!-- 【実践道場③】：詰将棋・虎の巻道場ポータルカード -->
+        <div class="guide-card-box tsume-guide-entry-card" id="guide-card-tsume-entry">
+          <div class="guide-card-header-row">
+            <h4>🐯【実践道場】乾坤一擲・詰将棋 虎の巻（実戦問題集）</h4>
+            <span class="changelog-current-badge">終盤を鍛える</span>
+          </div>
+          敵将の首級を確実に挙げるための一手・三手・五手詰めの実戦問題集じゃ！<br><br>
+          <div class="tsume-rule-summary-list">
+            ・<b class="kw-gold">王手連続の掟</b>：すべての一手で王手をかけ続けよ（王手以外の着手は無念の失敗）。<br>
+            ・<b class="kw-gold">最短手数の極意</b>：規定手数以内で敵玉を完全に討ち取るべし。<br>
+            ・<b class="kw-gold">軍師進言・詳細兵法解説</b>：迷ったときは専属軍師の助言（ヒント）や討ち取り後の詳細兵法を仰がれよ（音声朗読付き）。
+          </div>
+          <button class="btn-3d btn-start-hero btn-open-tsume-modal" onclick="openTsumeShogiModal()">📜 詰将棋 虎の巻を開く（修練開始）</button>
+        </div>
+
       </div>
 
       <div class="guide-pane" id="guide-pane-3">
@@ -1296,7 +1342,7 @@
 </div>
 
 <!-- =========================================================
-     【新設】天下統一・戦法絵巻モーダル（定跡道場・居飛車/振り飛車・本榧大盤・軍師伝授高札）
+     天下統一・戦法絵巻モーダル（定跡道場・居飛車/振り飛車・本榧大盤・軍師伝授高札）
      ========================================================= -->
 <div id="senpo-modal" class="modal-overlay" style="display: none;">
   <div class="modal-content senpo-modal-box">
@@ -1323,7 +1369,7 @@
           </div>
           <span class="senpo-progress-pct" id="senpo-progress-pct-disp" style="color:#ffb74d;">0% 皆伝</span>
         </div>
-        <button class="btn-3d btn-senpo-reset-cleared" onclick="resetSenpoClearedProgress()" title="戦法絵巻の皆伝印を初期化して学び直す">🔄 記録初期化（再挑戦）</button>
+        <button class="btn-senpo-reset-cleared" onclick="resetSenpoClearedProgress()" title="戦法絵巻の皆伝印を初期化して学び直す">🔄 記録初期化（再挑戦）</button>
       </div>
 
       <!-- 陣営切り替えタブ（居飛車・王道陣 / 振り飛車・変幻陣） -->
@@ -1341,7 +1387,7 @@
       </div>
     </div>
 
-    <!-- ビュー②：極上・戦法修練の間（専用プレイビュー・本榧盤・軍師指南高札・黄金指南光彩） -->
+    <!-- ビュー②：極上・戦法修練の間（専用プレイビュー・本榧盤・軍師指南高札・黄金指南光彩・兵法手引） -->
     <div class="senpo-view-container" id="senpo-play-view" style="display: none;">
       <div class="modal-gold-plaque" style="justify-content:space-between;">
         <div class="plaque-corner plaque-tl"></div>
@@ -1388,8 +1434,13 @@
         </div>
       </div>
 
-      <!-- 自軍持ち駒台 -->
+      <!-- 自軍持ち駒台 ＆ 兵法手引ボタン列（なぜこの手？・兵法用語・軍師問答） -->
       <div class="senpo-stage-bottom-bar">
+        <div class="senpo-teach-btn-group" id="senpo-teach-btn-group">
+          <button class="btn-3d btn-senpo-teach btn-teach-reason" id="btn-senpo-why" onclick="showCurrentSenpoReason()" title="現在の手の狙い・大局観を解説">💡 なぜこの手？</button>
+          <button class="btn-3d btn-senpo-teach btn-teach-term" id="btn-senpo-term" onclick="showSenpoGlossary()" title="戦法や将棋用語の兵法手引を紐解く">📜 兵法用語</button>
+          <button class="btn-3d btn-senpo-teach btn-teach-ask" id="btn-senpo-ask" onclick="openSenpoAiAskDialog()" title="Gemini AIまたは内蔵辞書で専属軍師に質問">🪭 軍師問答</button>
+        </div>
         <div class="senpo-hand-dock" id="senpo-player-dock">
           <div class="senpo-hand-box warlord-hand-box" id="senpo-player-hand"></div>
           <span class="dock-label">自駒</span>
@@ -1424,7 +1475,141 @@
   </div>
 </div>
 
-<!-- スクリプト群（version.js最優先・詰将棋データ・音響・VOICEVOX・AI思考エンジン・合戦対局・詰将棋道場・戦法絵巻・システム統括） -->
+<!-- =========================================================
+     【新設】難攻不落・城郭囲い録モーダル（名城築城所・居飛車/振り飛車・本榧大盤・軍師伝授高札）
+     ========================================================= -->
+<div id="kakoi-modal" class="modal-overlay" style="display: none;">
+  <div class="modal-content kakoi-modal-box">
+    
+    <!-- ビュー①：城郭選定・修練絵巻（一覧画面） -->
+    <div class="kakoi-view-container" id="kakoi-select-view">
+      <div class="modal-gold-plaque" style="justify-content:space-between;">
+        <div class="plaque-corner plaque-tl"></div>
+        <div class="plaque-corner plaque-tr"></div>
+        <div class="plaque-corner plaque-bl"></div>
+        <div class="plaque-corner plaque-br"></div>
+        <h3 class="modal-title-shikkoku" style="margin-left:auto; margin-right:auto;">
+          🛡️ 難攻不落・城郭囲い録<br>
+          <span class="kifu-title-sub">（名軍師が授ける王道・堅牢名城道場）</span>
+        </h3>
+      </div>
+
+      <!-- 進捗バナー ＆ 一括初期化ボタン -->
+      <div class="kakoi-progress-banner">
+        <div class="kakoi-progress-left-group">
+          <span class="kakoi-progress-txt">皆伝状況：<b id="kakoi-cleared-count-disp" style="color:#ffd700;">0 / 0 城郭</b></span>
+          <div class="conquest-progress-fill" style="width:110px;">
+            <div class="conquest-progress-bar" id="kakoi-progress-bar" style="width:0%;"></div>
+          </div>
+          <span class="kakoi-progress-pct" id="kakoi-progress-pct-disp" style="color:#ffb74d;">0% 皆伝</span>
+        </div>
+        <button class="btn-kakoi-reset-cleared" onclick="resetKakoiClearedProgress()" title="城郭囲い録の皆伝印を初期化して学び直す">🔄 記録初期化（再挑戦）</button>
+      </div>
+
+      <!-- 陣営切り替えタブ（居飛車・王道城郭 / 振り飛車・堅城変幻） -->
+      <div class="kakoi-tab-bar">
+        <button class="kakoi-tab-btn btn-3d active" id="btn-kakoi-tab-ibisha" onclick="switchKakoiCategoryTab('ibisha')">⚔ 居飛車・王道城郭</button>
+        <button class="kakoi-tab-btn btn-3d" id="btn-kakoi-tab-furibisha" onclick="switchKakoiCategoryTab('furibisha')">🪭 振り飛車・堅城変幻</button>
+      </div>
+
+      <!-- 城郭一覧スクロールグリッド -->
+      <div class="kakoi-castle-grid" id="kakoi-castle-list"></div>
+
+      <!-- 最下部ボタン列 -->
+      <div class="modal-buttons" style="justify-content:flex-end;">
+        <button class="btn-3d modal-close-btn" onclick="closeKakoiShogiModal()">閉じる</button>
+      </div>
+    </div>
+
+    <!-- ビュー②：極上・城郭普請の間（専用プレイビュー・本榧盤・軍師指南高札・黄金指南光彩・築城手引） -->
+    <div class="kakoi-view-container" id="kakoi-play-view" style="display: none;">
+      <div class="modal-gold-plaque" style="justify-content:space-between;">
+        <div class="plaque-corner plaque-tl"></div>
+        <div class="plaque-corner plaque-tr"></div>
+        <div class="plaque-corner plaque-bl"></div>
+        <div class="plaque-corner plaque-br"></div>
+        <h3 class="modal-title-shikkoku" id="kakoi-play-title-disp">城郭名</h3>
+        <span class="kakoi-step-badge" id="kakoi-step-target-badge">🎯 第1手</span>
+      </div>
+
+      <!-- 上段：敵駒台 -->
+      <div class="kakoi-stage-top-bar">
+        <div class="kakoi-hand-dock" id="kakoi-enemy-dock">
+          <span class="dock-label">敵駒</span>
+          <div class="kakoi-hand-box warlord-hand-box" id="kakoi-enemy-hand"></div>
+        </div>
+        <button class="btn-3d btn-kakoi-guide-toggle" id="btn-kakoi-guide-toggle" onclick="toggleKakoiGuide()" title="次に指すべき急所の手順を光彩表示">💡 指南光彩: 入</button>
+      </div>
+
+      <!-- 中段：本榧・金漆柾目の大迫力城郭盤（9×9 ＆ 星印4箇所完全装備） -->
+      <div class="kakoi-board-wrapper">
+        <div class="shogi-board-frame kakoi-board-frame">
+          <div class="board-top-row">
+            <div class="rank-index-container">
+              <div class="rank-cell">9</div><div class="rank-cell">8</div><div class="rank-cell">7</div>
+              <div class="rank-cell">6</div><div class="rank-cell">5</div><div class="rank-cell">4</div>
+              <div class="rank-cell">3</div><div class="rank-cell">2</div><div class="rank-cell">1</div>
+            </div>
+            <div class="rank-corner-spacer"></div>
+          </div>
+          <div class="board-main-row">
+            <div id="kakoi-board">
+              <div class="board-star" id="kakoi-star-1"></div>
+              <div class="board-star" id="kakoi-star-2"></div>
+              <div class="board-star" id="kakoi-star-3"></div>
+              <div class="board-star" id="kakoi-star-4"></div>
+            </div>
+            <div class="file-index-col">
+              <div class="file-cell">一</div><div class="file-cell">二</div><div class="file-cell">三</div>
+              <div class="file-cell">四</div><div class="file-cell">五</div><div class="file-cell">六</div>
+              <div class="file-cell">七</div><div class="file-cell">八</div><div class="file-cell">九</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 自軍持ち駒台 ＆ 築城手引ボタン列（なぜこの手？・城郭用語・軍師問答） -->
+      <div class="kakoi-stage-bottom-bar">
+        <div class="kakoi-teach-btn-group" id="kakoi-teach-btn-group">
+          <button class="btn-3d btn-kakoi-teach btn-teach-reason" id="btn-kakoi-why" onclick="showCurrentKakoiReason()" title="現在の手の狙い・大局観を解説">💡 なぜこの手？</button>
+          <button class="btn-3d btn-kakoi-teach btn-teach-term" id="btn-kakoi-term" onclick="showKakoiGlossary()" title="囲いや将棋用語の兵法手引を紐解く">📜 城郭用語</button>
+          <button class="btn-3d btn-kakoi-teach btn-teach-ask" id="btn-kakoi-ask" onclick="openKakoiAiAskDialog()" title="Gemini AIまたは内蔵辞書で専属軍師に質問">🪭 軍師問答</button>
+        </div>
+        <div class="kakoi-hand-dock" id="kakoi-player-dock">
+          <div class="kakoi-hand-box warlord-hand-box" id="kakoi-player-hand"></div>
+          <span class="dock-label">自駒</span>
+        </div>
+      </div>
+
+      <!-- 下段：専属軍師パネル ＆ 築城伝授高札（3行固定表示＋縦スクロール対応） -->
+      <div class="kakoi-strategist-stage-panel" id="kakoi-strategist-panel">
+        <div class="kakoi-avatar-container" id="kakoi-avatar-box"></div>
+        <div class="kakoi-memo-content-box" id="kakoi-memo-content-box">
+          <div class="kakoi-memo-header">
+            <div class="kakoi-memo-header-left">
+              <span class="kakoi-strategist-name-tag" id="kakoi-strategist-name-tag">軍師:真田昌幸</span>
+              <span class="kakoi-memo-status-tag" id="kakoi-memo-status-tag">築城指南</span>
+            </div>
+            <button class="card-speech-btn btn-3d" id="btn-kakoi-speech" onclick="toggleKakoiSpeech()">🔊 朗読</button>
+          </div>
+          <div class="kakoi-memo-line1" id="kakoi-memo-line1">「本陣玉将を鉄壁に守り抜け！ 一手一手の防壁を心に刻むべし。」</div>
+          <div class="kakoi-memo-line2" id="kakoi-memo-line2">💡 黄金に光るマスが軍師の指南する築城の急所じゃ。</div>
+        </div>
+      </div>
+
+      <!-- 最下部：本編統一・超立体3Dアクションボタン列 -->
+      <div class="kakoi-play-actions-row">
+        <button class="cmd-btn btn-3d btn-undo" id="btn-kakoi-undo" onclick="undoKakoiMove()" title="一手戻す">↩ 一手戻す</button>
+        <button class="cmd-btn btn-3d btn-history" id="btn-kakoi-restart" onclick="restartCurrentKakoi()" title="初手からやり直す">🔄 最初から</button>
+        <button class="cmd-btn btn-3d btn-conquest-cmd" id="btn-kakoi-back-list" onclick="backToKakoiList()" title="城郭一覧へ戻る">📜 一覧へ</button>
+        <button class="cmd-btn btn-3d btn-start-hero" id="btn-kakoi-next-castle" onclick="goToNextKakoiCastle()" style="display:none;" title="次の城郭へ進む">➡ 次の城郭へ</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- スクリプト群（version.js最優先・詰将棋データ・音響・VOICEVOX・AI思考エンジン・合戦対局・詰将棋道場・戦法絵巻・城郭囲い録・システム統括） -->
 <script src="version.js"></script>
 <script src="warlords_data.js"></script>
 <script src="tsumeshogi_data.js"></script>
@@ -1435,6 +1620,7 @@
 <script src="shogi_battle.js"></script>
 <script src="tsume_shogi.js"></script>
 <script src="senpo_shogi.js"></script>
+<script src="kakoi_shogi.js"></script>
 <script src="main.js"></script>
 </body>
 </html>
