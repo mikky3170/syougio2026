@@ -1,5 +1,4 @@
-
-/* [稼働Ver 作業版 Rev.22] 盤面マス実寸動的同期（--piece-font-size）・全画面・全駒台・詰将棋・エディタ完全黄金比バランス確定版 */
+/* [稼働Ver 作業版 Rev.25] 天下統一・戦法絵巻（専用モーダル・本榧大盤・軍師指南高札・戦法カード・黄金指南光彩）完全統合版 */
 
 @import url('https://fonts.googleapis.com/css2?family=Klee+One:wght@600;900&family=Montserrat:wght@700;900&family=Shippori+Mincho:wght@700;900&family=Yuji+Boku&display=swap');
 
@@ -49,7 +48,8 @@ body[data-board-theme="urushi"] {
 }
 body[data-board-theme="urushi"] #board,
 body[data-board-theme="urushi"] #tsume-board,
-body[data-board-theme="urushi"] #editor-board {
+body[data-board-theme="urushi"] #editor-board,
+body[data-board-theme="urushi"] #senpo-board {
   border-color: #d4aa50 !important;
   background-color: #b38827 !important;
   box-shadow: 0 4px 14px rgba(0,0,0,0.98), inset 0 0 14px rgba(0,0,0,0.95);
@@ -67,7 +67,8 @@ body[data-board-theme="sugi"] {
 }
 body[data-board-theme="sugi"] #board,
 body[data-board-theme="sugi"] #tsume-board,
-body[data-board-theme="sugi"] #editor-board {
+body[data-board-theme="sugi"] #editor-board,
+body[data-board-theme="sugi"] #senpo-board {
   border-color: #1f1107 !important;
   background-color: #170d06 !important;
 }
@@ -249,7 +250,7 @@ button:disabled,
   color: #1a0800; background: linear-gradient(180deg, #fffceb 0%, #ffd700 60%, #e6a800 100%);
   border: 0.8px solid #5a3800; border-radius: 2.5px; padding: 0.5px 3.5px; line-height: 1.1;
   box-shadow: 0 1px 2px rgba(0,0,0,0.8), inset 0 0.5px 0.5px #ffffff;
-  letter-spacing: 0.3px; white-space: nowrap; text-shadow: 0 0.5px 0 rgba(255,255,255,0.6);
+  letter-spacing: 0.3px; white-space: nowrap; text-shadow: 0 0.5px 0 rgba(255,255,260,0.6);
 }
 
 .app-title-main {
@@ -650,7 +651,7 @@ button:disabled,
 .rank-corner-spacer { width: clamp(8px, 1.15dvh, 10.5px); flex-shrink: 0; }
 .board-main-row { display: flex; width: 100%; flex: 1 1 0; min-height: 0; align-items: stretch; }
 
-#board, #tsume-board, #editor-board {
+#board, #tsume-board, #editor-board, #senpo-board {
   flex: 1 1 0; min-width: 0; min-height: 0;
   display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr);
   gap: 1px; background-color: var(--grid-line); border: 1.2px solid var(--grid-line);
@@ -724,10 +725,10 @@ button:disabled,
   border: 0.6px solid rgba(255, 215, 0, 0.85); border-radius: 50%;
   transform: translate(-50%, -50%); pointer-events: none; z-index: 15;
 }
-#star-1, #tsume-star-1, #editor-star-1 { top: calc(100% * 3 / 9); left: calc(100% * 3 / 9); }
-#star-2, #tsume-star-2, #editor-star-2 { top: calc(100% * 3 / 9); left: calc(100% * 6 / 9); }
-#star-3, #tsume-star-3, #editor-star-3 { top: calc(100% * 6 / 9); left: calc(100% * 3 / 9); }
-#star-4, #tsume-star-4, #editor-star-4 { top: calc(100% * 6 / 9); left: calc(100% * 6 / 9); }
+#star-1, #tsume-star-1, #editor-star-1, #senpo-star-1 { top: calc(100% * 3 / 9); left: calc(100% * 3 / 9); }
+#star-2, #tsume-star-2, #editor-star-2, #senpo-star-2 { top: calc(100% * 3 / 9); left: calc(100% * 6 / 9); }
+#star-3, #tsume-star-3, #editor-star-3, #senpo-star-3 { top: calc(100% * 6 / 9); left: calc(100% * 3 / 9); }
+#star-4, #tsume-star-4, #editor-star-4, #senpo-star-4 { top: calc(100% * 6 / 9); left: calc(100% * 6 / 9); }
 
 .file-index-col { width: clamp(8px, 1.15dvh, 10.5px); flex-shrink: 0; display: grid; grid-template-rows: repeat(9, 1fr); margin-left: 1px; }
 .file-cell { display: flex; align-items: center; justify-content: center; font-size: clamp(7.2px, 1.05dvh, 9px); font-weight: 900; color: #ffe57f; text-shadow: 0 1px 2px #000; }
@@ -1113,7 +1114,7 @@ button:disabled,
 
   #replay-bar-slot-mobile {
     flex: 0 0 auto; width: clamp(155px, 44vw, 190px) !important; height: 100% !important;
-    display: flex !align-items: center; justify-content: flex-start; background: transparent !important;
+    display: flex; align-items: center; justify-content: flex-start; background: transparent !important;
   }
   #replay-controls-mobile {
     width: 100% !important; height: 100% !important; padding: 2px 5px !important; gap: 3px !important;
@@ -1164,11 +1165,14 @@ button:disabled,
 }
 
 /* =========================================================
-   モーダル共通工芸デザインシステム
+   モーダル共通工芸デザインシステム（厳格な階層スタッキング定義）
    ========================================================= */
+
+/* レベル1：全画面主要親モーダル群（指南書、天下絵巻、勲功録、合戦絵巻、御前試合、詰将棋道場、戦法絵巻など） */
 .modal-overlay {
   position: fixed; top: 0; left: 0; width: 100%; height: 100%; height: 100dvh;
-  background: rgba(0, 0, 0, 0.90); display: flex; justify-content: center; align-items: center; z-index: 3500 !important;
+  background: rgba(0, 0, 0, 0.90); display: flex; justify-content: center; align-items: center;
+  z-index: 3500 !important;
   padding: max(3px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
 }
 .modal-content {
@@ -1178,6 +1182,29 @@ button:disabled,
   text-align: left; position: relative; z-index: 3501 !important;
   max-height: calc(100dvh - max(8px, env(safe-area-inset-top) + env(safe-area-inset-bottom))); overflow: hidden;
 }
+
+/* レベル2：最前面確認・子ダイアログ（成駒選択、陣中復帰、VOICEVOX設定など） */
+#promote-modal {
+  z-index: 4500 !important;
+}
+#promote-modal .modal-content {
+  z-index: 4501 !important;
+}
+
+#resume-battle-modal {
+  z-index: 4400 !important;
+}
+#resume-battle-modal .modal-content {
+  z-index: 4401 !important;
+}
+
+#voicevox-config-modal {
+  z-index: 4300 !important;
+}
+#voicevox-config-modal .modal-content {
+  z-index: 4301 !important;
+}
+
 .modal-gold-plaque {
   background: linear-gradient(135deg, #fff7b8 0%, #ffd700 22%, #e6a800 48%, #fff099 72%, #cca114 100%) !important;
   border: 1.6px solid #ffe885 !important; border-radius: 5px !important; padding: 3px 8px !important; margin-bottom: 5px !important;
@@ -2201,35 +2228,101 @@ button:disabled,
   background: #a61c1c !important; border-color: #ffffff !important; box-shadow: 0 0 8px #ff5252 !important;
 }
 
-/* 持ち駒（攻め方・先手）設定カウンター（完全横一列並び・省スペース設計） */
+/* 持ち駒（攻め方・先手）大型タッチカウンターUI */
 .editor-hands-box {
-  background: rgba(14, 7, 3, 0.95); border: 1.1px solid #73511f; border-radius: 4px;
-  padding: 4px 6px; display: flex; flex-direction: row; justify-content: space-around;
-  align-items: center; gap: 4px; flex-shrink: 0; width: 100%; box-sizing: border-box;
-  overflow-x: auto;
+  background: linear-gradient(180deg, rgba(30, 13, 5, 0.98) 0%, rgba(14, 6, 2, 0.98) 100%);
+  border: 1.4px solid #b88a32; border-radius: 5px;
+  padding: 5px 6px; display: flex; flex-direction: column; gap: 5px;
+  flex-shrink: 0; width: 100%; box-sizing: border-box;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.9), inset 0 1px 0 rgba(255,235,150,0.25);
 }
-.editor-hand-counter-item {
-  display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1; min-width: 36px;
+
+.editor-hands-header-strip {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; padding-bottom: 3px; border-bottom: 1px dashed rgba(255, 215, 0, 0.35);
+  flex-wrap: wrap;
 }
-.editor-counter-piece-name {
-  font-family: var(--font-kaisho); font-size: 9.5px; font-weight: 900; color: #ffe6aa; white-space: nowrap;
+.editor-hands-header-left {
+  display: flex; align-items: center; gap: 5px;
 }
-.editor-counter-ctrls {
-  display: flex; align-items: center; gap: 2px;
+.editor-hands-title-tag {
+  font-family: var(--font-kaisho); font-size: 10.5px; font-weight: 900; color: #ffd700;
+  text-shadow: 0 1px 2px #000;
 }
-.btn-counter-ctrl {
-  width: 18px; height: 18px; border-radius: 2px; font-size: 10px; font-weight: 900;
+.editor-hands-guide-sub {
+  font-size: 8px; color: #d6be89; font-weight: 700;
+}
+.editor-hands-header-right {
+  display: flex; align-items: center;
+}
+.editor-enemy-auto-badge {
+  font-size: 8.5px; font-weight: 900; color: #6ee08b;
+  background: rgba(10, 32, 15, 0.85); border: 1px solid #2e7d32;
+  border-radius: 3px; padding: 1.5px 6px; white-space: nowrap;
+}
+
+.editor-hands-cards-row {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+  width: 100%; box-sizing: border-box;
+}
+
+.editor-hand-card {
+  background: rgba(22, 10, 4, 0.92); border: 1.2px solid #6b4d1b; border-radius: 4px;
+  padding: 3px 2px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  gap: 3px; min-width: 0; transition: all 0.15s ease;
+}
+.editor-hand-card.has-pieces {
+  border-color: #ffd700; background: linear-gradient(180deg, #3d1c07 0%, #1f0b02 100%);
+  box-shadow: 0 0 6px rgba(255, 215, 0, 0.45);
+}
+
+.editor-card-piece-header {
+  width: 100%; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; padding: 1px 0;
+}
+.editor-card-piece-kanji {
+  font-family: var(--font-kaisho); font-size: 12px; font-weight: 900; color: #ffe6aa;
+  line-height: 1.1; text-shadow: 0 1px 2px #000;
+}
+.editor-hand-card.has-pieces .editor-card-piece-kanji {
+  color: #ffd700;
+}
+
+.editor-card-ctrl-row {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; gap: 1px;
+}
+
+.btn-editor-hand-touch {
+  width: clamp(20px, 4.2vw, 26px); height: clamp(24px, 3.4dvh, 28px);
+  border-radius: 3px; font-family: var(--font-ui); font-size: 12px; font-weight: 900;
   display: flex; align-items: center; justify-content: center; cursor: pointer;
-  background: #2b1206; border: 1px solid #a67c33; color: #ffd700; line-height: 1; padding: 0;
+  line-height: 1; padding: 0; flex-shrink: 0;
 }
-.editor-counter-val-badge {
-  font-family: var(--font-ui); font-size: 9.5px; font-weight: 900; color: #ffffff;
-  min-width: 14px; text-align: center;
+.btn-touch-minus {
+  background: linear-gradient(180deg, #331508 0%, #140702 100%);
+  border: 1.1px solid #8e6c31; color: #ebd4a0;
 }
-.editor-hands-note-bar {
-  font-family: var(--font-kaisho); font-size: 8px; font-weight: 900; color: #ffefa8;
-  background: rgba(43, 18, 6, 0.85); border-top: 1px dashed rgba(255, 215, 0, 0.3);
-  padding: 2px 4px; text-align: center; line-height: 1.25; letter-spacing: 0.3px; width: 100%;
+.btn-touch-minus:hover {
+  background: linear-gradient(180deg, #4d200c 0%, #1f0b03 100%); color: #ffffff;
+}
+.btn-touch-plus {
+  background: linear-gradient(180deg, #59310d 0%, #291402 100%);
+  border: 1.1px solid #ffd700; color: #fff4ba;
+}
+.btn-touch-plus:hover {
+  background: linear-gradient(180deg, #7a4312 0%, #3d1c04 100%); color: #ffffff;
+}
+
+.editor-card-count-badge {
+  font-family: var(--font-ui); font-size: 11px; font-weight: 900; color: #a39580;
+  min-width: 14px; text-align: center; cursor: pointer; line-height: 1.1;
+  padding: 1px 2px; border-radius: 2px;
+}
+.editor-card-count-badge.count-active {
+  color: #120903; background: linear-gradient(135deg, #fff7b8 0%, #ffd700 50%, #e6a800 100%);
+  border: 0.8px solid #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 0 5px rgba(255,215,0,0.8);
+  font-size: 11.5px;
 }
 
 /* 出典・タイトル・ヒント・解説入力ブロック */
@@ -2283,4 +2376,181 @@ button:disabled,
 .editor-parsed-solution-preview {
   font-size: 8.5px; color: #81c784; background: rgba(0, 40, 0, 0.5); border-radius: 2px;
   padding: 2px 4px; border: 0.8px dashed #81c784; line-height: 1.3;
+}
+
+/* =========================================================
+   【新設】天下統一・戦法絵巻 専用スタイル群
+   ========================================================= */
+
+/* 戦法モーダル */
+.senpo-modal-box {
+  width: 96vw !important; max-width: 620px !important; height: 95dvh !important;
+  display: flex; flex-direction: column; justify-content: space-between; padding: 4px 6px !important;
+}
+.senpo-view-container {
+  width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between;
+  min-height: 0; min-width: 0; gap: 2px;
+}
+
+/* 進捗バナー ＆ 平定印一括初期化ボタン */
+.senpo-progress-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  background: rgba(14, 7, 3, 0.95); border: 1.2px solid #a67c33; border-radius: 4px;
+  padding: 3px 8px; margin-bottom: 2px; flex-shrink: 0; flex-wrap: wrap;
+}
+.senpo-progress-left-group { display: flex; align-items: center; gap: 6px; }
+.senpo-progress-txt { font-size: 10px; font-weight: 900; color: #fcedcb; }
+.senpo-progress-pct { font-size: 9.5px; font-weight: 900; }
+
+.btn-senpo-reset-cleared {
+  font-family: var(--font-ui); font-size: 8.5px; font-weight: 900; padding: 2px 7px; border-radius: 3px;
+  border: 1.1px solid #ff7777; background: linear-gradient(180deg, #6e1515 0%, #300505 100%);
+  color: #ffe6e6; cursor: pointer; white-space: nowrap;
+}
+.btn-senpo-reset-cleared:hover {
+  background: linear-gradient(180deg, #8a1919 0%, #470606 100%); border-color: #ffffff;
+}
+
+/* 陣営タブ（居飛車 / 振り飛車） */
+.senpo-tab-bar {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 4px; flex-shrink: 0;
+}
+.senpo-tab-btn {
+  font-family: var(--font-ui); font-size: 10.5px; font-weight: 900; padding: 6px 2px; border-radius: 3px;
+  border: 1.2px solid #73511f; background: #200d04; color: #ebd4a0; cursor: pointer; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15;
+}
+.senpo-tab-btn.active {
+  background: linear-gradient(180deg, #8a1414 0%, #3d0505 100%) !important;
+  border-color: #ffd700 !important; color: #ffffff !important;
+  box-shadow: 0 0 6px rgba(255, 215, 0, 0.6);
+}
+
+/* 戦法一覧グリッド */
+.senpo-tactics-grid {
+  flex: 1 1 0; overflow-y: auto; display: flex; flex-direction: column;
+  gap: 5px; padding-right: 3px; min-height: 0; align-content: flex-start;
+}
+.senpo-card-item {
+  background: linear-gradient(180deg, rgba(28, 12, 5, 0.95) 0%, rgba(12, 5, 2, 0.98) 100%);
+  border: 1.3px solid #6b4d1b; border-radius: 5px; padding: 6px 8px; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  position: relative; transition: all 0.15s ease;
+}
+.senpo-card-item:hover {
+  background: linear-gradient(180deg, #3d1c07 0%, #59280a 100%); border-color: #ffd700;
+}
+.senpo-card-item.is-cleared {
+  border-color: #d4aa50; background: linear-gradient(180deg, rgba(38, 17, 7, 0.95) 0%, rgba(16, 7, 2, 0.98) 100%);
+}
+.senpo-card-meta { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.senpo-card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.senpo-card-title {
+  font-family: var(--font-ui); font-size: 11px; font-weight: 900; color: #fff8e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.senpo-card-diff {
+  font-size: 8.5px; font-weight: 900; color: #ffd700; letter-spacing: 1px;
+}
+.senpo-card-desc {
+  font-size: 8.5px; color: #ebd4a0; line-height: 1.3;
+}
+.senpo-card-warlord-tag {
+  font-size: 8px; font-weight: 800; color: #ffca28;
+}
+.senpo-card-right-group {
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+}
+.senpo-stamp-cleared {
+  font-family: var(--font-gyosho); font-size: 13px; font-weight: 900; color: #ffffff;
+  background: radial-gradient(circle, #b81414 0%, #6e0505 100%);
+  border: 1.4px solid #ffd700; border-radius: 50%; width: 26px; height: 26px;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  box-shadow: 0 0 6px rgba(255, 215, 0, 0.7); line-height: 1;
+}
+
+/* 戦法専用プレイ画面 */
+.senpo-step-badge {
+  font-family: var(--font-kaisho); font-size: 10.5px; font-weight: 900; color: #1a0800;
+  background: linear-gradient(135deg, #fff7b8 0%, #ffd700 50%, #e6a800 100%);
+  border: 1px solid #ffffff; border-radius: 3px; padding: 1.5px 7px; flex-shrink: 0; z-index: 3;
+}
+.senpo-stage-top-bar, .senpo-stage-bottom-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;
+  flex-shrink: 0; margin: 1px 0;
+}
+.senpo-stage-bottom-bar { justify-content: flex-end; }
+
+.senpo-hand-dock {
+  display: flex; align-items: center; gap: 4px;
+}
+.senpo-hand-box {
+  min-height: 38px; min-width: 140px; display: flex; align-items: center; gap: 3px;
+}
+
+.btn-senpo-guide-toggle {
+  font-family: var(--font-ui); font-size: 8.8px; font-weight: 900; padding: 2.5px 8px; border-radius: 3px;
+  border: 1.2px solid #ffd700; background: linear-gradient(180deg, #59310d 0%, #291402 100%);
+  color: #fff4ba; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+
+.senpo-board-wrapper {
+  flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center;
+  position: relative; width: 100%;
+}
+.senpo-board-frame {
+  width: min(calc(100vw - 20px), calc(100dvh - 300px), 440px) !important;
+  height: min(calc(100vw - 20px), calc(100dvh - 300px), 440px) !important;
+  margin: 0 auto;
+}
+
+/* 専属軍師パネル ＆ 定跡伝授高札（3行固定表示＋縦スクロール対応） */
+.senpo-strategist-stage-panel {
+  width: 100%; min-height: 72px; height: 74px;
+  background: linear-gradient(180deg, rgba(38, 19, 8, 0.98) 0%, rgba(14, 6, 2, 0.98) 100%);
+  border: 1.8px solid #c99832; border-radius: 5px;
+  box-shadow: 0 2px 7px rgba(0,0,0,0.95), inset 0 1px 0 rgba(255,235,150,0.4);
+  display: flex; align-items: stretch; gap: 8px; padding: 3px 6px; flex-shrink: 0; margin-top: 2px;
+}
+.senpo-avatar-container {
+  height: 64px; aspect-ratio: 4 / 5; width: auto; border-radius: 4px;
+  border: 1.5px solid #ffd700; background: radial-gradient(circle at 35% 35%, #3d1c0c 0%, #080301 100%);
+  overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.95);
+}
+.senpo-avatar-container .portrait-container-box { width: 100%; height: 100%; }
+
+.senpo-memo-content-box {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start;
+  gap: 1.5px; height: 100%; overflow-y: auto; padding-right: 2px;
+}
+.senpo-memo-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-shrink: 0;
+}
+.senpo-memo-header-left {
+  display: flex; align-items: center; gap: 5px;
+}
+.senpo-strategist-name-tag {
+  font-family: var(--font-kaisho); font-size: 9px; font-weight: 900; color: #ffd700;
+  background: #3d1405; border: 0.8px solid #b88a32; border-radius: 2px; padding: 0.5px 4px;
+}
+.senpo-memo-status-tag {
+  font-family: var(--font-ui); font-size: 8px; font-weight: 800; color: #ffeb3b;
+}
+
+.senpo-memo-line1 {
+  font-family: var(--font-ui); font-size: clamp(9px, 1.3dvh, 10.5px); font-weight: 900; color: #ffe699;
+  line-height: 1.4; word-break: break-all;
+}
+.senpo-memo-line2 {
+  font-family: var(--font-ui); font-size: clamp(8.2px, 1.15dvh, 9.5px); font-weight: 800; color: #fff2b2;
+  line-height: 1.4; word-break: break-all;
+}
+
+/* 戦法専用操作ボタン列 */
+.senpo-play-actions-row {
+  display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 4px; margin-top: 3px; flex-shrink: 0;
+  height: clamp(34px, 4.4dvh, 38px);
+}
+.senpo-play-actions-row .cmd-btn {
+  height: 100%; font-size: clamp(9px, 1.35dvh, 10.5px) !important;
 }
