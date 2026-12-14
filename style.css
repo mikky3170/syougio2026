@@ -1,4 +1,4 @@
-/* [稼働Ver 作業版 Rev.25] 天下統一・戦法絵巻（専用モーダル・本榧大盤・軍師指南高札・戦法カード・黄金指南光彩）完全統合版 */
+/* [稼働Ver 作業版 Rev.27] 難攻不落・城郭囲い録道場に築城手引小判札（なぜこの手・城郭用語・軍師問答）レスポンシブスタイル完全統合版 */
 
 @import url('https://fonts.googleapis.com/css2?family=Klee+One:wght@600;900&family=Montserrat:wght@700;900&family=Shippori+Mincho:wght@700;900&family=Yuji+Boku&display=swap');
 
@@ -49,7 +49,8 @@ body[data-board-theme="urushi"] {
 body[data-board-theme="urushi"] #board,
 body[data-board-theme="urushi"] #tsume-board,
 body[data-board-theme="urushi"] #editor-board,
-body[data-board-theme="urushi"] #senpo-board {
+body[data-board-theme="urushi"] #senpo-board,
+body[data-board-theme="urushi"] #kakoi-board {
   border-color: #d4aa50 !important;
   background-color: #b38827 !important;
   box-shadow: 0 4px 14px rgba(0,0,0,0.98), inset 0 0 14px rgba(0,0,0,0.95);
@@ -68,7 +69,8 @@ body[data-board-theme="sugi"] {
 body[data-board-theme="sugi"] #board,
 body[data-board-theme="sugi"] #tsume-board,
 body[data-board-theme="sugi"] #editor-board,
-body[data-board-theme="sugi"] #senpo-board {
+body[data-board-theme="sugi"] #senpo-board,
+body[data-board-theme="sugi"] #kakoi-board {
   border-color: #1f1107 !important;
   background-color: #170d06 !important;
 }
@@ -651,7 +653,7 @@ button:disabled,
 .rank-corner-spacer { width: clamp(8px, 1.15dvh, 10.5px); flex-shrink: 0; }
 .board-main-row { display: flex; width: 100%; flex: 1 1 0; min-height: 0; align-items: stretch; }
 
-#board, #tsume-board, #editor-board, #senpo-board {
+#board, #tsume-board, #editor-board, #senpo-board, #kakoi-board {
   flex: 1 1 0; min-width: 0; min-height: 0;
   display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr);
   gap: 1px; background-color: var(--grid-line); border: 1.2px solid var(--grid-line);
@@ -725,10 +727,10 @@ button:disabled,
   border: 0.6px solid rgba(255, 215, 0, 0.85); border-radius: 50%;
   transform: translate(-50%, -50%); pointer-events: none; z-index: 15;
 }
-#star-1, #tsume-star-1, #editor-star-1, #senpo-star-1 { top: calc(100% * 3 / 9); left: calc(100% * 3 / 9); }
-#star-2, #tsume-star-2, #editor-star-2, #senpo-star-2 { top: calc(100% * 3 / 9); left: calc(100% * 6 / 9); }
-#star-3, #tsume-star-3, #editor-star-3, #senpo-star-3 { top: calc(100% * 6 / 9); left: calc(100% * 3 / 9); }
-#star-4, #tsume-star-4, #editor-star-4, #senpo-star-4 { top: calc(100% * 6 / 9); left: calc(100% * 6 / 9); }
+#star-1, #tsume-star-1, #editor-star-1, #senpo-star-1, #kakoi-star-1 { top: calc(100% * 3 / 9); left: calc(100% * 3 / 9); }
+#star-2, #tsume-star-2, #editor-star-2, #senpo-star-2, #kakoi-star-2 { top: calc(100% * 3 / 9); left: calc(100% * 6 / 9); }
+#star-3, #tsume-star-3, #editor-star-3, #senpo-star-3, #kakoi-star-3 { top: calc(100% * 6 / 9); left: calc(100% * 3 / 9); }
+#star-4, #tsume-star-4, #editor-star-4, #senpo-star-4, #kakoi-star-4 { top: calc(100% * 6 / 9); left: calc(100% * 6 / 9); }
 
 .file-index-col { width: clamp(8px, 1.15dvh, 10.5px); flex-shrink: 0; display: grid; grid-template-rows: repeat(9, 1fr); margin-left: 1px; }
 .file-cell { display: flex; align-items: center; justify-content: center; font-size: clamp(7.2px, 1.05dvh, 9px); font-weight: 900; color: #ffe57f; text-shadow: 0 1px 2px #000; }
@@ -743,7 +745,6 @@ button:disabled,
   clip-path: polygon(50% 0%, 88% 18%, 100% 100%, 0% 100%, 12% 18%);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   font-family: var(--font-kaisho);
-  /* JS同期変数（フォールバック：15.5px） */
   font-size: var(--piece-font-size, 15.5px) !important;
   line-height: 0.88 !important; font-weight: 900;
   pointer-events: none; box-shadow: 0 2px 4px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.95);
@@ -759,7 +760,6 @@ button:disabled,
   color: var(--promoted-crimson) !important;
 }
 
-/* 2文字の引き締まった縦積み配置（原寸表示で美しい余白を保持） */
 .piece-char-top {
   margin-bottom: 0px;
   line-height: 0.95;
@@ -770,7 +770,6 @@ button:disabled,
   line-height: 0.95;
 }
 
-/* エディタ盤面専用の駒文字適正化 */
 #editor-board .piece {
   font-size: calc(var(--piece-font-size, 15.5px) * 0.92) !important;
 }
@@ -1168,7 +1167,7 @@ button:disabled,
    モーダル共通工芸デザインシステム（厳格な階層スタッキング定義）
    ========================================================= */
 
-/* レベル1：全画面主要親モーダル群（指南書、天下絵巻、勲功録、合戦絵巻、御前試合、詰将棋道場、戦法絵巻など） */
+/* レベル1：全画面主要親モーダル群（指南書、天下絵巻、勲功録、合戦絵巻、御前試合、詰将棋道場、戦法絵巻、城郭囲い録など） */
 .modal-overlay {
   position: fixed; top: 0; left: 0; width: 100%; height: 100%; height: 100dvh;
   background: rgba(0, 0, 0, 0.90); display: flex; justify-content: center; align-items: center;
@@ -1339,7 +1338,7 @@ button:disabled,
 .config-label { font-size: 9.8px; font-weight: 900; color: #ffd700; white-space: nowrap; }
 .btn-speed-choice {
   font-family: var(--font-ui); font-size: 8.8px; font-weight: 900; padding: 3px 8px; border-radius: 3px;
-  border: 1.1px solid #73511f; background: #241105; color: #d6be89; cursor: pointer;
+  border: 1.1px solid #73511f; background: #200d04; color: #d6be89; cursor: pointer;
 }
 .btn-speed-choice.active { background: linear-gradient(180deg, #1b283d 0%, #0a1324 100%); border-color: #ffd700; color: #ffffff; }
 .exhibition-mode-desc-plaque {
@@ -2187,7 +2186,6 @@ button:disabled,
   white-space: nowrap; min-width: 48px; flex-shrink: 0;
 }
 
-/* パレット駒セル（幅28px×高34px：文字サイズ最適化12.5px） */
 .editor-palette-piece {
   width: 28px !important; height: 34px !important; flex-shrink: 0; cursor: pointer; position: relative;
 }
@@ -2195,7 +2193,6 @@ button:disabled,
   font-size: 12.5px !important; line-height: 0.88 !important; font-weight: 900 !important; padding: 1px 0 2px 0 !important;
 }
 
-/* 自軍駒の文字色：深みのある漆黒、成駒は鮮やかな朱赤 */
 .editor-palette-piece.palette-player .hand-piece-shape {
   color: #120903 !important; text-shadow: 0 0.5px 0 rgba(255,255,255,0.4);
 }
@@ -2203,7 +2200,6 @@ button:disabled,
   color: #a60000 !important; font-family: var(--font-gyosho) !important; font-size: 13.0px !important;
 }
 
-/* 敵将駒：初期状態で180度反転（敵陣向き） */
 .editor-palette-piece.palette-ai .hand-piece-shape {
   color: #0c183a !important; transform: rotate(180deg) !important;
 }
@@ -2211,7 +2207,6 @@ button:disabled,
   color: #a60000 !important; font-family: var(--font-gyosho) !important; font-size: 13.0px !important;
 }
 
-/* 選択時のハイライト：敵駒は絶対に回転（rotate）が打ち消されず、逆さ向きを完全維持したまま光る */
 .editor-palette-piece.active .hand-piece-shape {
   background: #fff59d !important; border-color: #ffffff !important;
   box-shadow: 0 0 10px #ffd700, 0 0 4px #ff9800 !important;
@@ -2379,7 +2374,7 @@ button:disabled,
 }
 
 /* =========================================================
-   【新設】天下統一・戦法絵巻 専用スタイル群
+   【天下統一・戦法絵巻 専用スタイル群（兵法手引小判札統合版）】
    ========================================================= */
 
 /* 戦法モーダル */
@@ -2478,7 +2473,10 @@ button:disabled,
   display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;
   flex-shrink: 0; margin: 1px 0;
 }
-.senpo-stage-bottom-bar { justify-content: flex-end; }
+.senpo-stage-bottom-bar {
+  justify-content: space-between !important;
+  align-items: center !important;
+}
 
 .senpo-hand-dock {
   display: flex; align-items: center; gap: 4px;
@@ -2491,6 +2489,46 @@ button:disabled,
   font-family: var(--font-ui); font-size: 8.8px; font-weight: 900; padding: 2.5px 8px; border-radius: 3px;
   border: 1.2px solid #ffd700; background: linear-gradient(180deg, #59310d 0%, #291402 100%);
   color: #fff4ba; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+
+/* 兵法手引ボタングループ（なぜこの手？・兵法用語・軍師問答） */
+.senpo-teach-btn-group {
+  display: flex; align-items: center; gap: 5px; flex-shrink: 0;
+}
+.btn-senpo-teach {
+  font-family: var(--font-ui); font-size: 9px; font-weight: 900; padding: 3.5px 8px; border-radius: 3px;
+  cursor: pointer; white-space: nowrap; line-height: 1.1; display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 1.5px 3px rgba(0,0,0,0.85); text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+}
+.btn-teach-reason {
+  background: linear-gradient(180deg, #6e4310 0%, #291402 100%) !important;
+  border: 1.2px solid #ffd700 !important; color: #fff4ba !important;
+}
+.btn-teach-reason:hover {
+  background: linear-gradient(180deg, #8a5716 0%, #3d1c03 100%) !important; border-color: #ffffff !important;
+}
+.btn-teach-term {
+  background: linear-gradient(180deg, #3d1c07 0%, #160701 100%) !important;
+  border: 1.1px solid #d4aa50 !important; color: #ebd4a0 !important;
+}
+.btn-teach-term:hover {
+  background: linear-gradient(180deg, #54270a 0%, #240a02 100%) !important; border-color: #ffd700 !important;
+}
+.btn-teach-ask {
+  background: linear-gradient(180deg, #1b3a57 0%, #0d1e2e 100%) !important;
+  border: 1.2px solid #4da6ff !important; color: #d8ecff !important;
+}
+.btn-teach-ask:hover {
+  background: linear-gradient(180deg, #2a5780 0%, #132a40 100%) !important; border-color: #ffffff !important;
+}
+
+@media (max-width: 480px) {
+  .btn-senpo-teach {
+    font-size: 8px !important; padding: 2px 4.5px !important;
+  }
+  .senpo-teach-btn-group {
+    gap: 2.5px !important;
+  }
 }
 
 .senpo-board-wrapper {
@@ -2552,5 +2590,225 @@ button:disabled,
   height: clamp(34px, 4.4dvh, 38px);
 }
 .senpo-play-actions-row .cmd-btn {
+  height: 100%; font-size: clamp(9px, 1.35dvh, 10.5px) !important;
+}
+
+/* =========================================================
+   【難攻不落・城郭囲い録 専用スタイル群（築城手引小判札統合版）】
+   ========================================================= */
+
+/* 城郭モーダル */
+.kakoi-modal-box {
+  width: 96vw !important; max-width: 620px !important; height: 95dvh !important;
+  display: flex; flex-direction: column; justify-content: space-between; padding: 4px 6px !important;
+}
+.kakoi-view-container {
+  width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between;
+  min-height: 0; min-width: 0; gap: 2px;
+}
+
+/* 進捗バナー ＆ 平定印一括初期化ボタン */
+.kakoi-progress-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  background: rgba(14, 7, 3, 0.95); border: 1.2px solid #a67c33; border-radius: 4px;
+  padding: 3px 8px; margin-bottom: 2px; flex-shrink: 0; flex-wrap: wrap;
+}
+.kakoi-progress-left-group { display: flex; align-items: center; gap: 6px; }
+.kakoi-progress-txt { font-size: 10px; font-weight: 900; color: #fcedcb; }
+.kakoi-progress-pct { font-size: 9.5px; font-weight: 900; }
+
+.btn-kakoi-reset-cleared {
+  font-family: var(--font-ui); font-size: 8.5px; font-weight: 900; padding: 2px 7px; border-radius: 3px;
+  border: 1.1px solid #ff7777; background: linear-gradient(180deg, #6e1515 0%, #300505 100%);
+  color: #ffe6e6; cursor: pointer; white-space: nowrap;
+}
+.btn-kakoi-reset-cleared:hover {
+  background: linear-gradient(180deg, #8a1919 0%, #470606 100%); border-color: #ffffff;
+}
+
+/* 陣営タブ（居飛車 / 振り飛車） */
+.kakoi-tab-bar {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 4px; flex-shrink: 0;
+}
+.kakoi-tab-btn {
+  font-family: var(--font-ui); font-size: 10.5px; font-weight: 900; padding: 6px 2px; border-radius: 3px;
+  border: 1.2px solid #73511f; background: #200d04; color: #ebd4a0; cursor: pointer; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15;
+}
+.kakoi-tab-btn.active {
+  background: linear-gradient(180deg, #8a1414 0%, #3d0505 100%) !important;
+  border-color: #ffd700 !important; color: #ffffff !important;
+  box-shadow: 0 0 6px rgba(255, 215, 0, 0.6);
+}
+
+/* 城郭一覧グリッド */
+.kakoi-castle-grid {
+  flex: 1 1 0; overflow-y: auto; display: flex; flex-direction: column;
+  gap: 5px; padding-right: 3px; min-height: 0; align-content: flex-start;
+}
+.kakoi-card-item {
+  background: linear-gradient(180deg, rgba(28, 12, 5, 0.95) 0%, rgba(12, 5, 2, 0.98) 100%);
+  border: 1.3px solid #6b4d1b; border-radius: 5px; padding: 6px 8px; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  position: relative; transition: all 0.15s ease;
+}
+.kakoi-card-item:hover {
+  background: linear-gradient(180deg, #3d1c07 0%, #59280a 100%); border-color: #ffd700;
+}
+.kakoi-card-item.is-cleared {
+  border-color: #d4aa50; background: linear-gradient(180deg, rgba(38, 17, 7, 0.95) 0%, rgba(16, 7, 2, 0.98) 100%);
+}
+.kakoi-card-meta { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.kakoi-card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.kakoi-card-title {
+  font-family: var(--font-ui); font-size: 11px; font-weight: 900; color: #fff8e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.kakoi-card-diff {
+  font-size: 8.5px; font-weight: 900; color: #ffd700; letter-spacing: 1px;
+}
+.kakoi-card-desc {
+  font-size: 8.5px; color: #ebd4a0; line-height: 1.3;
+}
+.kakoi-card-warlord-tag {
+  font-size: 8px; font-weight: 800; color: #ffca28;
+}
+.kakoi-card-right-group {
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+}
+.kakoi-stamp-cleared {
+  font-family: var(--font-gyosho); font-size: 13px; font-weight: 900; color: #ffffff;
+  background: radial-gradient(circle, #b81414 0%, #6e0505 100%);
+  border: 1.4px solid #ffd700; border-radius: 50%; width: 26px; height: 26px;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  box-shadow: 0 0 6px rgba(255, 215, 0, 0.7); line-height: 1;
+}
+
+/* 城郭専用プレイ画面 */
+.kakoi-step-badge {
+  font-family: var(--font-kaisho); font-size: 10.5px; font-weight: 900; color: #1a0800;
+  background: linear-gradient(135deg, #fff7b8 0%, #ffd700 50%, #e6a800 100%);
+  border: 1px solid #ffffff; border-radius: 3px; padding: 1.5px 7px; flex-shrink: 0; z-index: 3;
+}
+.kakoi-stage-top-bar, .kakoi-stage-bottom-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;
+  flex-shrink: 0; margin: 1px 0;
+}
+.kakoi-stage-bottom-bar {
+  justify-content: space-between !important;
+  align-items: center !important;
+}
+
+.kakoi-hand-dock {
+  display: flex; align-items: center; gap: 4px;
+}
+.kakoi-hand-box {
+  min-height: 38px; min-width: 140px; display: flex; align-items: center; gap: 3px;
+}
+
+.btn-kakoi-guide-toggle {
+  font-family: var(--font-ui); font-size: 8.8px; font-weight: 900; padding: 2.5px 8px; border-radius: 3px;
+  border: 1.2px solid #ffd700; background: linear-gradient(180deg, #59310d 0%, #291402 100%);
+  color: #fff4ba; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+
+/* 築城手引ボタングループ（なぜこの手？・城郭用語・軍師問答） */
+.kakoi-teach-btn-group {
+  display: flex; align-items: center; gap: 5px; flex-shrink: 0;
+}
+.btn-kakoi-teach {
+  font-family: var(--font-ui); font-size: 9px; font-weight: 900; padding: 3.5px 8px; border-radius: 3px;
+  cursor: pointer; white-space: nowrap; line-height: 1.1; display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 1.5px 3px rgba(0,0,0,0.85); text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+}
+.btn-teach-reason {
+  background: linear-gradient(180deg, #6e4310 0%, #291402 100%) !important;
+  border: 1.2px solid #ffd700 !important; color: #fff4ba !important;
+}
+.btn-teach-reason:hover {
+  background: linear-gradient(180deg, #8a5716 0%, #3d1c03 100%) !important; border-color: #ffffff !important;
+}
+.btn-teach-term {
+  background: linear-gradient(180deg, #3d1c07 0%, #160701 100%) !important;
+  border: 1.1px solid #d4aa50 !important; color: #ebd4a0 !important;
+}
+.btn-teach-term:hover {
+  background: linear-gradient(180deg, #54270a 0%, #240a02 100%) !important; border-color: #ffd700 !important;
+}
+.btn-teach-ask {
+  background: linear-gradient(180deg, #1b3a57 0%, #0d1e2e 100%) !important;
+  border: 1.2px solid #4da6ff !important; color: #d8ecff !important;
+}
+.btn-teach-ask:hover {
+  background: linear-gradient(180deg, #2a5780 0%, #132a40 100%) !important; border-color: #ffffff !important;
+}
+
+@media (max-width: 480px) {
+  .btn-kakoi-teach {
+    font-size: 8px !important; padding: 2px 4.5px !important;
+  }
+  .kakoi-teach-btn-group {
+    gap: 2.5px !important;
+  }
+}
+
+.kakoi-board-wrapper {
+  flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center;
+  position: relative; width: 100%;
+}
+.kakoi-board-frame {
+  width: min(calc(100vw - 20px), calc(100dvh - 300px), 440px) !important;
+  height: min(calc(100vw - 20px), calc(100dvh - 300px), 440px) !important;
+  margin: 0 auto;
+}
+
+/* 専属軍師パネル ＆ 築城伝授高札（3行固定表示＋縦スクロール対応） */
+.kakoi-strategist-stage-panel {
+  width: 100%; min-height: 72px; height: 74px;
+  background: linear-gradient(180deg, rgba(38, 19, 8, 0.98) 0%, rgba(14, 6, 2, 0.98) 100%);
+  border: 1.8px solid #c99832; border-radius: 5px;
+  box-shadow: 0 2px 7px rgba(0,0,0,0.95), inset 0 1px 0 rgba(255,235,150,0.4);
+  display: flex; align-items: stretch; gap: 8px; padding: 3px 6px; flex-shrink: 0; margin-top: 2px;
+}
+.kakoi-avatar-container {
+  height: 64px; aspect-ratio: 4 / 5; width: auto; border-radius: 4px;
+  border: 1.5px solid #ffd700; background: radial-gradient(circle at 35% 35%, #3d1c0c 0%, #080301 100%);
+  overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.95);
+}
+.kakoi-avatar-container .portrait-container-box { width: 100%; height: 100%; }
+
+.kakoi-memo-content-box {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start;
+  gap: 1.5px; height: 100%; overflow-y: auto; padding-right: 2px;
+}
+.kakoi-memo-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-shrink: 0;
+}
+.kakoi-memo-header-left {
+  display: flex; align-items: center; gap: 5px;
+}
+.kakoi-strategist-name-tag {
+  font-family: var(--font-kaisho); font-size: 9px; font-weight: 900; color: #ffd700;
+  background: #3d1405; border: 0.8px solid #b88a32; border-radius: 2px; padding: 0.5px 4px;
+}
+.kakoi-memo-status-tag {
+  font-family: var(--font-ui); font-size: 8px; font-weight: 800; color: #ffeb3b;
+}
+
+.kakoi-memo-line1 {
+  font-family: var(--font-ui); font-size: clamp(9px, 1.3dvh, 10.5px); font-weight: 900; color: #ffe699;
+  line-height: 1.4; word-break: break-all;
+}
+.kakoi-memo-line2 {
+  font-family: var(--font-ui); font-size: clamp(8.2px, 1.15dvh, 9.5px); font-weight: 800; color: #fff2b2;
+  line-height: 1.4; word-break: break-all;
+}
+
+/* 城郭専用操作ボタン列 */
+.kakoi-play-actions-row {
+  display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 4px; margin-top: 3px; flex-shrink: 0;
+  height: clamp(34px, 4.4dvh, 38px);
+}
+.kakoi-play-actions-row .cmd-btn {
   height: 100%; font-size: clamp(9px, 1.35dvh, 10.5px) !important;
 }
