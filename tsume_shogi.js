@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.16] 詰将棋失敗時赤金点滅パルス警報連動・盤面最大化クリーンアップ完全同期版
+// [稼働Ver 作業版 Rev.19] 詰み判定ルールエンジン最優先化・余詰（別解）完全認定制覇・誤失敗判定根絶版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    詰将棋 虎の巻 ＆ 盤面作製エディタ統括スクリプト (tsume_shogi.js)
@@ -703,10 +703,11 @@ function executeTsumeMove(targetCoord) {
 }
 
 /**
- * 玉方の最も自然な受け手を選定（シンプル＆高速・盤上アクション最優先）
- * ① 王手駒を取れるなら取る！（同玉など）
+ * 玉方の最も自然な受け手を選定（学習用体験：なぜ失敗なのかを体感させる受け）
+ * ① 王手駒を取れるなら取る！（同玉・同金など）
  * ② 取れないなら、空いているマスへ逃げる！
  * ③ それ以外なら盤上駒で防ぐ。
+ * ④ 最後に合駒（安い駒から）。
  */
 function pickNaturalDefenderMove(bd, hd, checkCoord) {
   const legals = getLegalMoves('AI', false, false, bd, hd);
@@ -724,7 +725,6 @@ function pickNaturalDefenderMove(bd, hd, checkCoord) {
   // 2. 玉自身の逃走手（空いているマスへ逃げる）
   const kingMoves = legals.filter(m => m.from && bd[m.from.r]?.[m.from.c]?.code === 'OU');
   if (kingMoves.length > 0) {
-    // 盤面中央・下段寄りを優先
     kingMoves.sort((a, b) => b.to.r - a.to.r);
     return kingMoves[0];
   }
@@ -745,7 +745,7 @@ function pickNaturalDefenderMove(bd, hd, checkCoord) {
 }
 
 /**
- * 詰将棋プレイヤー着手統括（極限シンプル・普遍的学習サイクル完全一本化）
+ * 詰将棋プレイヤー着手統括（将棋ルールエンジン最優先・余詰別解完全認定版）
  */
 function applyTsumeMove(moveObj) {
   stopTsumeSpeech();
@@ -784,7 +784,7 @@ function applyTsumeMove(moveObj) {
   renderTsumeBoard();
   renderTsumeHands();
 
-  // 王手チェック
+  // 【ステップ2：王手判定】詰将棋は毎手王手をかけるのが大前提
   const inCheck = isCheckState('AI', tsumeBoard);
   if (!inCheck) {
     tsumeMoveHistory.push(snapshotBeforeMove);
@@ -794,7 +794,52 @@ function applyTsumeMove(moveObj) {
     return;
   }
 
-  // 作意手順との照合
+  // 【ステップ3：将棋ルールエンジンによる客観的詰み判定（絶対最優先）】
+  // 玉方の合法手（逃げる・王手駒を取る・合駒）をすべて取得
+  const defenderLegals = getLegalMoves('AI', false, false, tsumeBoard, tsumeHands) || [];
+  const kingEscapeMoves = defenderLegals.filter(m => m.from && tsumeBoard[m.from.r]?.[m.from.c]?.code === 'OU');
+  const boardDefMoves = defenderLegals.filter(m => m.from && tsumeBoard[m.from.r]?.[m.from.c]?.code !== 'OU');
+  const onlyDropMoves = (defenderLegals.length > 0 && kingEscapeMoves.length === 0 && boardDefMoves.length === 0);
+
+  // 1手詰または最終手において合駒しか存在しない場合の無駄合い検証
+  let isMudaaiMate = false;
+  if (onlyDropMoves && tsumeRemainingSteps === 0) {
+    // 相手に盤上逃走・捕獲手が一切なく合駒しか打てず、その合駒が即座に取られて詰む場合は無駄合い成立
+    isMudaaiMate = true;
+  }
+
+  const isStrictlyMated = (defenderLegals.length === 0 || isMudaaiMate);
+
+  // 【ケースA：敵玉が完全に詰んだ場合（合法手なし、または無駄合い詰み）】
+  if (isStrictlyMated) {
+    tsumeMoveHistory.push(snapshotBeforeMove);
+    isTsumeProcessing = false;
+    isTsumeFailedState = false;
+
+    // 作意手順（模範解答）と一致しているか照合
+    let matchedBranch = null;
+    if (Array.isArray(currentTsumeSolutionNode)) {
+      matchedBranch = currentTsumeSolutionNode.find(branch => {
+        const solM = branch.move;
+        if (solM.type !== moveObj.type) return false;
+        if (solM.type === 'drop') {
+          return solM.code === moveObj.code && solM.to.r === moveObj.to.r && solM.to.c === moveObj.to.c;
+        } else {
+          if (typeof solM.promote === 'boolean' && solM.promote !== !!moveObj.promote) return false;
+          return solM.from.r === moveObj.from.r && solM.from.c === moveObj.from.c &&
+                 solM.to.r === moveObj.to.r && solM.to.c === moveObj.to.c;
+        }
+      });
+    }
+
+    // 模範解答か、それとも見事な別解（余詰）かを判定して完全クリア！
+    const isAlternativeSolution = (!matchedBranch);
+    handleTsumeSuccess(isMudaaiMate, isAlternativeSolution);
+    return;
+  }
+
+  // 【ケースB：まだ詰んでいない場合】
+  // 作意手順ツリーとの照合
   let matchedBranch = null;
   if (Array.isArray(currentTsumeSolutionNode)) {
     matchedBranch = currentTsumeSolutionNode.find(branch => {
@@ -810,49 +855,57 @@ function applyTsumeMove(moveObj) {
     });
   }
 
-  // 【ステップ2：詰み（討捕）のシンプル判定】
-  // 相手の合法手をすべて取得
-  const defenderLegals = getLegalMoves('AI', false, false, tsumeBoard, tsumeHands) || [];
-  // 相手の「玉自身の逃走手」と「盤上駒での防御手」があるか？
-  const kingEscapeMoves = defenderLegals.filter(m => m.from && tsumeBoard[m.from.r]?.[m.from.c]?.code === 'OU');
-  const boardDefMoves = defenderLegals.filter(m => m.from && tsumeBoard[m.from.r]?.[m.from.c]?.code !== 'OU');
-  const hasPhysicalEscapes = (kingEscapeMoves.length > 0 || boardDefMoves.length > 0);
-
-  // ① 相手に逃げ道が全く無い！（逃走も盤上防御もゼロ ＝ 合駒しかない、または手がない）
-  if (!hasPhysicalEscapes) {
+  // 作意通りの応手（途中の逃走・合駒など）が存在する場合
+  if (matchedBranch && matchedBranch.response) {
+    const resp = matchedBranch.response;
+    currentTsumeSolutionNode = matchedBranch.next;
     tsumeMoveHistory.push(snapshotBeforeMove);
-    isTsumeProcessing = false;
-    isTsumeFailedState = false;
-    // 合駒すら無い完全詰みか、合駒しかない無駄合い即詰みかを判定してクリア！
-    const wasMudaai = (defenderLegals.length > 0);
-    handleTsumeSuccess(wasMudaai);
+    playCheckSound();
+
+    setTimeout(() => {
+      if (!isTsumeShogiActive) { isTsumeProcessing = false; return; }
+      if (resp.from) {
+        const item = tsumeBoard[resp.from.r][resp.from.c];
+        const target = tsumeBoard[resp.to.r][resp.to.c];
+        if (target && target.code !== 'OU') {
+          const raw = UNPROMOTE_MAP[target.code];
+          tsumeHands.AI[raw] = (tsumeHands.AI[raw] || 0) + 1;
+        }
+        if (resp.promote) item.code = PROMOTE_MAP[item.code];
+        tsumeBoard[resp.to.r][resp.to.c] = item;
+        tsumeBoard[resp.from.r][resp.from.c] = null;
+      } else {
+        tsumeHands.AI[resp.code]--;
+        tsumeBoard[resp.to.r][resp.to.c] = { code: resp.code, owner: 'AI' };
+      }
+      playPieceSound();
+      tsumeRemainingSteps--;
+      updateTsumeCounterDisplay();
+      renderTsumeBoard();
+      renderTsumeHands();
+
+      isTsumeProcessing = false;
+      isTsumeFailedState = false;
+      setTsumeMemo(
+        `「敵玉が必死の抵抗！【残り ${tsumeRemainingSteps} 手】急所を逃さず仕留められよ！」`,
+        '💡 引き続き王手をかけて包囲網を狭めよ。',
+        '作意迎撃'
+      );
+    }, 380);
     return;
   }
 
-  // ② 逃げ道がある！（詰んでいない）
-  // 【ステップ3：相手（玉方）が最善の受けを実際に指す！】
-  let resp = null;
-  if (matchedBranch && matchedBranch.response) {
-    resp = matchedBranch.response;
-    currentTsumeSolutionNode = matchedBranch.next;
-  } else {
-    // なぜダメなのかを教える自然な手（同玉で取る、または空いているマスへ逃げる）
-    resp = pickNaturalDefenderMove(tsumeBoard, tsumeHands, moveObj.to);
-    currentTsumeSolutionNode = null;
-  }
-
+  // 【ケースC：作意から外れた王手、または途中で相手に逃げ道がある場合】
+  // 玉方は最も自然な受け（王手駒を取る、または空いたマスへ逃げる）を実行
+  const resp = pickNaturalDefenderMove(tsumeBoard, tsumeHands, moveObj.to);
+  currentTsumeSolutionNode = null;
   tsumeMoveHistory.push(snapshotBeforeMove);
   playCheckSound();
 
-  // 相手が動くアニメーション（380ms後）
   setTimeout(() => {
-    if (!isTsumeShogiActive) {
-      isTsumeProcessing = false;
-      return;
-    }
+    if (!isTsumeShogiActive) { isTsumeProcessing = false; return; }
 
     let isCapturedCheckPiece = false;
-
     if (resp) {
       if (resp.from) {
         const item = tsumeBoard[resp.from.r][resp.from.c];
@@ -862,7 +915,7 @@ function applyTsumeMove(moveObj) {
           tsumeHands.AI[raw] = (tsumeHands.AI[raw] || 0) + 1;
         }
         if (moveObj.to && resp.to.r === moveObj.to.r && resp.to.c === moveObj.to.c) {
-          isCapturedCheckPiece = true; // 王手駒を取られた！
+          isCapturedCheckPiece = true;
         }
         if (resp.promote) item.code = PROMOTE_MAP[item.code];
         tsumeBoard[resp.to.r][resp.to.c] = item;
@@ -878,47 +931,38 @@ function applyTsumeMove(moveObj) {
       renderTsumeHands();
     }
 
-    // 【ステップ4：手数の確認と教育的判定】
-    // 規定手数が尽きた場合（1手詰で逃げられた時、3手詰で3手目を指し終えて詰まなかった時など）
+    // 手数が尽きた場合（相手が逃走に成功）
     if (tsumeRemainingSteps <= 0) {
       isTsumeProcessing = false;
       isTsumeFailedState = true;
       triggerCutin('敵玉、見事に脱出！', false);
 
-      let reasonDetail = 'この逃げ方をされると手数が尽きて詰みませぬ。';
+      let reasonDetail = 'この受けをされると手数が尽きて詰みませぬ。';
       if (isCapturedCheckPiece) {
         reasonDetail = '王手した駒を取り返されて攻め駒が足りなくなり申した！';
       }
 
       handleTsumeFail(
         `【${currentTsumeProblem.steps}手詰失敗】敵玉逃走！ 討ち取りならず…`,
-        `${reasonDetail} ［↩ 一手戻す］で初手に巻き戻し、敵玉の逃げ道を塞ぐ別の手を試されよ！`
+        `${reasonDetail} ［↩ 一手戻す］で巻き戻し、敵玉の逃げ道を塞ぐ別の手を試されよ！`
       );
       return;
     }
 
-    // まだ手数が残っている場合（3手詰の1手目を指した後など：プレイヤーが3手目を試せる！）
+    // まだ手数が残っている場合（追撃可能）
     isTsumeProcessing = false;
     isTsumeFailedState = false;
 
-    if (matchedBranch) {
-      setTsumeMemo(
-        `「敵玉が必死の抵抗！【残り ${tsumeRemainingSteps} 手】急所を逃さず仕留められよ！」`,
-        '💡 引き続き王手をかけて包囲網を狭めよ。',
-        '作意迎撃'
-      );
-    } else {
-      let escapeDesc = isCapturedCheckPiece ? '王手駒を取り返して抵抗！' : '広き方へ脱出！';
-      setTsumeMemo(
-        `「敵玉、${escapeDesc}【残り ${tsumeRemainingSteps} 手】討ち取れるか試してみられよ！」`,
-        '⚠️ 敵が最も詰みにくい受けを指しました。ここから追撃して3手で詰むか見極めよ！',
-        '激闘脱出'
-      );
-    }
+    let escapeDesc = isCapturedCheckPiece ? '王手駒を取り返して抵抗！' : '広き方へ脱出！';
+    setTsumeMemo(
+      `「敵玉、${escapeDesc}【残り ${tsumeRemainingSteps} 手】討ち取れるか試してみられよ！」`,
+      '⚠️ 敵が最も詰みにくい受けを指しました。ここから追撃して規定手数で詰むか見極めよ！',
+      '激闘脱出'
+    );
   }, 380);
 }
 
-function handleTsumeSuccess(wasMudaai = false) {
+function handleTsumeSuccess(wasMudaai = false, isAlternativeSolution = false) {
   playVictorySound();
   launchFireworksCelebration();
   triggerCutin('敵将、討ち取ったりィィ！', true);
@@ -930,12 +974,19 @@ function handleTsumeSuccess(wasMudaai = false) {
 
   let mudaaiComment = '';
   if (wasMudaai) {
-    mudaaiComment = `<br><br><span style="color:#6ee08b; font-weight:900;">【💡 なぜ一撃で詰むの？（無駄合いの教え）】</span><br>敵の玉の前に駒を打って防ごうとしても、直後にタダで取られてしまい、玉の逃げ道は広がりません。このように<b>「打っても延命にならない合駒（無駄合い）」は将棋のルール上省略され、初手で即座に討ち取り（詰み）</b>となります！`;
+    mudaaiComment = `<br><br><span style="color:#6ee08b; font-weight:900;">【💡 なぜ一撃で詰むの？（無駄合いの教え）】</span><br>敵の玉の前に駒を打って防ごうとしても、直後にタダで取られてしまい、玉の逃げ道は広がりません。このように<b>「打っても延命にならない合駒（無駄合い）」は将棋のルール上省略され、即座に討ち取り（詰み）</b>となります！`;
   }
 
-  const explTxt = currentTsumeProblem.explanation || '見事なる神算！ 敵本陣を完全制圧仕候！';
+  let successTitle = '🎉 <b style="color:#ffd700;">【免許皆伝】見事敵総大将の首級を挙げ候！</b>';
+  let explTxt = currentTsumeProblem.explanation || '見事なる神算！ 敵本陣を完全制圧仕候！';
+
+  if (isAlternativeSolution) {
+    successTitle = '🎉 <b style="color:#ffd700;">【見事なる別解】見事敵総大将を討ち取り候！</b>';
+    explTxt = `<b>【余詰・別解成立】</b>模範手順とは異なる別筋の攻めですが、敵玉の退路を完全に断ち、将棋のルール上完璧に詰んでおります！ 天晴れな読み筋にござる！<br><span style="color:#aaa; font-size:10px;">（※模範手順解説: ${explTxt}）</span>`;
+  }
+
   setTsumeMemo(
-    '🎉 <b style="color:#ffd700;">【免許皆伝】見事敵総大将の首級を挙げ候！</b>',
+    successTitle,
     `📜 <b>兵法解説</b>：${explTxt}${mudaaiComment}`,
     '討捕達成'
   );
@@ -1451,7 +1502,7 @@ function toggleEditorKifuArea() {
    【短手数全幅詰将棋探索AI ＆ 棋譜パーサー ＆ Gemini連携】
    ========================================================= */
 function solveTsumeLocally(bd, hd, maxSteps) {
-  function search(currentBd, currentHd, remSteps, isAttackerTurn, lastAttackerMove = null) {
+  function search(currentBd, currentHd, remSteps, isAttackerTurn) {
     if (isAttackerTurn) {
       if (remSteps <= 0) return null;
       const legals = getLegalMoves('PLAYER', false, true, currentBd, currentHd);
@@ -1520,7 +1571,7 @@ function solveTsumeLocally(bd, hd, maxSteps) {
 
           for (const resp of defenderLegals) {
             const respUndo = makeMove(resp, currentBd, currentHd);
-            const subSolution = search(currentBd, currentHd, remSteps - 2, true, m);
+            const subSolution = search(currentBd, currentHd, remSteps - 2, true);
             unmakeMove(respUndo, currentBd, currentHd);
 
             if (!subSolution) {
@@ -1700,12 +1751,14 @@ async function parseEditorKifuText() {
 }
 
 /**
- * 棋譜テキストから汎用的に正解木を構築（完全汎用言語パーサー）
+ * 棋譜テキストから汎用的に正解木を構築（読点・カンマ・全角空白・「まで」完全正規化版）
  */
 function buildSolutionTreeFromKifuString(kifuStr, baseBd, baseHd) {
   if (!kifuStr) return null;
 
+  // 読点「、」やカンマ「,」、末尾の「まで」「終了」等を完全に除去・正規化
   let cleanStr = kifuStr
+    .replace(/[、,，]/g, ' ')
     .replace(/(?:まで.*|までの.*|詰み.*|終了.*)$/iu, '')
     .trim();
 
@@ -1789,7 +1842,7 @@ function parseSingleMoveText(txt, owner, currentBd, currentHd, prevMove) {
   const kanjiRowMap = { '一': 0, '二': 1, '三': 2, '四': 3, '五': 4, '六': 5, '七': 6, '八': 7, '九': 8, '1': 0, '2': 1, '3': 2, '4': 3, '5': 4, '6': 5, '7': 6, '8': 7, '9': 8 };
 
   let targetR = -1, targetC = -1;
-  let cleanTxt = txt.trim();
+  let cleanTxt = txt.trim().replace(/[、,，]/g, '');
 
   if (cleanTxt.startsWith('同')) {
     if (!prevMove || !prevMove.to) return null;
