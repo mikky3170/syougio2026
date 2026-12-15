@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.29] 天下統一・戦法絵巻（オートセーブ除外ガード・マス実寸同期・軍令帳バックアップ統合）版
+// [稼働Ver 作業版 Rev.30] 盤面可視化フロート成り高札・城郭囲い録オートセーブガード・マス実寸完全同期版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -41,6 +41,7 @@ function cycleBoardTheme() {
   if (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) renderTsumeBoard();
   if (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) renderEditorBoard();
   if (typeof isSenpoActive !== 'undefined' && isSenpoActive) renderSenpoBoard();
+  if (typeof isKakoiActive !== 'undefined' && isKakoiActive && typeof renderKakoiBoard === 'function') renderKakoiBoard();
   triggerCutin(`名盤換装：【${theme.name}】`, false);
 }
 
@@ -59,7 +60,7 @@ function getKomaMarkHtml(isSente, sizeType = 'normal') {
    【盤面マス実寸・駒文字スケーリング完全同期エンジン】
    ========================================================= */
 function syncBoardPieceScale() {
-  const boardIds = ['board', 'tsume-board', 'editor-board', 'senpo-board'];
+  const boardIds = ['board', 'tsume-board', 'editor-board', 'senpo-board', 'kakoi-board'];
   boardIds.forEach(id => {
     const bEl = document.getElementById(id);
     if (!bEl) return;
@@ -963,7 +964,7 @@ function saveBattleRecord(resultType, resultLabel) {
     sente: (battleStartTurn === 'PLAYER') ? '先手' : '後手',
     battleStartTurn: battleStartTurn,
     hintUsed: hintUsedCount,
-    awakenedHintUsed: awakenedHintCount,
+    awakenedHintCount: awakenedHintCount,
     isExhibition: !!isExhibitionActive,
     exhibitionSpeed: isExhibitionActive ? exhibitionSpeed : null,
     timeStats: { playerTotalSec: pTotalSec, playerAvgSec: pAvgSec, aiTotalSec: aiTotalSec, aiAvgSec: aiAvgSec },
@@ -1719,7 +1720,7 @@ function drawTerritoryChart() {
    【オートセーブ（一手ごと自動退避） ＆ 陣中復帰の儀】
    ========================================================= */
 function saveAutoSaveState() {
-  if (isGameOver || isReviewingPast() || isExhibitionActive || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive)) return;
+  if (isGameOver || isReviewingPast() || isExhibitionActive || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
   if (getMoveCount() === 0) return;
 
   try {
@@ -1744,7 +1745,7 @@ function saveAutoSaveState() {
 }
 
 function manualSaveBattleState() {
-  if (isGameOver || isReviewingPast() || isExhibitionActive || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive)) return;
+  if (isGameOver || isReviewingPast() || isExhibitionActive || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
   if (getMoveCount() === 0) {
     triggerCutin('初手を指してから保存されよ', false);
     return;
@@ -1825,6 +1826,7 @@ function confirmResumeBattle() {
     if (typeof isTsumeShogiActive !== 'undefined') isTsumeShogiActive = false;
     if (typeof isTsumeEditorActive !== 'undefined') isTsumeEditorActive = false;
     if (typeof isSenpoActive !== 'undefined') isSenpoActive = false;
+    if (typeof isKakoiActive !== 'undefined') isKakoiActive = false;
 
     setPlayerWarlord(currentMyWarlordId);
     selectConquestProvince(currentAiLevel);
@@ -1866,7 +1868,7 @@ function dismissResumeBattle() {
 function generateFullBackupObject() {
   const backup = {
     schemaVersion: 1,
-    appVersion: (typeof APP_VERSION_CONFIG !== 'undefined') ? APP_VERSION_CONFIG.version : '1.4.0',
+    appVersion: (typeof APP_VERSION_CONFIG !== 'undefined') ? APP_VERSION_CONFIG.version : '1.6.1',
     exportDate: new Date().toISOString(),
     data: {
       clearedProvinces: JSON.parse(localStorage.getItem('shogi_cleared_provinces') || '[]'),
@@ -1876,6 +1878,7 @@ function generateFullBackupObject() {
       tsumeCustomProblems: JSON.parse(localStorage.getItem('shogi_tsumeshogi_custom_problems') || '[]'),
       tsumeSourceHistory: JSON.parse(localStorage.getItem('shogi_tsumeshogi_source_history') || '[]'),
       senpoCleared: JSON.parse(localStorage.getItem('shogi_senpo_cleared') || '[]'),
+      kakoiCleared: JSON.parse(localStorage.getItem('shogi_kakoi_cleared') || '[]'),
       myWarlord: localStorage.getItem('shogi_my_warlord') || 'sanada',
       boardTheme: localStorage.getItem('shogi_board_theme') || 'kaya',
       voicevoxRoles: JSON.parse(localStorage.getItem('shogi_voicevox_roles') || '{}'),
@@ -1957,6 +1960,10 @@ function restoreFromBackupObject(backupObj) {
       localStorage.setItem('shogi_senpo_cleared', JSON.stringify(d.senpoCleared));
       if (typeof loadSenpoClearedProgress === 'function') loadSenpoClearedProgress();
     }
+    if (Array.isArray(d.kakoiCleared)) {
+      localStorage.setItem('shogi_kakoi_cleared', JSON.stringify(d.kakoiCleared));
+      if (typeof loadKakoiClearedProgress === 'function') loadKakoiClearedProgress();
+    }
     if (d.myWarlord) {
       localStorage.setItem('shogi_my_warlord', d.myWarlord);
     }
@@ -1985,6 +1992,8 @@ function restoreFromBackupObject(backupObj) {
     if (typeof renderTsumeProblemList === 'function') renderTsumeProblemList();
     if (typeof updateSenpoProgressUI === 'function') updateSenpoProgressUI();
     if (typeof renderSenpoTacticsList === 'function') renderSenpoTacticsList();
+    if (typeof updateKakoiProgressUI === 'function') updateKakoiProgressUI();
+    if (typeof renderKakoiCastleList === 'function') renderKakoiCastleList();
 
     triggerCutin('御意！ 軍令帳の継承が完了いたし候！', true);
   } catch (err) {
@@ -2187,7 +2196,7 @@ window.addEventListener('storage', function(e) {
     try {
       clearedProvinces = JSON.parse(e.newValue || '[]').filter(lvl => lvl <= 10);
       updateConquestMapUI();
-      if (!isExhibitionActive && !isGameOver && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive)) {
+      if (!isExhibitionActive && !isGameOver && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive)) {
         updateTroopsAndSituation();
       }
     } catch (err) {}
@@ -2205,6 +2214,10 @@ window.addEventListener('storage', function(e) {
     if (typeof loadSenpoClearedProgress === 'function') loadSenpoClearedProgress();
     if (typeof updateSenpoProgressUI === 'function') updateSenpoProgressUI();
     if (typeof renderSenpoTacticsList === 'function') renderSenpoTacticsList();
+  } else if (e.key === 'shogi_kakoi_cleared') {
+    if (typeof loadKakoiClearedProgress === 'function') loadKakoiClearedProgress();
+    if (typeof updateKakoiProgressUI === 'function') updateKakoiProgressUI();
+    if (typeof renderKakoiCastleList === 'function') renderKakoiCastleList();
   }
 });
 
@@ -2225,6 +2238,7 @@ initVoicevoxConnectionCheck();
 if (typeof loadTsumeClearedProgress === 'function') loadTsumeClearedProgress();
 if (typeof loadTsumeCustomProblems === 'function') loadTsumeCustomProblems();
 if (typeof loadSenpoClearedProgress === 'function') loadSenpoClearedProgress();
+if (typeof loadKakoiClearedProgress === 'function') loadKakoiClearedProgress();
 
 if (typeof renderAppVersionUI === 'function') {
   renderAppVersionUI();
