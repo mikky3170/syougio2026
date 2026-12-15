@@ -1,8 +1,8 @@
-// [稼働Ver 作業版 Rev.8] 詰将棋における玉方最強逃亡・受けアルゴリズムおよび不詰み体感ロジック完全実装版
+// [稼働Ver 作業版 Rev.16] 詰将棋失敗時赤金点滅パルス警報連動・盤面最大化クリーンアップ完全同期版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    詰将棋 虎の巻 ＆ 盤面作製エディタ統括スクリプト (tsume_shogi.js)
-   【奥義修練道場 ＆ 盤面作製エディタ ＆ 短手数確定探索 ＆ 棋譜手動取込 ＆ Gemini調律連携】
+   【奥義修練道場 ＆ 初心者理解深化 ＆ シンプル設計 ＆ 短手数確定探索 ＆ Gemini調律連携】
    ========================================================= */
 
 /* =========================================================
@@ -182,7 +182,6 @@ function editCustomTsumeProblem(id, event) {
   if (prevBox && prob.solution) {
     prevBox.style.display = 'block';
     prevBox.style.borderColor = '#ffd700';
-    prevBox.style.color = '#fff3aa';
     prevBox.innerHTML = `✔ <b>既存手順を展開中</b>（${prob.steps}手詰）。配置や持ち駒を修正した場合は再度［AI自動解析］を押してください。`;
   }
 
@@ -262,6 +261,10 @@ function closeTsumeShogiModal() {
   isTsumeFailedState = false;
   currentTsumeProblem = null;
   pendingTsumeMove = null;
+
+  const panel = document.getElementById('tsume-strategist-panel');
+  if (panel) panel.classList.remove('tsume-failed-alert');
+
   const promModal = document.getElementById('promote-modal');
   if (promModal) promModal.style.display = 'none';
   const tsumeModal = document.getElementById('tsume-modal');
@@ -436,6 +439,10 @@ function startTsumeProblem(probId) {
   isTsumeProcessing = false;
   isTsumeFailedState = false;
   pendingTsumeMove = null;
+
+  const panel = document.getElementById('tsume-strategist-panel');
+  if (panel) panel.classList.remove('tsume-failed-alert');
+
   const promModal = document.getElementById('promote-modal');
   if (promModal) promModal.style.display = 'none';
 
@@ -463,6 +470,10 @@ function restartCurrentTsume() {
   isTsumeProcessing = false;
   isTsumeFailedState = false;
   pendingTsumeMove = null;
+
+  const panel = document.getElementById('tsume-strategist-panel');
+  if (panel) panel.classList.remove('tsume-failed-alert');
+
   const promModal = document.getElementById('promote-modal');
   if (promModal) promModal.style.display = 'none';
 
@@ -484,7 +495,7 @@ function restartCurrentTsume() {
   updateTsumeCounterDisplay();
   setTsumeMemo(
     `「敵総大将の首級を挙げよ！【${currentTsumeProblem.steps}手詰】一手の油断も許されぬぞ。」`,
-    `💡 出典: ${currentTsumeProblem.source}。王手をかけ続け、最短手数で討ち取るべし。`,
+    `💡 出典: ${currentTsumeProblem.source}。王手をかけ続け、最短手数の急所を見極めるべし。`,
     '兵法指南'
   );
 
@@ -581,7 +592,7 @@ function renderTsumeHands() {
   if (aiHandBox) {
     aiHandBox.innerHTML = `
       <div class="tsume-enemy-infinite-badge" style="font-size:10px; font-weight:900; color:#ffd700; background:rgba(30,12,6,0.9); border:1px solid #c9a44e; border-radius:4px; padding:3px 8px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px;">
-        <span>🛡️ 玉方持駒：残り駒すべて（合駒無尽蔵）</span>
+        <span>🛡️ 玉方持駒：残り全駒（合駒無尽蔵）</span>
       </div>
     `;
   }
@@ -692,93 +703,57 @@ function executeTsumeMove(targetCoord) {
 }
 
 /**
- * 詰将棋における玉方の最強逃亡・受けアルゴリズム
- * プレイヤーからの即詰み（頭金など）を絶対に回避し、最も脱出・延命しやすい最善応手を選択する
+ * 玉方の最も自然な受け手を選定（シンプル＆高速・盤上アクション最優先）
+ * ① 王手駒を取れるなら取る！（同玉など）
+ * ② 取れないなら、空いているマスへ逃げる！
+ * ③ それ以外なら盤上駒で防ぐ。
  */
-function pickBestEscapeMoveForDefender(bd, hd, checkMove) {
-  const defenderLegals = getLegalMoves('AI', false, false, bd, hd);
-  if (!defenderLegals || defenderLegals.length === 0) return null;
+function pickNaturalDefenderMove(bd, hd, checkCoord) {
+  const legals = getLegalMoves('AI', false, false, bd, hd);
+  if (!legals || legals.length === 0) return null;
 
-  const scoredMoves = [];
-
-  for (const m of defenderLegals) {
-    const undo = makeMove(m, bd, hd);
-    let score = 0;
-
-    // 1. 【最重要・即自滅の完全回避】この応手を指した直後、プレイヤーの手番で1手詰み（即詰み）が存在するかチェック
-    const playerAttacks = getLegalMoves('PLAYER', false, true, bd, hd);
-    let canBeInstaMated = false;
-
-    for (const pa of playerAttacks) {
-      const pUndo = makeMove(pa, bd, hd);
-      const givesCheck = isCheckState('AI', bd);
-      if (givesCheck) {
-        const nextDefLegals = getLegalMoves('AI', false, false, bd, hd);
-        if (nextDefLegals.length === 0) {
-          canBeInstaMated = true;
-          unmakeMove(pUndo, bd, hd);
-          break;
-        }
-      }
-      unmakeMove(pUndo, bd, hd);
+  // 1. 王手駒の直接捕獲（同玉を最優先）
+  if (checkCoord) {
+    const capMoves = legals.filter(m => m.from && m.to && m.to.r === checkCoord.r && m.to.c === checkCoord.c);
+    if (capMoves.length > 0) {
+      const kingCap = capMoves.find(m => bd[m.from.r]?.[m.from.c]?.code === 'OU');
+      return kingCap || capMoves[0];
     }
-
-    if (canBeInstaMated) {
-      score -= 50000; // 即座に詰まされる手は最悪評価
-    }
-
-    // 2. 玉自身の逃走手（広い方への脱出・自由度の最大化）
-    const isKingMove = (m.type === 'move' && bd[m.to.r][m.to.c]?.code === 'OU');
-    if (isKingMove) {
-      score += 3000;
-      // 玉の周囲8マスの空き状況（退路の広さ）
-      let freeEscapes = 0;
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          if (dr === 0 && dc === 0) continue;
-          const nr = m.to.r + dr, nc = m.to.c + dc;
-          if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9 && !bd[nr][nc]) {
-            freeEscapes++;
-          }
-        }
-      }
-      score += freeEscapes * 200;
-
-      // 盤面中央・自陣寄り（下段）への脱出を優遇
-      score += m.to.r * 150;
-      score -= Math.abs(m.to.c - 4) * 50;
-    }
-
-    // 3. 王手駒の直接捕獲（即詰みを回避している捕獲は極めて有効）
-    if (checkMove && checkMove.to && m.to.r === checkMove.to.r && m.to.c === checkMove.to.c) {
-      score += 2500;
-      if (isKingMove) score += 500; // 同玉をより評価
-    }
-
-    // 4. 盤上駒での防御（玉以外での応手）
-    if (m.type === 'move' && !isKingMove) {
-      score += 1500;
-    }
-
-    // 5. 合駒（持ち駒を打つ受け）
-    if (m.type === 'drop') {
-      score += 1000;
-      const dropOrder = ['FU', 'KY', 'KE', 'GI', 'KI', 'KA', 'HI'];
-      score -= dropOrder.indexOf(m.code) * 20; // 安い駒（歩や香など）を優先して合駒
-    }
-
-    unmakeMove(undo, bd, hd);
-    scoredMoves.push({ move: m, score });
   }
 
-  scoredMoves.sort((a, b) => b.score - a.score);
-  return scoredMoves[0].move;
+  // 2. 玉自身の逃走手（空いているマスへ逃げる）
+  const kingMoves = legals.filter(m => m.from && bd[m.from.r]?.[m.from.c]?.code === 'OU');
+  if (kingMoves.length > 0) {
+    // 盤面中央・下段寄りを優先
+    kingMoves.sort((a, b) => b.to.r - a.to.r);
+    return kingMoves[0];
+  }
+
+  // 3. 盤上駒での移動・防御
+  const boardMoves = legals.filter(m => m.from);
+  if (boardMoves.length > 0) return boardMoves[0];
+
+  // 4. 合駒手（安い駒から）
+  const dropMoves = legals.filter(m => !m.from);
+  if (dropMoves.length > 0) {
+    const dropOrder = ['FU', 'KY', 'KE', 'GI', 'KI', 'KA', 'HI'];
+    dropMoves.sort((a, b) => dropOrder.indexOf(a.code) - dropOrder.indexOf(b.code));
+    return dropMoves[0];
+  }
+
+  return legals[0];
 }
 
+/**
+ * 詰将棋プレイヤー着手統括（極限シンプル・普遍的学習サイクル完全一本化）
+ */
 function applyTsumeMove(moveObj) {
   stopTsumeSpeech();
   pendingTsumeMove = null;
   isTsumeProcessing = true;
+
+  const panel = document.getElementById('tsume-strategist-panel');
+  if (panel) panel.classList.remove('tsume-failed-alert');
 
   const snapshotBeforeMove = {
     board: cloneBoardState(tsumeBoard),
@@ -787,7 +762,7 @@ function applyTsumeMove(moveObj) {
     node: currentTsumeSolutionNode
   };
 
-  // プレイヤーの指し手を盤面に適用
+  // 【ステップ1：プレイヤーの指し手を盤面に適用】
   if (moveObj.type === 'drop') {
     tsumeHands.PLAYER[moveObj.code]--;
     tsumeBoard[moveObj.to.r][moveObj.to.c] = { code: moveObj.code, owner: 'PLAYER' };
@@ -809,17 +784,17 @@ function applyTsumeMove(moveObj) {
   renderTsumeBoard();
   renderTsumeHands();
 
-  // 王手がかかっているか判定
+  // 王手チェック
   const inCheck = isCheckState('AI', tsumeBoard);
   if (!inCheck) {
     tsumeMoveHistory.push(snapshotBeforeMove);
     isTsumeProcessing = false;
     isTsumeFailedState = true;
-    handleTsumeFail('王手不成立！ 敵玉に隙を与えて取り逃がし申した…（王手をかけ続けねばなりませぬ）');
+    handleTsumeFail('王手不成立！ 詰将棋は【毎手、王手をかけ続ける】のが掟にござる！', '敵の玉将に利きが届く王手を指されよ。［↩ 一手戻す］で仕切り直せます。');
     return;
   }
 
-  // 作意手順（正解木）との照合
+  // 作意手順との照合
   let matchedBranch = null;
   if (Array.isArray(currentTsumeSolutionNode)) {
     matchedBranch = currentTsumeSolutionNode.find(branch => {
@@ -835,57 +810,64 @@ function applyTsumeMove(moveObj) {
     });
   }
 
-  const defenderLegals = getLegalMoves('AI', false, false, tsumeBoard, tsumeHands);
+  // 【ステップ2：詰み（討捕）のシンプル判定】
+  // 相手の合法手をすべて取得
+  const defenderLegals = getLegalMoves('AI', false, false, tsumeBoard, tsumeHands) || [];
+  // 相手の「玉自身の逃走手」と「盤上駒での防御手」があるか？
+  const kingEscapeMoves = defenderLegals.filter(m => m.from && tsumeBoard[m.from.r]?.[m.from.c]?.code === 'OU');
+  const boardDefMoves = defenderLegals.filter(m => m.from && tsumeBoard[m.from.r]?.[m.from.c]?.code !== 'OU');
+  const hasPhysicalEscapes = (kingEscapeMoves.length > 0 || boardDefMoves.length > 0);
 
-  // 【決着】玉方に一切の逃げ場・応手がない（詰み）
-  if (defenderLegals.length === 0) {
+  // ① 相手に逃げ道が全く無い！（逃走も盤上防御もゼロ ＝ 合駒しかない、または手がない）
+  if (!hasPhysicalEscapes) {
     tsumeMoveHistory.push(snapshotBeforeMove);
     isTsumeProcessing = false;
-
-    // 規定手数の範囲内で詰ませたか判定
-    if (matchedBranch !== null || tsumeRemainingSteps >= 0) {
-      isTsumeFailedState = false;
-      handleTsumeSuccess();
-    } else {
-      isTsumeFailedState = true;
-      handleTsumeFail('手数が超過仕候！ 規定の手数内で討ち取らねばなりませぬ。');
-    }
+    isTsumeFailedState = false;
+    // 合駒すら無い完全詰みか、合駒しかない無駄合い即詰みかを判定してクリア！
+    const wasMudaai = (defenderLegals.length > 0);
+    handleTsumeSuccess(wasMudaai);
     return;
   }
 
-  // 【玉方の応手選定】
-  // 作意通りの手順であれば作意木の応手を優先、それ以外の王手に対しては最強の逃亡アルゴリズムで脱出を図る
+  // ② 逃げ道がある！（詰んでいない）
+  // 【ステップ3：相手（玉方）が最善の受けを実際に指す！】
   let resp = null;
   if (matchedBranch && matchedBranch.response) {
     resp = matchedBranch.response;
     currentTsumeSolutionNode = matchedBranch.next;
   } else {
-    resp = pickBestEscapeMoveForDefender(tsumeBoard, tsumeHands, moveObj);
-    currentTsumeSolutionNode = null; // 作意から外れたため変化手順モードへ移行
+    // なぜダメなのかを教える自然な手（同玉で取る、または空いているマスへ逃げる）
+    resp = pickNaturalDefenderMove(tsumeBoard, tsumeHands, moveObj.to);
+    currentTsumeSolutionNode = null;
   }
 
   tsumeMoveHistory.push(snapshotBeforeMove);
   playCheckSound();
 
-  // 玉方の応手を着手アニメーションとともに実行
+  // 相手が動くアニメーション（380ms後）
   setTimeout(() => {
     if (!isTsumeShogiActive) {
       isTsumeProcessing = false;
       return;
     }
 
+    let isCapturedCheckPiece = false;
+
     if (resp) {
-      if (resp.type === 'move') {
+      if (resp.from) {
         const item = tsumeBoard[resp.from.r][resp.from.c];
         const target = tsumeBoard[resp.to.r][resp.to.c];
         if (target && target.code !== 'OU') {
           const raw = UNPROMOTE_MAP[target.code];
           tsumeHands.AI[raw] = (tsumeHands.AI[raw] || 0) + 1;
         }
+        if (moveObj.to && resp.to.r === moveObj.to.r && resp.to.c === moveObj.to.c) {
+          isCapturedCheckPiece = true; // 王手駒を取られた！
+        }
         if (resp.promote) item.code = PROMOTE_MAP[item.code];
         tsumeBoard[resp.to.r][resp.to.c] = item;
         tsumeBoard[resp.from.r][resp.from.c] = null;
-      } else if (resp.type === 'drop') {
+      } else {
         tsumeHands.AI[resp.code]--;
         tsumeBoard[resp.to.r][resp.to.c] = { code: resp.code, owner: 'AI' };
       }
@@ -896,68 +878,65 @@ function applyTsumeMove(moveObj) {
       renderTsumeHands();
     }
 
-    // 玉方が応じた後、盤面の情勢を判定
-    // ① 規定手数（3手・5手）をすべて使い果たしたか？
+    // 【ステップ4：手数の確認と教育的判定】
+    // 規定手数が尽きた場合（1手詰で逃げられた時、3手詰で3手目を指し終えて詰まなかった時など）
     if (tsumeRemainingSteps <= 0) {
       isTsumeProcessing = false;
       isTsumeFailedState = true;
       triggerCutin('敵玉、見事に脱出！', false);
-      handleTsumeFail('手数が尽きて敵玉逃走！ 討ち取り失敗にござる…（この逃げ方をされると詰みませぬ）');
-      return;
-    }
 
-    // ② プレイヤー側に次に王手をかける合法手が存在するか？
-    const nextPlayerMoves = getLegalMoves('PLAYER', false, true, tsumeBoard, tsumeHands);
-    let canKeepChecking = false;
-    for (const pm of nextPlayerMoves) {
-      const pUndo = makeMove(pm, tsumeBoard, tsumeHands);
-      if (isCheckState('AI', tsumeBoard)) {
-        canKeepChecking = true;
-        unmakeMove(pUndo, tsumeBoard, tsumeHands);
-        break;
+      let reasonDetail = 'この逃げ方をされると手数が尽きて詰みませぬ。';
+      if (isCapturedCheckPiece) {
+        reasonDetail = '王手した駒を取り返されて攻め駒が足りなくなり申した！';
       }
-      unmakeMove(pUndo, tsumeBoard, tsumeHands);
-    }
 
-    if (!canKeepChecking) {
-      isTsumeProcessing = false;
-      isTsumeFailedState = true;
-      triggerCutin('王手、途切れ申した！', false);
-      handleTsumeFail('敵玉が広き方へ脱出！ 連続王手が途切れて失敗にござる…');
+      handleTsumeFail(
+        `【${currentTsumeProblem.steps}手詰失敗】敵玉逃走！ 討ち取りならず…`,
+        `${reasonDetail} ［↩ 一手戻す］で初手に巻き戻し、敵玉の逃げ道を塞ぐ別の手を試されよ！`
+      );
       return;
     }
 
-    // まだ手数が残っており王手も継続可能な場合は対局続行（失敗の体感・さらなる追撃が可能）
+    // まだ手数が残っている場合（3手詰の1手目を指した後など：プレイヤーが3手目を試せる！）
     isTsumeProcessing = false;
     isTsumeFailedState = false;
 
     if (matchedBranch) {
       setTsumeMemo(
-        `「敵玉が逃亡を図り候！【残り ${tsumeRemainingSteps} 手】急所を逃さず討ち取られよ！」`,
+        `「敵玉が必死の抵抗！【残り ${tsumeRemainingSteps} 手】急所を逃さず仕留められよ！」`,
         '💡 引き続き王手をかけて包囲網を狭めよ。',
-        '迎撃応手'
+        '作意迎撃'
       );
     } else {
+      let escapeDesc = isCapturedCheckPiece ? '王手駒を取り返して抵抗！' : '広き方へ脱出！';
       setTsumeMemo(
-        `「敵玉、頑強に抵抗！【残り ${tsumeRemainingSteps} 手】討ち取れるか、それとも脱出されるか…！？」`,
-        '⚠️ 敵玉が最も詰みにくい方向へ逃走中。王手を続けられるか見極めよ。',
+        `「敵玉、${escapeDesc}【残り ${tsumeRemainingSteps} 手】討ち取れるか試してみられよ！」`,
+        '⚠️ 敵が最も詰みにくい受けを指しました。ここから追撃して3手で詰むか見極めよ！',
         '激闘脱出'
       );
     }
   }, 380);
 }
 
-function handleTsumeSuccess() {
+function handleTsumeSuccess(wasMudaai = false) {
   playVictorySound();
   launchFireworksCelebration();
   triggerCutin('敵将、討ち取ったりィィ！', true);
 
+  const panel = document.getElementById('tsume-strategist-panel');
+  if (panel) panel.classList.remove('tsume-failed-alert');
+
   saveTsumeClearedProgress(currentTsumeProblem.id);
+
+  let mudaaiComment = '';
+  if (wasMudaai) {
+    mudaaiComment = `<br><br><span style="color:#6ee08b; font-weight:900;">【💡 なぜ一撃で詰むの？（無駄合いの教え）】</span><br>敵の玉の前に駒を打って防ごうとしても、直後にタダで取られてしまい、玉の逃げ道は広がりません。このように<b>「打っても延命にならない合駒（無駄合い）」は将棋のルール上省略され、初手で即座に討ち取り（詰み）</b>となります！`;
+  }
 
   const explTxt = currentTsumeProblem.explanation || '見事なる神算！ 敵本陣を完全制圧仕候！';
   setTsumeMemo(
     '🎉 <b style="color:#ffd700;">【免許皆伝】見事敵総大将の首級を挙げ候！</b>',
-    `📜 <b>兵法解説</b>：${explTxt}`,
+    `📜 <b>兵法解説</b>：${explTxt}${mudaaiComment}`,
     '討捕達成'
   );
 
@@ -965,11 +944,14 @@ function handleTsumeSuccess() {
   if (nextBtn) nextBtn.style.display = 'inline-flex';
 }
 
-function handleTsumeFail(reason) {
+function handleTsumeFail(reason, advice = '［↩ 一手戻す］で局面を巻き戻すか、［🔄 最初から］挑み直されよ。') {
   playCheckSound();
+  const panel = document.getElementById('tsume-strategist-panel');
+  if (panel) panel.classList.add('tsume-failed-alert');
+
   setTsumeMemo(
     `⚠️ <b style="color:#ff5252;">${reason}</b>`,
-    '［↩ 一手戻す］で局面を巻き戻すか、［🔄 最初から］挑み直されよ。',
+    `💡 ${advice}`,
     '逃走無念'
   );
 }
@@ -980,6 +962,10 @@ function undoTsumeMove() {
   stopTsumeSpeech();
   isTsumeFailedState = false;
   pendingTsumeMove = null;
+
+  const panel = document.getElementById('tsume-strategist-panel');
+  if (panel) panel.classList.remove('tsume-failed-alert');
+
   const promModal = document.getElementById('promote-modal');
   if (promModal) promModal.style.display = 'none';
 
@@ -996,8 +982,8 @@ function undoTsumeMove() {
 
   updateTsumeCounterDisplay();
   setTsumeMemo(
-    `「一手巻き戻し候。【残り ${tsumeRemainingSteps} 手】仕切り直して急所を突かれよ！」`,
-    '💡 落ち着いて敵玉の退路を見極めるべし。',
+    `「一手巻き戻し候。【残り ${tsumeRemainingSteps} 手】落ち着いて敵玉の退路を見極められよ！」`,
+    '💡 敵玉を狭い方へ追い込む王手を考えよう。',
     '采配巻戻'
   );
 
@@ -1091,6 +1077,10 @@ function backToTsumeList() {
   currentTsumeProblem = null;
   editingProblemId = null;
   pendingTsumeMove = null;
+
+  const panel = document.getElementById('tsume-strategist-panel');
+  if (panel) panel.classList.remove('tsume-failed-alert');
+
   const promModal = document.getElementById('promote-modal');
   if (promModal) promModal.style.display = 'none';
 
@@ -1138,6 +1128,10 @@ function openTsumeEditor(targetSteps = null) {
   isTsumeFailedState = false;
   editingProblemId = null;
   pendingTsumeMove = null;
+
+  const panel = document.getElementById('tsume-strategist-panel');
+  if (panel) panel.classList.remove('tsume-failed-alert');
+
   const promModal = document.getElementById('promote-modal');
   if (promModal) promModal.style.display = 'none';
 
@@ -1492,6 +1486,7 @@ function solveTsumeLocally(bd, hd, maxSteps) {
           return 0;
         });
 
+        // 1手詰において玉の逃げ道がなく合駒しかない局面の無駄合い確定処理
         if (remSteps === 1 && defenderLegals.every(d => d.type === 'drop')) {
           let allDropsMated = true;
           for (const d of defenderLegals) {
@@ -1576,7 +1571,6 @@ async function generateTsumeHintAndExplanation(cleanKifuMoves, targetSteps, curr
   const kifuSummary = cleanKifuMoves.join(' ');
   const firstMoveTxt = cleanKifuMoves[0] || '';
   
-  // 1. 純粋動的テンプレートによるフォールバック文の生成（特定盤面のハードコード完全ゼロ）
   let defaultExpl = '';
   let defaultHint = '';
 
@@ -1593,7 +1587,6 @@ async function generateTsumeHintAndExplanation(cleanKifuMoves, targetSteps, curr
     defaultHint = `敵玉に逃走の隙を与えず、最短手順で包囲網を完成させよ！`;
   }
 
-  // 2. Gemini API 兵法調律（APIキー設定時、AI探索・手動取込双方から全く同一に呼び出し）
   let geminiModelNotice = '';
   if (window.VOICEVOX_ENGINE && typeof window.VOICEVOX_ENGINE.askGeminiTsumeSolution === 'function') {
     const apiKey = window.VOICEVOX_ENGINE.getStoredGeminiApiKey();
@@ -1643,7 +1636,6 @@ async function generateTsumeHintAndExplanation(cleanKifuMoves, targetSteps, curr
     }
   }
 
-  // 3. UIへの自動反映
   if (explTa) explTa.value = defaultExpl;
   if (hintInput) hintInput.value = defaultHint;
 
@@ -1668,7 +1660,6 @@ async function parseEditorKifuText() {
 
   prevBox.style.display = 'block';
   prevBox.style.borderColor = '#ffd700';
-  prevBox.style.color = '#fff3aa';
   prevBox.innerHTML = '⏳ 貼り付けられた棋譜テキストを構文解析中…';
 
   const tree = buildSolutionTreeFromKifuString(raw, editorBoard, editorHands);
@@ -1679,7 +1670,6 @@ async function parseEditorKifuText() {
 
     triggerCutin('棋譜の取り込みに成功いたし候！', false);
 
-    // 棋譜から正規化された指し手配列を抽出して共通解説生成パイプラインへ渡す
     const cleanMoves = [];
     if (tree.solution[0]) {
       cleanMoves.push((typeof formatOfficialKifuMove === 'function') ? formatOfficialKifuMove(tree.solution[0].move, 0).replace(/[☗☖]/g, '▲') : '');
@@ -1715,12 +1705,10 @@ async function parseEditorKifuText() {
 function buildSolutionTreeFromKifuString(kifuStr, baseBd, baseHd) {
   if (!kifuStr) return null;
 
-  // 1. 末尾の任意の注釈文（「まで〜」「までの〜」「詰み」など）を汎用正規表現で事前トリミング
   let cleanStr = kifuStr
     .replace(/(?:まで.*|までの.*|詰み.*|終了.*)$/iu, '')
     .trim();
 
-  // 2. 将棋の先手・後手記号（▲△☗☖）および全角半角空白・改行でスマートにトークン分割
   const rawTokens = cleanStr
     .replace(/[▲△☗☖]/g, ' ')
     .replace(/[\r\n\t　]+/g, ' ')
@@ -1901,7 +1889,6 @@ async function runEditorAiSolve() {
   if (prevBox) {
     prevBox.style.display = 'block';
     prevBox.style.borderColor = '#ffd700';
-    prevBox.style.color = '#fff3aa';
     prevBox.innerHTML = '⏳ 盤面を探索中… 将棋王内蔵確定ソルバーが玉方全駒ルールに基づき計算中…';
   }
 
@@ -1961,7 +1948,6 @@ async function runEditorAiSolve() {
 
     triggerCutin(`解析成功！ 【${cleanKifuMoves.join(' ')}】の手順を確定！`, false);
 
-    // 共通の解説・ヒント執筆パイプラインを実行
     await generateTsumeHintAndExplanation(cleanKifuMoves, targetSteps, editorBoard, editorHands);
   }, 100);
 }
