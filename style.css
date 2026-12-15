@@ -1,4 +1,4 @@
-/* [稼働Ver 作業版 Rev.27] 難攻不落・城郭囲い録道場に築城手引小判札（なぜこの手・城郭用語・軍師問答）レスポンシブスタイル完全統合版 */
+/* [稼働Ver 作業版 Rev.30] 道場大盤コンテナクエリ内接最大化・詰将棋失敗警告赤金パルス・VOICEVOX欧文フォント分離完全版 */
 
 @import url('https://fonts.googleapis.com/css2?family=Klee+One:wght@600;900&family=Montserrat:wght@700;900&family=Shippori+Mincho:wght@700;900&family=Yuji+Boku&display=swap');
 
@@ -631,7 +631,9 @@ button:disabled,
   top: auto !important; left: auto !important;
 }
 
-/* 将棋盤フレーム */
+/* =========================================================
+   将棋盤フレーム共通仕様
+   ========================================================= */
 .board-wrapper {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   min-height: 0; min-width: 0; position: relative; padding: 0;
@@ -737,8 +739,6 @@ button:disabled,
 
 /* =========================================================
    【盤上の駒：マス実寸完全同期（--piece-font-size）】
-   ・JavaScript側でマスのピクセル実寸から黄金比（38%）を直接注入
-   ・フォントの上下溢れ・豆粒化を物理的に完全根絶
    ========================================================= */
 .piece {
   width: 88%; height: 92%; background: var(--piece-bg); border: 1.1px solid #5a3813;
@@ -873,7 +873,7 @@ button:disabled,
 }
 .strategist-face-img-box {
   width: 100%; height: 23px; overflow: hidden; display: flex; align-items: center; justify-content: center;
-  position: relative; background: radial-gradient(circle at center, #301205 0%, #0d0401 100%);
+  position: background: radial-gradient(circle at center, #301205 0%, #0d0401 100%);
 }
 .strategist-face-img-box img, .strategist-face-img-box svg { width: 100%; height: 100%; object-fit: cover; object-position: center 10%; display: block; }
 .strategist-face-name-tag,
@@ -981,7 +981,9 @@ button:disabled,
 .btn-history { background: linear-gradient(180deg, #704c16 0%, #301f05 100%); border: 1.3px solid #ffd700; color: #fff2d6; }
 .btn-surrender { background: linear-gradient(180deg, #1b2638 0%, #09111c 100%); border: 1.3px solid #a88438; color: #fff1c7; }
 
-/* レスポンシブ配置設計 */
+/* =========================================================
+   レスポンシブ配置設計（対局本盤）
+   ========================================================= */
 @media (min-width: 640px) {
   .desktop-tablet-only { display: flex !important; }
   .mobile-only { display: none !important; }
@@ -1167,7 +1169,7 @@ button:disabled,
    モーダル共通工芸デザインシステム（厳格な階層スタッキング定義）
    ========================================================= */
 
-/* レベル1：全画面主要親モーダル群（指南書、天下絵巻、勲功録、合戦絵巻、御前試合、詰将棋道場、戦法絵巻、城郭囲い録など） */
+/* レベル1：全画面主要親モーダル群 */
 .modal-overlay {
   position: fixed; top: 0; left: 0; width: 100%; height: 100%; height: 100dvh;
   background: rgba(0, 0, 0, 0.90); display: flex; justify-content: center; align-items: center;
@@ -1182,27 +1184,32 @@ button:disabled,
   max-height: calc(100dvh - max(8px, env(safe-area-inset-top) + env(safe-area-inset-bottom))); overflow: hidden;
 }
 
-/* レベル2：最前面確認・子ダイアログ（成駒選択、陣中復帰、VOICEVOX設定など） */
+/* レベル2：成駒選択フロート高札（盤面100%可視化アーキテクチャ） */
 #promote-modal {
+  position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh;
+  background: rgba(0, 0, 0, 0.20) !important;
+  display: flex; justify-content: center; align-items: center;
   z-index: 4500 !important;
+  backdrop-filter: blur(1.5px);
+  pointer-events: auto;
 }
 #promote-modal .modal-content {
   z-index: 4501 !important;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.98), 0 0 18px rgba(255, 215, 0, 0.5) !important;
+  border: 2px solid #ffd700 !important;
+  animation: promote-float-pop 0.26s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
-#resume-battle-modal {
-  z-index: 4400 !important;
-}
-#resume-battle-modal .modal-content {
-  z-index: 4401 !important;
+@keyframes promote-float-pop {
+  0%   { transform: scale(0.8); opacity: 0; }
+  100% { transform: scale(1.0); opacity: 1; }
 }
 
-#voicevox-config-modal {
-  z-index: 4300 !important;
-}
-#voicevox-config-modal .modal-content {
-  z-index: 4301 !important;
-}
+#resume-battle-modal { z-index: 4400 !important; }
+#resume-battle-modal .modal-content { z-index: 4401 !important; }
+
+#voicevox-config-modal { z-index: 4300 !important; }
+#voicevox-config-modal .modal-content { z-index: 4301 !important; }
 
 .modal-gold-plaque {
   background: linear-gradient(135deg, #fff7b8 0%, #ffd700 22%, #e6a800 48%, #fff099 72%, #cca114 100%) !important;
@@ -1219,6 +1226,18 @@ button:disabled,
   font-family: var(--font-gyosho); margin: 0; font-size: clamp(12.5px, 1.9dvh, 15.5px); font-weight: 900;
   letter-spacing: 1.2px; color: #0c0502; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6), 0 -0.5px 0 rgba(0, 0, 0, 0.8);
   position: relative; z-index: 2; text-align: center; line-height: 1.2;
+}
+
+/* VOICEVOX欧文フォント分離：漢字・数字・記号は完全維持し、英字のみ美麗で視認性の高いMontserratを適用 */
+.voicevox-title-en {
+  font-family: 'Montserrat', sans-serif !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.8px !important;
+  font-size: 1.05em !important;
+  color: #0c0502 !important;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6), 0 -0.5px 0 rgba(0, 0, 0, 0.8) !important;
+  display: inline-block;
+  margin-right: 2px;
 }
 
 .modal-buttons { margin-top: 6px; display: flex; gap: 6px; justify-content: center; flex-shrink: 0; }
@@ -1599,9 +1618,7 @@ button:disabled,
   display: flex; flex-direction: row; align-items: center;
   flex: 1 1 0; min-width: 0; overflow: hidden; gap: 8px;
 }
-.side-enemy {
-  flex-direction: row-reverse !important;
-}
+.side-enemy { flex-direction: row-reverse !important; }
 
 .kifu-side-avatar-slot {
   height: 100%; aspect-ratio: 4 / 5; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
@@ -1617,9 +1634,7 @@ button:disabled,
   display: flex; flex-direction: column; justify-content: center;
   min-width: 0; flex: 1 1 0; overflow: hidden; gap: 2px;
 }
-.meta-col-reverse {
-  align-items: flex-end !important; text-align: right !important;
-}
+.meta-col-reverse { align-items: flex-end !important; text-align: right !important; }
 
 .kifu-outcome-crown-plaque {
   font-family: var(--font-kaisho); font-size: clamp(8.5px, 1.2dvh, 9.8px); font-weight: 900; line-height: 1.1;
@@ -1636,12 +1651,8 @@ button:disabled,
   color: #ff5252 !important; border: 1px solid #a62424 !important;
 }
 
-.side-turn-row {
-  display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden;
-}
-.side-turn-tag {
-  font-size: 9px !important; font-weight: 900; color: #ffd700; line-height: 1.1; flex-shrink: 0;
-}
+.side-turn-row { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
+.side-turn-tag { font-size: 9px !important; font-weight: 900; color: #ffd700; line-height: 1.1; flex-shrink: 0; }
 .side-warlord-tag {
   font-size: clamp(10.5px, 1.55dvh, 13px) !important; font-weight: 900;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; min-width: 0;
@@ -1731,12 +1742,9 @@ button:disabled,
   background: rgba(14, 7, 3, 0.95); border: 1px solid #73511f; border-radius: 4px;
   padding: 3px 8px; margin-bottom: 4px; font-size: 8.5px;
 }
-.voicevox-status-left {
-  display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0;
-}
+.voicevox-status-left { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
 .status-lamp {
-  width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0;
-  box-shadow: 0 0 3px #000;
+  width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 3px #000;
 }
 .status-lamp.online { background: #2ecc71; box-shadow: 0 0 6px #2ecc71; }
 .status-lamp.checking { background: #ffd700; box-shadow: 0 0 6px #ffd700; animation: pulse-lamp 0.8s infinite; }
@@ -1879,6 +1887,75 @@ button:disabled,
 .changelog-detail-list li { margin-bottom: 2px; }
 
 /* =========================================================
+   【道場系モーダル・盤面 自律アスペクト比最大化アーキテクチャ】
+   （詰将棋・戦法・城郭：コンテナクエリ完全内接正方形最大化）
+   ========================================================= */
+
+/* 道場モーダルウィンドウ：画面サイズに応じて幅・高さをダイナミック解放 */
+.tsume-modal-box,
+.senpo-modal-box,
+.kakoi-modal-box {
+  width: 96vw !important;
+  max-width: min(96vw, 860px) !important;
+  height: 95dvh !important;
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: 4px 6px !important; box-sizing: border-box !important;
+}
+
+.tsume-view-container,
+.senpo-view-container,
+.kakoi-view-container {
+  width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between;
+  min-height: 0; min-width: 0; gap: 2px; box-sizing: border-box !important;
+}
+
+/* 盤面親コンテナ：残余スペースを100%盤面に割り当て＋コンテナクエリ基準点定義 */
+.tsume-board-wrapper,
+.senpo-board-wrapper,
+.kakoi-board-wrapper {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  position: relative !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  container-type: size !important;
+}
+
+/* 道場盤面フレーム本体：親コンテナの空き領域（幅と高さの小さい方）に内接する最大正方形を完全保証 */
+.tsume-board-frame,
+.senpo-board-frame,
+.kakoi-board-frame {
+  width: min(100cqw, 100cqh, 100%) !important;
+  height: min(100cqw, 100cqh, 100%) !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  aspect-ratio: 1 / 1 !important;
+  margin: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: var(--border-frame) !important;
+  border: 2px solid #cca135 !important;
+  border-radius: 4px !important;
+  padding: 1px !important;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.98), inset 0 0 8px rgba(0,0,0,0.95) !important;
+  flex-shrink: 0 !important;
+  position: relative !important;
+  box-sizing: border-box !important;
+}
+.tsume-board-frame::after,
+.senpo-board-frame::after,
+.kakoi-board-frame::after {
+  content: ''; position: absolute; inset: 1px; border: 1px solid rgba(255, 215, 0, 0.4); pointer-events: none; border-radius: 2px;
+}
+
+/* =========================================================
    【詰将棋 虎の巻 ＆ 盤面作製エディタ 専用スタイル群】
    ========================================================= */
 
@@ -1914,16 +1991,6 @@ button:disabled,
   background: #381a0b; border: 0.8px solid #8e6c31; border-radius: 2px; padding: 1px 4px;
 }
 .tsume-slot-desc { font-size: 8px; color: #a39580; margin-top: 2px; line-height: 1.3; }
-
-/* 詰将棋モーダル（大盤最大化・エディタ共用） */
-.tsume-modal-box {
-  width: 96vw !important; max-width: 620px !important; height: 95dvh !important;
-  display: flex; flex-direction: column; justify-content: space-between; padding: 4px 6px !important;
-}
-.tsume-view-container {
-  width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between;
-  min-height: 0; min-width: 0; gap: 2px;
-}
 
 .btn-random-tsume {
   font-family: var(--font-ui); font-size: 9.5px; font-weight: 900; padding: 2.5px 8px;
@@ -2007,12 +2074,8 @@ button:disabled,
 .tsume-card-title {
   font-family: var(--font-ui); font-size: 10.5px; font-weight: 900; color: #fff8e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.tsume-card-steps {
-  font-size: 8px; font-weight: 800; color: #ffca28;
-}
-.tsume-card-right-group {
-  display: flex; align-items: center; gap: 3.5px; flex-shrink: 0;
-}
+.tsume-card-steps { font-size: 8px; font-weight: 800; color: #ffca28; }
+.tsume-card-right-group { display: flex; align-items: center; gap: 3.5px; flex-shrink: 0; }
 .badge-tsume-custom {
   font-family: var(--font-kaisho); font-size: 8px; font-weight: 900; color: #ffd700;
   background: #381a0b; border: 0.8px solid #a67c33; border-radius: 2px; padding: 1px 4.5px; line-height: 1.1;
@@ -2050,12 +2113,8 @@ button:disabled,
 }
 .tsume-stage-bottom-bar { justify-content: flex-end; }
 
-.tsume-hand-dock {
-  display: flex; align-items: center; gap: 4px;
-}
-.tsume-hand-box {
-  min-height: 38px; min-width: 140px; display: flex; align-items: center; gap: 3px;
-}
+.tsume-hand-dock { display: flex; align-items: center; gap: 4px; }
+.tsume-hand-box { min-height: 38px; min-width: 140px; display: flex; align-items: center; gap: 3px; }
 
 .tsume-step-counter-box {
   background: linear-gradient(180deg, #3d1405 0%, #160601 100%);
@@ -2065,16 +2124,6 @@ button:disabled,
 .tsume-counter-label { font-size: 8.5px; color: #ebd4a0; font-weight: 800; }
 .tsume-counter-val { font-size: 12px; font-weight: 900; color: #ffd700; }
 
-.tsume-board-wrapper {
-  flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center;
-  position: relative; width: 100%;
-}
-.tsume-board-frame {
-  width: min(calc(100vw - 20px), calc(100dvh - 300px), 440px) !important;
-  height: min(calc(100vw - 20px), calc(100dvh - 300px), 440px) !important;
-  margin: 0 auto;
-}
-
 /* 大型軍師ステージパネル（3行分表示＋縦スクロール対応） */
 .tsume-strategist-stage-panel {
   width: 100%; min-height: 72px; height: 74px;
@@ -2082,6 +2131,7 @@ button:disabled,
   border: 1.8px solid #c99832; border-radius: 5px;
   box-shadow: 0 2px 7px rgba(0,0,0,0.95), inset 0 1px 0 rgba(255,235,150,0.4);
   display: flex; align-items: stretch; gap: 8px; padding: 3px 6px; flex-shrink: 0; margin-top: 2px;
+  transition: all 0.25s ease;
 }
 .tsume-avatar-container {
   height: 64px; aspect-ratio: 4 / 5; width: auto; border-radius: 4px;
@@ -2095,19 +2145,13 @@ button:disabled,
   flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start;
   gap: 1.5px; height: 100%; overflow-y: auto; padding-right: 2px;
 }
-.tsume-memo-header {
-  display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-shrink: 0;
-}
-.tsume-memo-header-left {
-  display: flex; align-items: center; gap: 5px;
-}
+.tsume-memo-header { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-shrink: 0; }
+.tsume-memo-header-left { display: flex; align-items: center; gap: 5px; }
 .tsume-strategist-name-tag {
   font-family: var(--font-kaisho); font-size: 9px; font-weight: 900; color: #ffd700;
   background: #3d1405; border: 0.8px solid #b88a32; border-radius: 2px; padding: 0.5px 4px;
 }
-.tsume-memo-status-tag {
-  font-family: var(--font-ui); font-size: 8px; font-weight: 800; color: #ffeb3b;
-}
+.tsume-memo-status-tag { font-family: var(--font-ui); font-size: 8px; font-weight: 800; color: #ffeb3b; }
 
 .tsume-memo-line1 {
   font-family: var(--font-ui); font-size: clamp(9px, 1.3dvh, 10.5px); font-weight: 900; color: #ffe699;
@@ -2116,6 +2160,49 @@ button:disabled,
 .tsume-memo-line2 {
   font-family: var(--font-ui); font-size: clamp(8.2px, 1.15dvh, 9.5px); font-weight: 800; color: #fff2b2;
   line-height: 1.4; word-break: break-all;
+}
+
+/* 詰将棋失敗警告：赤金パルス明滅アニメーション（軍師パネル全体＆メッセージ点滅） */
+@keyframes tsume-fail-blink {
+  0% {
+    border-color: #ff3b30;
+    box-shadow: 0 0 8px rgba(255, 59, 48, 0.8), inset 0 0 6px rgba(255, 59, 48, 0.5);
+    background: linear-gradient(180deg, rgba(64, 15, 10, 0.98) 0%, rgba(26, 6, 4, 0.98) 100%);
+  }
+  50% {
+    border-color: #ffd700;
+    box-shadow: 0 0 18px rgba(255, 215, 0, 0.95), 0 0 8px #ff3b30, inset 0 0 12px rgba(255, 59, 48, 0.8);
+    background: linear-gradient(180deg, rgba(92, 20, 15, 0.98) 0%, rgba(38, 8, 6, 0.98) 100%);
+  }
+  100% {
+    border-color: #ff3b30;
+    box-shadow: 0 0 8px rgba(255, 59, 48, 0.8), inset 0 0 6px rgba(255, 59, 48, 0.5);
+    background: linear-gradient(180deg, rgba(64, 15, 10, 0.98) 0%, rgba(26, 6, 4, 0.98) 100%);
+  }
+}
+
+.tsume-strategist-stage-panel.tsume-failed-alert {
+  animation: tsume-fail-blink 1.2s infinite ease-in-out !important;
+  border-width: 2px !important;
+}
+
+.tsume-strategist-stage-panel.tsume-failed-alert .tsume-memo-status-tag {
+  color: #ffffff !important;
+  background: linear-gradient(180deg, #b81414 0%, #590505 100%) !important;
+  border: 1px solid #ffd700 !important;
+  border-radius: 3px;
+  padding: 0.5px 4.5px;
+  animation: timer-gold-pulse 1.2s infinite ease-in-out !important;
+}
+
+@keyframes tsume-fail-text-flash {
+  0%   { opacity: 1.0; filter: drop-shadow(0 0 4px #ff3b30); }
+  50%  { opacity: 0.72; filter: drop-shadow(0 0 10px #ffd700); }
+  100% { opacity: 1.0; filter: drop-shadow(0 0 4px #ff3b30); }
+}
+
+.tsume-failed-alert .tsume-memo-line1 {
+  animation: tsume-fail-text-flash 1.2s infinite ease-in-out !important;
 }
 
 /* 詰将棋専用操作ボタン列 */
@@ -2141,9 +2228,7 @@ button:disabled,
   background: rgba(14, 7, 3, 0.95); border: 1.2px solid #8e6c31; border-radius: 4px;
   padding: 3px 6px; flex-shrink: 0;
 }
-.editor-steps-picker {
-  display: flex; align-items: center; gap: 4px;
-}
+.editor-steps-picker { display: flex; align-items: center; gap: 4px; }
 .editor-step-radio-btn {
   font-family: var(--font-ui); font-size: 9px; font-weight: 900; padding: 2.5px 6px; border-radius: 3px;
   border: 1px solid #73511f; background: #200d04; color: #ebd4a0; cursor: pointer;
@@ -2152,9 +2237,7 @@ button:disabled,
   background: linear-gradient(180deg, #8a1414 0%, #3d0505 100%) !important;
   border-color: #ffd700 !important; color: #ffffff !important;
 }
-.editor-clear-actions {
-  display: flex; align-items: center; gap: 4px;
-}
+.editor-clear-actions { display: flex; align-items: center; gap: 4px; }
 .btn-editor-tool {
   font-family: var(--font-ui); font-size: 8.5px; font-weight: 900; padding: 2.5px 6px; border-radius: 3px;
   border: 1px solid #ffd700; background: linear-gradient(180deg, #44210c 0%, #1c0a03 100%);
@@ -2172,7 +2255,7 @@ button:disabled,
   margin: 0 auto;
 }
 
-/* 駒箱パレット（上下完全同期整列・ゆったり余白・視認性漆黒） */
+/* 駒箱パレット */
 .editor-palette-box {
   background: linear-gradient(180deg, rgba(32, 14, 6, 0.98) 0%, rgba(14, 6, 2, 0.98) 100%);
   border: 1.3px solid #b88a32; border-radius: 5px; padding: 5px 6px; display: flex; flex-direction: column;
@@ -2237,19 +2320,12 @@ button:disabled,
   gap: 6px; padding-bottom: 3px; border-bottom: 1px dashed rgba(255, 215, 0, 0.35);
   flex-wrap: wrap;
 }
-.editor-hands-header-left {
-  display: flex; align-items: center; gap: 5px;
-}
+.editor-hands-header-left { display: flex; align-items: center; gap: 5px; }
 .editor-hands-title-tag {
-  font-family: var(--font-kaisho); font-size: 10.5px; font-weight: 900; color: #ffd700;
-  text-shadow: 0 1px 2px #000;
+  font-family: var(--font-kaisho); font-size: 10.5px; font-weight: 900; color: #ffd700; text-shadow: 0 1px 2px #000;
 }
-.editor-hands-guide-sub {
-  font-size: 8px; color: #d6be89; font-weight: 700;
-}
-.editor-hands-header-right {
-  display: flex; align-items: center;
-}
+.editor-hands-guide-sub { font-size: 8px; color: #d6be89; font-weight: 700; }
+.editor-hands-header-right { display: flex; align-items: center; }
 .editor-enemy-auto-badge {
   font-size: 8.5px; font-weight: 900; color: #6ee08b;
   background: rgba(10, 32, 15, 0.85); border: 1px solid #2e7d32;
@@ -2272,20 +2348,16 @@ button:disabled,
 }
 
 .editor-card-piece-header {
-  width: 100%; display: flex; align-items: center; justify-content: center;
-  cursor: pointer; padding: 1px 0;
+  width: 100%; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 1px 0;
 }
 .editor-card-piece-kanji {
   font-family: var(--font-kaisho); font-size: 12px; font-weight: 900; color: #ffe6aa;
   line-height: 1.1; text-shadow: 0 1px 2px #000;
 }
-.editor-hand-card.has-pieces .editor-card-piece-kanji {
-  color: #ffd700;
-}
+.editor-hand-card.has-pieces .editor-card-piece-kanji { color: #ffd700; }
 
 .editor-card-ctrl-row {
-  display: flex; align-items: center; justify-content: space-between;
-  width: 100%; gap: 1px;
+  display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 1px;
 }
 
 .btn-editor-hand-touch {
@@ -2295,15 +2367,13 @@ button:disabled,
   line-height: 1; padding: 0; flex-shrink: 0;
 }
 .btn-touch-minus {
-  background: linear-gradient(180deg, #331508 0%, #140702 100%);
-  border: 1.1px solid #8e6c31; color: #ebd4a0;
+  background: linear-gradient(180deg, #331508 0%, #140702 100%); border: 1.1px solid #8e6c31; color: #ebd4a0;
 }
 .btn-touch-minus:hover {
   background: linear-gradient(180deg, #4d200c 0%, #1f0b03 100%); color: #ffffff;
 }
 .btn-touch-plus {
-  background: linear-gradient(180deg, #59310d 0%, #291402 100%);
-  border: 1.1px solid #ffd700; color: #fff4ba;
+  background: linear-gradient(180deg, #59310d 0%, #291402 100%); border: 1.1px solid #ffd700; color: #fff4ba;
 }
 .btn-touch-plus:hover {
   background: linear-gradient(180deg, #7a4312 0%, #3d1c04 100%); color: #ffffff;
@@ -2311,8 +2381,7 @@ button:disabled,
 
 .editor-card-count-badge {
   font-family: var(--font-ui); font-size: 11px; font-weight: 900; color: #a39580;
-  min-width: 14px; text-align: center; cursor: pointer; line-height: 1.1;
-  padding: 1px 2px; border-radius: 2px;
+  min-width: 14px; text-align: center; cursor: pointer; line-height: 1.1; padding: 1px 2px; border-radius: 2px;
 }
 .editor-card-count-badge.count-active {
   color: #120903; background: linear-gradient(135deg, #fff7b8 0%, #ffd700 50%, #e6a800 100%);
@@ -2326,27 +2395,19 @@ button:disabled,
   border: 1.3px solid #8e6c31; border-radius: 4px; padding: 5px 7px; display: flex; flex-direction: column;
   gap: 4px; flex-shrink: 0;
 }
-.editor-input-row {
-  display: flex; align-items: center; gap: 6px;
-}
-.editor-input-label {
-  font-size: 9px; font-weight: 900; color: #ffd700; white-space: nowrap; flex-shrink: 0;
-}
+.editor-input-row { display: flex; align-items: center; gap: 6px; }
+.editor-input-label { font-size: 9px; font-weight: 900; color: #ffd700; white-space: nowrap; flex-shrink: 0; }
 .editor-text-field {
   flex: 1; min-width: 0; height: 24px; background: #0c0502; border: 1.1px solid #ffd700;
   border-radius: 3px; color: #fff8e7; font-family: var(--font-ui); font-size: 10px; font-weight: 900;
   padding: 2px 6px; outline: none;
 }
-.editor-source-tags-strip {
-  display: flex; align-items: center; gap: 3px; overflow-x: auto; padding-top: 1px;
-}
+.editor-source-tags-strip { display: flex; align-items: center; gap: 3px; overflow-x: auto; padding-top: 1px; }
 .editor-tag-quick-btn {
   font-family: var(--font-ui); font-size: 8px; font-weight: 800; padding: 1.5px 5px; border-radius: 2px;
   border: 0.8px solid #a67c33; background: #261105; color: #ebd4a0; cursor: pointer; white-space: nowrap; flex-shrink: 0;
 }
-.editor-tag-quick-btn:hover {
-  background: #4a2108; border-color: #ffd700; color: #ffffff;
-}
+.editor-tag-quick-btn:hover { background: #4a2108; border-color: #ffd700; color: #ffffff; }
 
 /* AI生成 ＆ 棋譜手動貼り付けエリア */
 .editor-ai-kifu-box {
@@ -2361,9 +2422,7 @@ button:disabled,
 .editor-kifu-toggle-link {
   font-size: 8.5px; color: #c4aa76; text-decoration: underline; cursor: pointer; align-self: flex-start;
 }
-.editor-kifu-collapse-body {
-  display: flex; flex-direction: column; gap: 2px;
-}
+.editor-kifu-collapse-body { display: flex; flex-direction: column; gap: 2px; }
 .editor-kifu-textarea {
   width: 100%; height: 38px; background: #070301; border: 1px solid #73511f; border-radius: 3px;
   color: #ffe6aa; font-family: monospace; font-size: 9px; padding: 3px 5px; outline: none; resize: none;
@@ -2376,16 +2435,6 @@ button:disabled,
 /* =========================================================
    【天下統一・戦法絵巻 専用スタイル群（兵法手引小判札統合版）】
    ========================================================= */
-
-/* 戦法モーダル */
-.senpo-modal-box {
-  width: 96vw !important; max-width: 620px !important; height: 95dvh !important;
-  display: flex; flex-direction: column; justify-content: space-between; padding: 4px 6px !important;
-}
-.senpo-view-container {
-  width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between;
-  min-height: 0; min-width: 0; gap: 2px;
-}
 
 /* 進捗バナー ＆ 平定印一括初期化ボタン */
 .senpo-progress-banner {
@@ -2443,18 +2492,10 @@ button:disabled,
 .senpo-card-title {
   font-family: var(--font-ui); font-size: 11px; font-weight: 900; color: #fff8e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.senpo-card-diff {
-  font-size: 8.5px; font-weight: 900; color: #ffd700; letter-spacing: 1px;
-}
-.senpo-card-desc {
-  font-size: 8.5px; color: #ebd4a0; line-height: 1.3;
-}
-.senpo-card-warlord-tag {
-  font-size: 8px; font-weight: 800; color: #ffca28;
-}
-.senpo-card-right-group {
-  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
-}
+.senpo-card-diff { font-size: 8.5px; font-weight: 900; color: #ffd700; letter-spacing: 1px; }
+.senpo-card-desc { font-size: 8.5px; color: #ebd4a0; line-height: 1.3; }
+.senpo-card-warlord-tag { font-size: 8px; font-weight: 800; color: #ffca28; }
+.senpo-card-right-group { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .senpo-stamp-cleared {
   font-family: var(--font-gyosho); font-size: 13px; font-weight: 900; color: #ffffff;
   background: radial-gradient(circle, #b81414 0%, #6e0505 100%);
@@ -2473,17 +2514,10 @@ button:disabled,
   display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;
   flex-shrink: 0; margin: 1px 0;
 }
-.senpo-stage-bottom-bar {
-  justify-content: space-between !important;
-  align-items: center !important;
-}
+.senpo-stage-bottom-bar { justify-content: space-between !important; align-items: center !important; }
 
-.senpo-hand-dock {
-  display: flex; align-items: center; gap: 4px;
-}
-.senpo-hand-box {
-  min-height: 38px; min-width: 140px; display: flex; align-items: center; gap: 3px;
-}
+.senpo-hand-dock { display: flex; align-items: center; gap: 4px; }
+.senpo-hand-box { min-height: 38px; min-width: 140px; display: flex; align-items: center; gap: 3px; }
 
 .btn-senpo-guide-toggle {
   font-family: var(--font-ui); font-size: 8.8px; font-weight: 900; padding: 2.5px 8px; border-radius: 3px;
@@ -2492,9 +2526,7 @@ button:disabled,
 }
 
 /* 兵法手引ボタングループ（なぜこの手？・兵法用語・軍師問答） */
-.senpo-teach-btn-group {
-  display: flex; align-items: center; gap: 5px; flex-shrink: 0;
-}
+.senpo-teach-btn-group { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .btn-senpo-teach {
   font-family: var(--font-ui); font-size: 9px; font-weight: 900; padding: 3.5px 8px; border-radius: 3px;
   cursor: pointer; white-space: nowrap; line-height: 1.1; display: inline-flex; align-items: center; justify-content: center;
@@ -2523,22 +2555,8 @@ button:disabled,
 }
 
 @media (max-width: 480px) {
-  .btn-senpo-teach {
-    font-size: 8px !important; padding: 2px 4.5px !important;
-  }
-  .senpo-teach-btn-group {
-    gap: 2.5px !important;
-  }
-}
-
-.senpo-board-wrapper {
-  flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center;
-  position: relative; width: 100%;
-}
-.senpo-board-frame {
-  width: min(calc(100vw - 20px), calc(100dvh - 300px), 440px) !important;
-  height: min(calc(100vw - 20px), calc(100dvh - 300px), 440px) !important;
-  margin: 0 auto;
+  .btn-senpo-teach { font-size: 8px !important; padding: 2px 4.5px !important; }
+  .senpo-teach-btn-group { gap: 2.5px !important; }
 }
 
 /* 専属軍師パネル ＆ 定跡伝授高札（3行固定表示＋縦スクロール対応） */
@@ -2561,19 +2579,13 @@ button:disabled,
   flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start;
   gap: 1.5px; height: 100%; overflow-y: auto; padding-right: 2px;
 }
-.senpo-memo-header {
-  display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-shrink: 0;
-}
-.senpo-memo-header-left {
-  display: flex; align-items: center; gap: 5px;
-}
+.senpo-memo-header { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-shrink: 0; }
+.senpo-memo-header-left { display: flex; align-items: center; gap: 5px; }
 .senpo-strategist-name-tag {
   font-family: var(--font-kaisho); font-size: 9px; font-weight: 900; color: #ffd700;
   background: #3d1405; border: 0.8px solid #b88a32; border-radius: 2px; padding: 0.5px 4px;
 }
-.senpo-memo-status-tag {
-  font-family: var(--font-ui); font-size: 8px; font-weight: 800; color: #ffeb3b;
-}
+.senpo-memo-status-tag { font-family: var(--font-ui); font-size: 8px; font-weight: 800; color: #ffeb3b; }
 
 .senpo-memo-line1 {
   font-family: var(--font-ui); font-size: clamp(9px, 1.3dvh, 10.5px); font-weight: 900; color: #ffe699;
@@ -2596,16 +2608,6 @@ button:disabled,
 /* =========================================================
    【難攻不落・城郭囲い録 専用スタイル群（築城手引小判札統合版）】
    ========================================================= */
-
-/* 城郭モーダル */
-.kakoi-modal-box {
-  width: 96vw !important; max-width: 620px !important; height: 95dvh !important;
-  display: flex; flex-direction: column; justify-content: space-between; padding: 4px 6px !important;
-}
-.kakoi-view-container {
-  width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between;
-  min-height: 0; min-width: 0; gap: 2px;
-}
 
 /* 進捗バナー ＆ 平定印一括初期化ボタン */
 .kakoi-progress-banner {
@@ -2658,23 +2660,18 @@ button:disabled,
 .kakoi-card-item.is-cleared {
   border-color: #d4aa50; background: linear-gradient(180deg, rgba(38, 17, 7, 0.95) 0%, rgba(16, 7, 2, 0.98) 100%);
 }
+.kakoi-card-item.is-cleared {
+  border-color: #d4aa50; background: linear-gradient(180deg, rgba(38, 17, 7, 0.95) 0%, rgba(16, 7, 2, 0.98) 100%);
+}
 .kakoi-card-meta { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .kakoi-card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .kakoi-card-title {
   font-family: var(--font-ui); font-size: 11px; font-weight: 900; color: #fff8e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.kakoi-card-diff {
-  font-size: 8.5px; font-weight: 900; color: #ffd700; letter-spacing: 1px;
-}
-.kakoi-card-desc {
-  font-size: 8.5px; color: #ebd4a0; line-height: 1.3;
-}
-.kakoi-card-warlord-tag {
-  font-size: 8px; font-weight: 800; color: #ffca28;
-}
-.kakoi-card-right-group {
-  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
-}
+.kakoi-card-diff { font-size: 8.5px; font-weight: 900; color: #ffd700; letter-spacing: 1px; }
+.kakoi-card-desc { font-size: 8.5px; color: #ebd4a0; line-height: 1.3; }
+.kakoi-card-warlord-tag { font-size: 8px; font-weight: 800; color: #ffca28; }
+.kakoi-card-right-group { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .kakoi-stamp-cleared {
   font-family: var(--font-gyosho); font-size: 13px; font-weight: 900; color: #ffffff;
   background: radial-gradient(circle, #b81414 0%, #6e0505 100%);
@@ -2693,17 +2690,10 @@ button:disabled,
   display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;
   flex-shrink: 0; margin: 1px 0;
 }
-.kakoi-stage-bottom-bar {
-  justify-content: space-between !important;
-  align-items: center !important;
-}
+.kakoi-stage-bottom-bar { justify-content: space-between !important; align-items: center !important; }
 
-.kakoi-hand-dock {
-  display: flex; align-items: center; gap: 4px;
-}
-.kakoi-hand-box {
-  min-height: 38px; min-width: 140px; display: flex; align-items: center; gap: 3px;
-}
+.kakoi-hand-dock { display: flex; align-items: center; gap: 4px; }
+.kakoi-hand-box { min-height: 38px; min-width: 140px; display: flex; align-items: center; gap: 3px; }
 
 .btn-kakoi-guide-toggle {
   font-family: var(--font-ui); font-size: 8.8px; font-weight: 900; padding: 2.5px 8px; border-radius: 3px;
@@ -2712,53 +2702,16 @@ button:disabled,
 }
 
 /* 築城手引ボタングループ（なぜこの手？・城郭用語・軍師問答） */
-.kakoi-teach-btn-group {
-  display: flex; align-items: center; gap: 5px; flex-shrink: 0;
-}
+.kakoi-teach-btn-group { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .btn-kakoi-teach {
   font-family: var(--font-ui); font-size: 9px; font-weight: 900; padding: 3.5px 8px; border-radius: 3px;
   cursor: pointer; white-space: nowrap; line-height: 1.1; display: inline-flex; align-items: center; justify-content: center;
   box-shadow: 0 1.5px 3px rgba(0,0,0,0.85); text-shadow: 0 1px 2px rgba(0,0,0,0.9);
 }
-.btn-teach-reason {
-  background: linear-gradient(180deg, #6e4310 0%, #291402 100%) !important;
-  border: 1.2px solid #ffd700 !important; color: #fff4ba !important;
-}
-.btn-teach-reason:hover {
-  background: linear-gradient(180deg, #8a5716 0%, #3d1c03 100%) !important; border-color: #ffffff !important;
-}
-.btn-teach-term {
-  background: linear-gradient(180deg, #3d1c07 0%, #160701 100%) !important;
-  border: 1.1px solid #d4aa50 !important; color: #ebd4a0 !important;
-}
-.btn-teach-term:hover {
-  background: linear-gradient(180deg, #54270a 0%, #240a02 100%) !important; border-color: #ffd700 !important;
-}
-.btn-teach-ask {
-  background: linear-gradient(180deg, #1b3a57 0%, #0d1e2e 100%) !important;
-  border: 1.2px solid #4da6ff !important; color: #d8ecff !important;
-}
-.btn-teach-ask:hover {
-  background: linear-gradient(180deg, #2a5780 0%, #132a40 100%) !important; border-color: #ffffff !important;
-}
 
 @media (max-width: 480px) {
-  .btn-kakoi-teach {
-    font-size: 8px !important; padding: 2px 4.5px !important;
-  }
-  .kakoi-teach-btn-group {
-    gap: 2.5px !important;
-  }
-}
-
-.kakoi-board-wrapper {
-  flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center;
-  position: relative; width: 100%;
-}
-.kakoi-board-frame {
-  width: min(calc(100vw - 20px), calc(100dvh - 300px), 440px) !important;
-  height: min(calc(100vw - 20px), calc(100dvh - 300px), 440px) !important;
-  margin: 0 auto;
+  .btn-kakoi-teach { font-size: 8px !important; padding: 2px 4.5px !important; }
+  .kakoi-teach-btn-group { gap: 2.5px !important; }
 }
 
 /* 専属軍師パネル ＆ 築城伝授高札（3行固定表示＋縦スクロール対応） */
@@ -2781,19 +2734,13 @@ button:disabled,
   flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start;
   gap: 1.5px; height: 100%; overflow-y: auto; padding-right: 2px;
 }
-.kakoi-memo-header {
-  display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-shrink: 0;
-}
-.kakoi-memo-header-left {
-  display: flex; align-items: center; gap: 5px;
-}
+.kakoi-memo-header { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-shrink: 0; }
+.kakoi-memo-header-left { display: flex; align-items: center; gap: 5px; }
 .kakoi-strategist-name-tag {
   font-family: var(--font-kaisho); font-size: 9px; font-weight: 900; color: #ffd700;
   background: #3d1405; border: 0.8px solid #b88a32; border-radius: 2px; padding: 0.5px 4px;
 }
-.kakoi-memo-status-tag {
-  font-family: var(--font-ui); font-size: 8px; font-weight: 800; color: #ffeb3b;
-}
+.kakoi-memo-status-tag { font-family: var(--font-ui); font-size: 8px; font-weight: 800; color: #ffeb3b; }
 
 .kakoi-memo-line1 {
   font-family: var(--font-ui); font-size: clamp(9px, 1.3dvh, 10.5px); font-weight: 900; color: #ffe699;
