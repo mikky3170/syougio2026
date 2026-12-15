@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.1] 合戦対局・将棋コアルール・天下統一・御前試合・AI思考連携統合モジュール
+// [稼働Ver 作業版 Rev.2] 盤面可視化フロート成り高札・道場排他ガード・イベント完全整合版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    合戦対局・進行統括スクリプト (shogi_battle.js)
@@ -471,7 +471,7 @@ function calculateTroopsPercentages(bd, hd, stepNum = 0) {
    【千日手 ＆ 連続王手の反則判定エンジン】
    ========================================================= */
 function checkSennichite(targetNextTurn = turn) {
-  if (historyStates.length < 4 || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive)) return false;
+  if (historyStates.length < 4 || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return false;
 
   const currentSnap = historyStates[historyStates.length - 1];
   const curHash = currentSnap.hash;
@@ -599,7 +599,7 @@ function startTurnTimer(side, warlordName) {
 }
 
 function updateThinkingTimerDisplay() {
-  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive)) return;
+  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
   const elapsedSec = Math.max(0.1, (Date.now() - turnStartTime) / 1000).toFixed(1);
   const currentStep = getMoveCount() + 1;
   const isPlayer = (currentThinkingSide === 'PLAYER');
@@ -762,7 +762,7 @@ function clearAiHardTimeout() {
 }
 
 function resumeTurnTimer() {
-  if (!isGameOver && (typeof isReviewingPast === 'function' && !isReviewingPast()) && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && turn) {
+  if (!isGameOver && (typeof isReviewingPast === 'function' && !isReviewingPast()) && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive) && turn) {
     if (isExhibitionActive) {
       if (isAiThinking) {
         const isSenteTurn = (turn === 'PLAYER');
@@ -795,8 +795,8 @@ function recordTurnTime(side, customElapsedMs = null) {
    【最下部コマンドバー・UIステータス制御】
    ========================================================= */
 function updateButtonStates() {
-  const isPlayingBattle = !isGameOver && (typeof isReviewingPast === 'function' ? !isReviewingPast() : true) && !isExhibitionActive && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive);
-  const isStandby = isGameOver && (typeof isReviewingPast === 'function' ? !isReviewingPast() : true) && !isExhibitionActive && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive);
+  const isPlayingBattle = !isGameOver && (typeof isReviewingPast === 'function' ? !isReviewingPast() : true) && !isExhibitionActive && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive);
+  const isStandby = isGameOver && (typeof isReviewingPast === 'function' ? !isReviewingPast() : true) && !isExhibitionActive && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive);
 
   const grpStandby = document.getElementById('cmd-group-standby');
   const grpPlaying = document.getElementById('cmd-group-playing');
@@ -1274,7 +1274,7 @@ function startBattleAfterFurigoma(firstTurn) {
    【プレイヤー着手 ＆ 駒操作イベント処理】
    ========================================================= */
 function onCellClick(r, c) {
-  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive)) return;
+  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking || pendingMove || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
   if (turn !== 'PLAYER') return;
 
   clearTacticsHint();
@@ -1303,7 +1303,7 @@ function onCellClick(r, c) {
 }
 
 function onHandPieceClick(owner, code) {
-  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive)) return;
+  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking || pendingMove || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
   if (turn !== owner || owner !== 'PLAYER') return;
 
   clearTacticsHint();
@@ -1554,7 +1554,7 @@ function handleCheckmate(winnerOwner) {
 }
 
 function undoMove() {
-  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isHintThinking || turn !== 'PLAYER' || getMoveCount() === 0 || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive)) return;
+  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isHintThinking || turn !== 'PLAYER' || getMoveCount() === 0 || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
   playUiClickSound();
 
   stopTurnTimer();
@@ -1613,7 +1613,7 @@ function undoMove() {
 }
 
 function surrenderGame() {
-  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isHintThinking || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive)) return;
+  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isHintThinking || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
   playUiClickSound();
 
   isGameOver = true;
@@ -1904,7 +1904,7 @@ function updateRivalryButton() {
   if (!btn) return;
   const rivalKey = `${currentMyWarlordId}_${currentAiLevel}`;
   const isPastReplay = (typeof isPastReplayActive !== 'undefined') ? isPastReplayActive : false;
-  btn.style.display = (RIVALRIES[rivalKey] && !isPastReplay && !isExhibitionActive && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive)) ? 'inline-block' : 'none';
+  btn.style.display = (RIVALRIES[rivalKey] && !isPastReplay && !isExhibitionActive && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive)) ? 'inline-block' : 'none';
 }
 
 /* =========================================================
@@ -1939,7 +1939,7 @@ function initExternalAiWorker() {
 initExternalAiWorker();
 
 function scheduleAiMove() {
-  if (isGameOver || turn !== 'AI' || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive)) return;
+  if (isGameOver || turn !== 'AI' || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
   isAiThinking = true;
   updateButtonStates();
 
@@ -1976,7 +1976,7 @@ function onWorkerMessage(e) {
   const data = e.data;
   if (data.type === 'done') {
     clearAiHardTimeout();
-    if (isGameOver || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive)) { isAiThinking = false; return; }
+    if (isGameOver || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) { isAiThinking = false; return; }
 
     const now = Date.now();
     const elapsed = now - turnStartTime;
@@ -2052,7 +2052,7 @@ function handleExternalWorkerMessage(e) {
    【軍師進言（AIヒント） ＆ 候補手切り替え】
    ========================================================= */
 function showMasterHint() {
-  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isHintThinking || turn !== 'PLAYER' || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive)) return;
+  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isHintThinking || turn !== 'PLAYER' || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
   if (typeof initAudio === 'function') initAudio();
   playUiClickSound();
   clearBoardSelection();
