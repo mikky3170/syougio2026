@@ -1,4 +1,4 @@
-/* [稼働Ver 作業版 Rev.31] 兵法道場スタイル dojo_style.css へ完全分離・本丸合戦画面スリム化統合版 */
+/* [稼働Ver 作業版 Rev.32] 駒台座面SSOT一元化・空状態8個分自立寸法＆本榧木目漆工芸完全準拠版 */
 
 @import url('https://fonts.googleapis.com/css2?family=Klee+One:wght@600;900&family=Montserrat:wght@700;900&family=Shippori+Mincho:wght@700;900&family=Yuji+Boku&display=swap');
 
@@ -50,7 +50,9 @@ body[data-board-theme="urushi"] #board,
 body[data-board-theme="urushi"] #tsume-board,
 body[data-board-theme="urushi"] #editor-board,
 body[data-board-theme="urushi"] #senpo-board,
-body[data-board-theme="urushi"] #kakoi-board {
+body[data-board-theme="urushi"] #kakoi-board,
+body[data-board-theme="urushi"] #story-board,
+body[data-board-theme="urushi"] .shogi-board-grid {
   border-color: #d4aa50 !important;
   background-color: #b38827 !important;
   box-shadow: 0 4px 14px rgba(0,0,0,0.98), inset 0 0 14px rgba(0,0,0,0.95);
@@ -70,7 +72,9 @@ body[data-board-theme="sugi"] #board,
 body[data-board-theme="sugi"] #tsume-board,
 body[data-board-theme="sugi"] #editor-board,
 body[data-board-theme="sugi"] #senpo-board,
-body[data-board-theme="sugi"] #kakoi-board {
+body[data-board-theme="sugi"] #kakoi-board,
+body[data-board-theme="sugi"] #story-board,
+body[data-board-theme="sugi"] .shogi-board-grid {
   border-color: #1f1107 !important;
   background-color: #170d06 !important;
 }
@@ -566,22 +570,57 @@ button:disabled,
 }
 
 /* =========================================================
-   持ち駒台＆駒形状（木地サイズに対して完全固定黄金比）
+   持ち駒台＆駒形状（SSOT一元定義：最初から駒8個分自立座面）
    ========================================================= */
 .board-hand-dock {
-  display: flex; align-items: center; gap: 4px; z-index: 10; flex-shrink: 0;
-  background: transparent; box-sizing: border-box !important;
-}
-.dock-label {
-  font-family: var(--font-kaisho); font-size: clamp(8.5px, 1.2dvh, 9.8px); font-weight: 900; color: #ffd700;
-  background: #2b1206; border: 1px solid #a67c33; border-radius: 3px; padding: 2.5px 5px;
-  line-height: 1; white-space: nowrap; text-shadow: 0 1px 2px #000; display: inline-flex; align-items: center;
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  z-index: 10 !important;
+  flex-shrink: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
 }
 
+/* 独立小判札（ラベル）：金枠・黒漆背景 */
+.dock-label {
+  font-family: var(--font-kaisho) !important;
+  font-size: clamp(8.8px, 1.25dvh, 10px) !important;
+  font-weight: 900 !important;
+  color: #ffd700 !important;
+  background: #2b1206 !important;
+  border: 1.2px solid #a67c33 !important;
+  border-radius: 4px !important;
+  padding: 3px 6px !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  text-shadow: 0 1px 2px #000 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: 0 1.5px 3px rgba(0, 0, 0, 0.85) !important;
+  flex-shrink: 0 !important;
+}
+
+/* 独立駒置き台座（本体）：最初から駒8個分がゆったり並ぶ本榧木目漆工芸座面 */
 .warlord-hand-box {
-  background: var(--board-wood); border: 1.4px solid #a67c33; border-radius: 4px; padding: 3px 5px;
-  box-shadow: inset 0 1px 3px rgba(0,0,0,0.6), 0 2px 4px rgba(0,0,0,0.85);
-  position: relative; overflow: visible !important; box-sizing: border-box !important;
+  background: var(--board-wood) !important;
+  border: 1.4px solid #a67c33 !important;
+  border-radius: 4px !important;
+  padding: 3px 5px !important;
+  min-width: 156px !important;
+  min-height: 38px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.6), 0 2px 4px rgba(0,0,0,0.85) !important;
+  position: relative !important;
+  overflow: visible !important;
+  box-sizing: border-box !important;
+  flex-shrink: 0 !important;
 }
 
 .hand-piece {
@@ -655,7 +694,7 @@ button:disabled,
 .rank-corner-spacer { width: clamp(8px, 1.15dvh, 10.5px); flex-shrink: 0; }
 .board-main-row { display: flex; width: 100%; flex: 1 1 0; min-height: 0; align-items: stretch; }
 
-#board, #tsume-board, #editor-board, #senpo-board, #kakoi-board {
+#board, #tsume-board, #editor-board, #senpo-board, #kakoi-board, #story-board, .shogi-board-grid {
   flex: 1 1 0; min-width: 0; min-height: 0;
   display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr);
   gap: 1px; background-color: var(--grid-line); border: 1.2px solid var(--grid-line);
@@ -729,10 +768,10 @@ button:disabled,
   border: 0.6px solid rgba(255, 215, 0, 0.85); border-radius: 50%;
   transform: translate(-50%, -50%); pointer-events: none; z-index: 15;
 }
-#star-1, #tsume-star-1, #editor-star-1, #senpo-star-1, #kakoi-star-1 { top: calc(100% * 3 / 9); left: calc(100% * 3 / 9); }
-#star-2, #tsume-star-2, #editor-star-2, #senpo-star-2, #kakoi-star-2 { top: calc(100% * 3 / 9); left: calc(100% * 6 / 9); }
-#star-3, #tsume-star-3, #editor-star-3, #senpo-star-3, #kakoi-star-3 { top: calc(100% * 6 / 9); left: calc(100% * 3 / 9); }
-#star-4, #tsume-star-4, #editor-star-4, #senpo-star-4, #kakoi-star-4 { top: calc(100% * 6 / 9); left: calc(100% * 6 / 9); }
+#star-1, #tsume-star-1, #editor-star-1, #senpo-star-1, #kakoi-star-1, #story-star-1 { top: calc(100% * 3 / 9); left: calc(100% * 3 / 9); }
+#star-2, #tsume-star-2, #editor-star-2, #senpo-star-2, #kakoi-star-2, #story-star-2 { top: calc(100% * 3 / 9); left: calc(100% * 6 / 9); }
+#star-3, #tsume-star-3, #editor-star-3, #senpo-star-3, #kakoi-star-3, #story-star-3 { top: calc(100% * 6 / 9); left: calc(100% * 3 / 9); }
+#star-4, #tsume-star-4, #editor-star-4, #senpo-star-4, #kakoi-star-4, #story-star-4 { top: calc(100% * 6 / 9); left: calc(100% * 6 / 9); }
 
 .file-index-col { width: clamp(8px, 1.15dvh, 10.5px); flex-shrink: 0; display: grid; grid-template-rows: repeat(9, 1fr); margin-left: 1px; }
 .file-cell { display: flex; align-items: center; justify-content: center; font-size: clamp(7.2px, 1.05dvh, 9px); font-weight: 900; color: #ffe57f; text-shadow: 0 1px 2px #000; }
@@ -1228,7 +1267,7 @@ button:disabled,
   position: relative; z-index: 2; text-align: center; line-height: 1.2;
 }
 
-/* VOICEVOX欧文フォント分離：漢字・数字・記号は完全維持し、英字のみ美麗で視認性の高いMontserratを適用 */
+/* VOICEVOX欧文フォント分離 */
 .voicevox-title-en {
   font-family: 'Montserrat', sans-serif !important;
   font-weight: 900 !important;
@@ -1422,7 +1461,7 @@ button:disabled,
   background: rgba(10, 4, 1, 0.7); border: 1px solid rgba(255, 215, 0, 0.2); border-radius: 4px; padding: 3px 6px; gap: 4px; min-width: 0;
 }
 .clash-side { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; overflow: hidden; }
-.clash-side-enemy { flex-direction: row-reverse; text-align: right; }
+.clash-side-enemy { flex-direction: row-reverse !important; text-align: right; }
 .clash-avatar-box { width: 30px; height: 38px; border-radius: 3px; border: 1.2px solid #ffd700; overflow: hidden; flex-shrink: 0; background: #140502; }
 .clash-name-txt { font-size: 9.8px; font-weight: 900; color: #fff8e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; }
 .clash-tag-sente {
