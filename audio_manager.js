@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.4] BGMと対局音声（駒音＋棋譜）の責務完全分離 ＆ 対局SE連動化
+// [稼働Ver 作業版 Rev.5] BGM状態グローバル同期・全道場ボタン一括連動配備版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    音響・演出・音声合成統括モジュール (audio_manager.js)
@@ -96,12 +96,40 @@ function pauseBgm() {
 }
 
 /**
- * 「♪ 奏楽」ボタンハンドラ：背景音楽（BGM）のON/OFF専用
+ * 全画面（本丸・戦法道場・城郭道場）の「♪ 奏楽」ボタンUIを一括完全同期
+ */
+function syncAllSoundButtonsUI() {
+  const label = bgmEnabled ? '♪ 奏楽入' : '♪ 奏楽切';
+  
+  // 本丸ヘッダー
+  const mainBtn = document.getElementById('sound-toggle');
+  if (mainBtn) {
+    mainBtn.textContent = label;
+    mainBtn.classList.toggle('is-off', !bgmEnabled);
+  }
+
+  // 戦法絵巻道場
+  const senpoBtn = document.getElementById('btn-senpo-bgm');
+  if (senpoBtn) {
+    senpoBtn.textContent = label;
+    senpoBtn.classList.toggle('is-off', !bgmEnabled);
+  }
+
+  // 城郭囲い録道場
+  const kakoiBtn = document.getElementById('btn-kakoi-bgm');
+  if (kakoiBtn) {
+    kakoiBtn.textContent = label;
+    kakoiBtn.classList.toggle('is-off', !bgmEnabled);
+  }
+}
+
+/**
+ * 「♪ 奏楽」ボタンハンドラ：背景音楽（BGM）のON/OFF統括切替
  */
 function toggleSound() {
   bgmEnabled = !bgmEnabled;
-  const btn = document.getElementById('sound-toggle');
-  if (btn) btn.textContent = `♪ ${bgmEnabled ? '奏楽入' : '奏楽切'}`;
+  syncAllSoundButtonsUI();
+
   if (bgmEnabled) {
     initAudio();
     playUiClickSound();
@@ -109,6 +137,13 @@ function toggleSound() {
   } else {
     pauseBgm();
   }
+}
+
+/**
+ * BGM稼働状態のゲッター（グローバル公開）
+ */
+function isBgmActive() {
+  return bgmEnabled;
 }
 
 /**
@@ -545,6 +580,8 @@ if (typeof window !== 'undefined') {
   window.startBgm = startBgm;
   window.pauseBgm = pauseBgm;
   window.toggleSound = toggleSound;
+  window.isBgmActive = isBgmActive;
+  window.syncAllSoundButtonsUI = syncAllSoundButtonsUI;
   window.isGameAudioActive = isGameAudioActive;
   window.setGameAudioEnabled = setGameAudioEnabled;
   window.updateWarlordBGM = updateWarlordBGM;
