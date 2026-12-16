@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.29] 駒台プレート対局画面完全同期（board-hand-dock）・上陣紫色小判札3D統一配備版 -->
+<!-- [稼働Ver 作業版 Rev.31] 全盤面共通グリッドクラス(.shogi-board-grid)標準装備・最初から駒8個分収容駒台統合版 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -131,7 +131,7 @@
           </div>
 
           <div class="board-main-row">
-            <div id="board">
+            <div id="board" class="shogi-board-grid">
               <div class="board-star" id="star-1"></div>
               <div class="board-star" id="star-2"></div>
               <div class="board-star" id="star-3"></div>
@@ -232,7 +232,7 @@
           </div>
         </div>
 
-        <!-- 自軍持ち駒台 -->
+        <!-- 自軍持ち駒台（最初から駒8個分物理固定枠） -->
         <div class="board-hand-dock dock-player" id="dock-player-wrapper" title="下陣持ち駒台">
           <div class="warlord-hand-box hand-box-player" id="player-hand"></div>
           <div class="dock-label" id="player-dock-label">自駒</div>
@@ -397,7 +397,7 @@
       <div class="plaque-corner plaque-tl"></div>
       <div class="plaque-corner plaque-tr"></div>
       <div class="plaque-corner plaque-bl"></div>
-      <div class="plaque-corner plaque-br"></div>
+      <div class="plaque-corner plaque-tr"></div>
       <h3 class="modal-title-shikkoku" style="margin-left:auto; margin-right:auto;">🗺 天下統一・国盗り絵巻</h3>
       <button class="conquest-player-link-btn btn-3d" id="btn-conquest-player-link" onclick="openPlayerWarlordModal()" style="z-index:3;">🪭 自将変更</button>
     </div>
@@ -831,6 +831,21 @@
           <button class="btn-3d btn-start-hero btn-open-tsume-modal" onclick="openKakoiShogiModal()">📜 城郭囲い録道場へ入門（普請開始）</button>
         </div>
 
+        <!-- 【実践道場③】：実戦合戦絵巻（天下統一ストーリー・戦略融合分岐エンジン） -->
+        <div class="guide-card-box tsume-guide-entry-card" id="guide-card-story-entry">
+          <div class="guide-card-header-row">
+            <h4>📜【実践道場】実戦合戦絵巻（抜刀・天下統一ストーリー）</h4>
+            <span class="changelog-current-badge">実戦大局観</span>
+          </div>
+          戦法（攻め）と囲い（守り）を結び、相手の出方に応じて戦略を切り替える実践合戦絵巻じゃ！<br><br>
+          <div class="tsume-rule-summary-list">
+            ・<b class="kw-gold">攻守の型を融合</b>：原始棒銀×舟囲い、四間飛車×本美濃など、実戦で勝ち抜く王道の組み合わせを体得。<br>
+            ・<b class="kw-gold">運命の分岐点</b>：相手が予想外の手（奇襲や迎撃）を仕掛けてきた時、自滅を避けて戦略を軌道修正する決断を下せ！<br>
+            ・<b class="kw-gold">本陣急襲・詰み</b>：築いた優勢を活かし、最後は敵総大将の首級を討ち取って天下統一を果たせ！
+          </div>
+          <button class="btn-3d btn-start-hero btn-open-tsume-modal" onclick="openStoryShogiModal()">📜 実戦合戦絵巻を開く（出陣開始）</button>
+        </div>
+
         <!-- ==========================================
              弐、中盤の兵法（攻防の機微と大局観）
              ========================================== -->
@@ -855,7 +870,7 @@
           ・敵玉は一方向から追うと逃げ延びる。<span class="kw-gold">「玉は包むように寄せよ」</span>。両脇と退路を桂馬・香車・持ち駒で塞ぎ、退路を断つべし。
         </div>
 
-        <!-- 【実践道場③】：詰将棋・虎の巻道場ポータルカード -->
+        <!-- 【実践道場④】：詰将棋・虎の巻道場ポータルカード -->
         <div class="guide-card-box tsume-guide-entry-card" id="guide-card-tsume-entry">
           <div class="guide-card-header-row">
             <h4>🐯【実践道場】乾坤一擲・詰将棋 虎の巻（実戦問題集）</h4>
@@ -1063,7 +1078,7 @@
       </div>
     </div>
 
-    <div class="modal-buttons" style="justify-content:flex-end; margin-top:8px;">
+    <div class="modal-buttons" style="justify-flex-end; margin-top:8px;">
       <button class="btn-3d modal-close-btn" onclick="closeVoiceConfigModal()">設定完了</button>
     </div>
   </div>
@@ -1163,7 +1178,7 @@
             <div class="rank-corner-spacer"></div>
           </div>
           <div class="board-main-row">
-            <div id="tsume-board">
+            <div id="tsume-board" class="shogi-board-grid">
               <div class="board-star" id="tsume-star-1"></div>
               <div class="board-star" id="tsume-star-2"></div>
               <div class="board-star" id="tsume-star-3"></div>
@@ -1178,9 +1193,9 @@
         </div>
       </div>
 
-      <!-- 攻め方持ち駒台 -->
+      <!-- 攻め方持ち駒台（最初から駒8個分物理固定枠） -->
       <div class="tsume-stage-bottom-bar">
-        <div class="tsume-hand-dock" id="tsume-player-dock">
+        <div class="tsume-hand-dock board-hand-dock dock-player" id="tsume-player-dock">
           <div class="tsume-hand-box warlord-hand-box" id="tsume-player-hand"></div>
           <span class="dock-label">自駒</span>
         </div>
@@ -1208,7 +1223,7 @@
         <button class="cmd-btn btn-3d btn-history" id="btn-tsume-restart" onclick="restartCurrentTsume()" title="初期配置からやり直す">🔄 最初から</button>
         <button class="cmd-btn btn-3d btn-hint" id="btn-tsume-hint" onclick="showTsumeHint()" title="軍師の助言を問う">💡 軍師進言</button>
         <button class="cmd-btn btn-3d btn-conquest-cmd" id="btn-tsume-back-list" onclick="backToTsumeList()" title="問題一覧へ戻る">📜 一覧へ</button>
-        <button class="cmd-btn btn-3d btn-start-hero" id="btn-tsume-next-q" onclick="goToNextTsumeProblem()" style="display:none;" title="次の問題へ進む">➡ 次の問へ</button>
+        <button class="cmd-btn btn-start-hero" id="btn-tsume-next-q" onclick="goToNextTsumeProblem()" style="display:none;" title="次の問題へ進む">➡ 次の問へ</button>
       </div>
     </div>
 
@@ -1249,7 +1264,7 @@
               <div class="rank-corner-spacer"></div>
             </div>
             <div class="board-main-row">
-              <div id="editor-board">
+              <div id="editor-board" class="shogi-board-grid">
                 <div class="board-star" id="editor-star-1"></div>
                 <div class="board-star" id="editor-star-2"></div>
                 <div class="board-star" id="editor-star-3"></div>
@@ -1403,7 +1418,7 @@
         
         <!-- 左ブロック：盤面・駒台・BGM/指南光彩ボタングループ -->
         <div class="dojo-stage-left-col">
-          <!-- 上段：敵駒台 ＆ 右側操作ボタングループ（♪奏楽入：紫色小判札 ＋ 💡指南光彩） -->
+          <!-- 上段：敵駒台（最初から駒8個分物理固定枠） ＆ 右側操作ボタングループ -->
           <div class="senpo-stage-top-bar">
             <div class="board-hand-dock dock-enemy" id="senpo-enemy-dock" title="上陣持ち駒台">
               <div class="dock-label" id="senpo-enemy-dock-label">敵駒</div>
@@ -1427,7 +1442,7 @@
                 <div class="rank-corner-spacer"></div>
               </div>
               <div class="board-main-row">
-                <div id="senpo-board">
+                <div id="senpo-board" class="shogi-board-grid">
                   <div class="board-star" id="senpo-star-1"></div>
                   <div class="board-star" id="senpo-star-2"></div>
                   <div class="board-star" id="senpo-star-3"></div>
@@ -1442,7 +1457,7 @@
             </div>
           </div>
 
-          <!-- 下段：自軍持ち駒台（右寄せ配置・合戦完全同期単一プレート枠） -->
+          <!-- 下段：自軍持ち駒台（最初から駒8個分物理固定枠） -->
           <div class="senpo-stage-bottom-bar">
             <div class="board-hand-dock dock-player" id="senpo-player-dock" title="下陣持ち駒台">
               <div class="warlord-hand-box hand-box-player" id="senpo-player-hand"></div>
@@ -1453,14 +1468,10 @@
 
         <!-- 右ブロック：一体化兵法指南高札（左：軍師肖像 / 右上：名札＆朗読 / 右下：タブ列） -->
         <div class="dojo-stage-right-col" id="senpo-integrated-guide-panel">
-          <!-- 高札ヘッダー枠（軍師肖像＋右上名札＆右下タブの一体化アーキテクチャ） -->
           <div class="dojo-guide-header-strip">
-            <!-- 左：縦横2倍特大軍師肖像（46px × 58px） -->
             <div class="dojo-guide-avatar-mini" id="senpo-avatar-box"></div>
             
-            <!-- 右側メイン列（上下2段ブロック） -->
             <div class="dojo-guide-header-main-col">
-              <!-- 右上段：軍師名前札・指南ステータス ＆ 朗読/停止トグルボタン -->
               <div class="dojo-guide-header-top-row">
                 <div class="dojo-guide-name-group">
                   <span class="dojo-guide-name-txt" id="senpo-strategist-name-tag">軍師:真田昌幸</span>
@@ -1469,7 +1480,6 @@
                 <button class="card-speech-btn btn-3d btn-speech-toggle" id="btn-senpo-speech" onclick="toggleSenpoSpeech()" title="指南内容を音声朗読/停止">🔊 朗読</button>
               </div>
 
-              <!-- 右下段：4分割タブボタングリッド -->
               <div class="dojo-inline-tabs">
                 <button class="dojo-inline-tab-btn btn-3d active" id="btn-senpo-tab-principle" onclick="switchSenpoInlineTab('principle')">📜 型の急所</button>
                 <button class="dojo-inline-tab-btn btn-3d" id="btn-senpo-tab-why" onclick="switchSenpoInlineTab('why')">💡 なぜこの手？</button>
@@ -1479,9 +1489,7 @@
             </div>
           </div>
 
-          <!-- 高札本文スクロール領域（自然な改行・3大要素＋各タブ内容） -->
           <div class="dojo-guide-scroll-content" id="senpo-guide-content-slot">
-            <!-- 1. 型の目的カード -->
             <div class="dojo-principle-card card-aim">
               <div class="dojo-card-title-row">
                 <span class="dojo-card-badge badge-gold">🎯 型の目的・大局観</span>
@@ -1490,7 +1498,6 @@
               <div class="dojo-card-text-primary" id="senpo-card-aim-text">銀を前線へ繰り出し、歩と連携して敵陣を電撃突破する！</div>
             </div>
 
-            <!-- 2. 今の手の急所カード（現在手番の指示） -->
             <div class="dojo-principle-card card-focus">
               <div class="dojo-card-title-row">
                 <span class="dojo-card-badge badge-focus">⚡ 今の手の急所</span>
@@ -1499,7 +1506,6 @@
               <div class="dojo-card-text-sub" id="senpo-memo-line2">💡 飛車は前方に突き進む最強の駒。頭の歩を突いて発射台を作るべし。</div>
             </div>
 
-            <!-- 3. 覚えるポイント・格言カード -->
             <div class="dojo-principle-card card-point">
               <div class="dojo-card-title-row">
                 <span class="dojo-card-badge badge-green">🧠 覚えるポイント</span>
@@ -1510,7 +1516,6 @@
             </div>
           </div>
 
-          <!-- 高札フッター：注釈 -->
           <div class="dojo-guide-footer-row">
             <span style="font-size:8px; color:#c4aa76;">※盤面を見ながら各タブの兵法解説を確認できます</span>
           </div>
@@ -1564,7 +1569,7 @@
       <!-- 陣営切り替えタブ（居飛車・王道城郭 / 振り飛車・堅城変幻） -->
       <div class="kakoi-tab-bar">
         <button class="kakoi-tab-btn btn-3d active" id="btn-kakoi-tab-ibisha" onclick="switchKakoiCategoryTab('ibisha')">⚔ 居飛車・王道城郭</button>
-        <button class="kakoi-tab-btn btn-3d" id="btn-kakoi-tab-furibisha" onclick="switchKakoiCategoryTab('furibisha')">🪭 振り飛車・堅城変幻</button>
+        <button class="kakoi-tab-btn btn-3d" id="btn-kakoi-tab-furibisha" onclick="switchKakoiCategoryTab('furibisha')">🪭 振り飛車・変幻陣</button>
       </div>
 
       <!-- 城郭一覧グリッド -->
@@ -1594,7 +1599,7 @@
         
         <!-- 左ブロック：盤面・駒台・BGM/指南光彩ボタングループ -->
         <div class="dojo-stage-left-col">
-          <!-- 上段：敵駒台 ＆ 右側操作ボタングループ（♪奏楽入：紫色小判札 ＋ 💡指南光彩） -->
+          <!-- 上段：敵駒台（最初から駒8個分物理固定枠） ＆ 右側操作ボタングループ -->
           <div class="kakoi-stage-top-bar">
             <div class="board-hand-dock dock-enemy" id="kakoi-enemy-dock" title="上陣持ち駒台">
               <div class="dock-label" id="kakoi-enemy-dock-label">敵駒</div>
@@ -1618,7 +1623,7 @@
                 <div class="rank-corner-spacer"></div>
               </div>
               <div class="board-main-row">
-                <div id="kakoi-board">
+                <div id="kakoi-board" class="shogi-board-grid">
                   <div class="board-star" id="kakoi-star-1"></div>
                   <div class="board-star" id="kakoi-star-2"></div>
                   <div class="board-star" id="kakoi-star-3"></div>
@@ -1633,7 +1638,7 @@
             </div>
           </div>
 
-          <!-- 下段：自軍持ち駒台（右寄せ配置・合戦完全同期単一プレート枠） -->
+          <!-- 下段：自軍持ち駒台（最初から駒8個分物理固定枠） -->
           <div class="kakoi-stage-bottom-bar">
             <div class="board-hand-dock dock-player" id="kakoi-player-dock" title="下陣持ち駒台">
               <div class="warlord-hand-box hand-box-player" id="kakoi-player-hand"></div>
@@ -1644,14 +1649,10 @@
 
         <!-- 右ブロック：一体化築城指南高札（左：軍師肖像 / 右上：名札＆朗読 / 右下：タブ列） -->
         <div class="dojo-stage-right-col" id="kakoi-integrated-guide-panel">
-          <!-- 高札ヘッダー枠（軍師肖像＋右上名札＆右下タブの一体化アーキテクチャ） -->
           <div class="dojo-guide-header-strip">
-            <!-- 左：縦横2倍特大軍師肖像（46px × 58px） -->
             <div class="dojo-guide-avatar-mini" id="kakoi-avatar-box"></div>
             
-            <!-- 右側メイン列（上下2段ブロック） -->
             <div class="dojo-guide-header-main-col">
-              <!-- 右上段：軍師名前札・指南ステータス ＆ 朗読/停止トグルボタン -->
               <div class="dojo-guide-header-top-row">
                 <div class="dojo-guide-name-group">
                   <span class="dojo-guide-name-txt" id="kakoi-strategist-name-tag">軍師:真田昌幸</span>
@@ -1660,7 +1661,6 @@
                 <button class="card-speech-btn btn-3d btn-speech-toggle" id="btn-kakoi-speech" onclick="toggleKakoiSpeech()" title="築城内容を音声朗読/停止">🔊 朗読</button>
               </div>
 
-              <!-- 右下段：4分割タブボタングリッド -->
               <div class="dojo-inline-tabs">
                 <button class="dojo-inline-tab-btn btn-3d active" id="btn-kakoi-tab-principle" onclick="switchKakoiInlineTab('principle')">📜 城郭の要訣</button>
                 <button class="dojo-inline-tab-btn btn-3d" id="btn-kakoi-tab-why" onclick="switchKakoiInlineTab('why')">💡 なぜこの手？</button>
@@ -1670,9 +1670,7 @@
             </div>
           </div>
 
-          <!-- 高札本文スクロール領域（自然な改行・3大要素＋各タブ内容） -->
           <div class="dojo-guide-scroll-content" id="kakoi-guide-content-slot">
-            <!-- 1. 築城大綱カード -->
             <div class="dojo-principle-card card-aim">
               <div class="dojo-card-title-row">
                 <span class="dojo-card-badge badge-gold">🏯 築城大綱・狙い</span>
@@ -1680,7 +1678,6 @@
               <div class="dojo-card-text-primary" id="kakoi-card-aim-text">銀と金を組み上げ、玉将を本丸へ導く！</div>
             </div>
 
-            <!-- 2. 今の手の急所カード（現在手番の指示） -->
             <div class="dojo-principle-card card-focus">
               <div class="dojo-card-title-row">
                 <span class="dojo-card-badge badge-focus">⚡ 今の手の急所</span>
@@ -1689,7 +1686,6 @@
               <div class="dojo-card-text-sub" id="kakoi-memo-line2">💡 将来銀が7七へ進出するための道を切り開く一手じゃ。</div>
             </div>
 
-            <!-- 3. 城郭の特徴・注意点カード -->
             <div class="dojo-principle-card card-point">
               <div class="dojo-card-title-row">
                 <span class="dojo-card-badge badge-green">🛡 特徴と弱点</span>
@@ -1700,7 +1696,6 @@
             </div>
           </div>
 
-          <!-- 高札フッター：注釈 -->
           <div class="dojo-guide-footer-row">
             <span style="font-size:8px; color:#c4b08f;">※盤面を見ながら各タブの築城解説を確認できます</span>
           </div>
@@ -1720,7 +1715,218 @@
   </div>
 </div>
 
-<!-- スクリプト群（version.js最優先・詰将棋データ・音響・VOICEVOX・AI思考エンジン・合戦対局・詰将棋道場・戦法絵巻・城郭囲い録・システム統括） -->
+<!-- =========================================================
+     実戦合戦絵巻モーダル（抜刀・天下統一ストーリー・戦略融合分岐エンジン）
+     ========================================================= -->
+<div id="story-modal" class="modal-overlay" style="display: none;">
+  <div class="modal-content story-modal-box">
+    
+    <!-- ビュー①：合戦選定・修練絵巻（一覧画面） -->
+    <div class="story-view-container" id="story-select-view">
+      <div class="modal-gold-plaque" style="justify-content:space-between;">
+        <div class="plaque-corner plaque-tl"></div>
+        <div class="plaque-corner plaque-tr"></div>
+        <div class="plaque-corner plaque-bl"></div>
+        <div class="plaque-corner plaque-br"></div>
+        <h3 class="modal-title-shikkoku" style="margin-left:auto; margin-right:auto;">
+          📜 実戦合戦絵巻<br>
+          <span class="kifu-title-sub">（抜刀・天下統一ストーリー ＆ 戦略転換道場）</span>
+        </h3>
+      </div>
+
+      <!-- 進捗バナー ＆ 一括初期化ボタン -->
+      <div class="story-progress-banner">
+        <div class="story-progress-left-group">
+          <span class="story-progress-txt">平定状況：<b id="story-cleared-count-disp" style="color:#ffd700;">0 / 4 幕</b></span>
+          <div class="conquest-progress-fill" style="width:110px;">
+            <div class="conquest-progress-bar" id="story-progress-bar" style="width:0%;"></div>
+          </div>
+          <span class="story-progress-pct" id="story-progress-pct-disp" style="color:#ffb74d;">0% 平定</span>
+        </div>
+        <button class="btn-story-reset-cleared" onclick="resetStoryClearedProgress()" title="合戦絵巻の制覇印を初期化して学び直す">🔄 記録初期化（再挑戦）</button>
+      </div>
+
+      <!-- 合戦シナリオ一覧スクロールグリッド -->
+      <div class="story-scenario-grid" id="story-scenario-list"></div>
+
+      <!-- 最下部ボタン列 -->
+      <div class="modal-buttons" style="justify-content:flex-end;">
+        <button class="btn-3d modal-close-btn" onclick="closeStoryShogiModal()">閉じる</button>
+      </div>
+    </div>
+
+    <!-- ビュー②：極上・実戦合戦の間（一体化ステージ・対局画面完全同期駒台・上陣紫色BGM小判札配備） -->
+    <div class="story-view-container" id="story-play-view" style="display: none;">
+      <div class="modal-gold-plaque" style="justify-content:space-between;">
+        <div class="plaque-corner plaque-tl"></div>
+        <div class="plaque-corner plaque-tr"></div>
+        <div class="plaque-corner plaque-bl"></div>
+        <div class="plaque-corner plaque-br"></div>
+        <div style="display:flex; align-items:center; gap:12px; margin-left:auto; margin-right:auto;">
+          <h3 class="modal-title-shikkoku" id="story-play-title-disp">合戦名</h3>
+          <span class="story-step-badge" id="story-step-target-badge">🎯 第1手</span>
+        </div>
+      </div>
+
+      <!-- 【一体化ステージ】：PC左右並列 / スマホ上下完全比率配分（上陣65%:下陣35%） -->
+      <div class="dojo-integrated-stage">
+        
+        <!-- 左ブロック：盤面・駒台・BGM/指南光彩ボタングループ -->
+        <div class="dojo-stage-left-col">
+          <!-- 上段：敵駒台（最初から駒8個分物理固定枠） ＆ 右側操作ボタングループ -->
+          <div class="story-stage-top-bar">
+            <div class="board-hand-dock dock-enemy" id="story-enemy-dock" title="上陣持ち駒台">
+              <div class="dock-label" id="story-enemy-dock-label">敵駒</div>
+              <div class="warlord-hand-box hand-box-enemy" id="story-enemy-hand"></div>
+            </div>
+            <div class="dojo-top-actions-stack">
+              <button class="btn-3d btn-dojo-sub-ctrl btn-dojo-bgm-purple" id="btn-story-bgm" onclick="toggleSound()" title="奏楽（BGM）の切替">♪ 奏楽入</button>
+              <button class="btn-3d btn-dojo-sub-ctrl btn-story-guide-toggle" id="btn-story-guide-toggle" onclick="toggleStoryGuide()" title="次に指すべき急所の手順を光彩表示">💡 指南光彩: 入</button>
+            </div>
+          </div>
+
+          <!-- 中段：本榧大迫力合戦盤（共通基盤クラス .shogi-board-grid ＆ 星印4箇所完全装備） -->
+          <div class="story-board-wrapper">
+            <div class="shogi-board-frame story-board-frame">
+              <div class="board-top-row">
+                <div class="rank-index-container">
+                  <div class="rank-cell">9</div><div class="rank-cell">8</div><div class="rank-cell">7</div>
+                  <div class="rank-cell">6</div><div class="rank-cell">5</div><div class="rank-cell">4</div>
+                  <div class="rank-cell">3</div><div class="rank-cell">2</div><div class="rank-cell">1</div>
+                </div>
+                <div class="rank-corner-spacer"></div>
+              </div>
+              <div class="board-main-row">
+                <div id="story-board" class="shogi-board-grid">
+                  <div class="board-star" id="story-star-1"></div>
+                  <div class="board-star" id="story-star-2"></div>
+                  <div class="board-star" id="story-star-3"></div>
+                  <div class="board-star" id="story-star-4"></div>
+                </div>
+                <div class="file-index-col">
+                  <div class="file-cell">一</div><div class="file-cell">二</div><div class="file-cell">三</div>
+                  <div class="file-cell">四</div><div class="file-cell">五</div><div class="file-cell">六</div>
+                  <div class="file-cell">七</div><div class="file-cell">八</div><div class="file-cell">九</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 下段：自軍持ち駒台（最初から駒8個分物理固定枠） -->
+          <div class="story-stage-bottom-bar">
+            <div class="board-hand-dock dock-player" id="story-player-dock" title="下陣持ち駒台">
+              <div class="warlord-hand-box hand-box-player" id="story-player-hand"></div>
+              <div class="dock-label" id="story-player-dock-label">自駒</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右ブロック：一体化合戦指南高札（左：軍師肖像 / 右上：名札＆朗読 / 右下：タブ列） -->
+        <div class="dojo-stage-right-col" id="story-integrated-guide-panel">
+          <div class="dojo-guide-header-strip">
+            <div class="dojo-guide-avatar-mini" id="story-avatar-box"></div>
+            
+            <div class="dojo-guide-header-main-col">
+              <div class="dojo-guide-header-top-row">
+                <div class="dojo-guide-name-group">
+                  <span class="dojo-guide-name-txt" id="story-strategist-name-tag">軍師:真田昌幸</span>
+                  <span class="story-memo-status-tag" id="story-memo-status-tag">合戦采配</span>
+                </div>
+                <button class="card-speech-btn btn-3d btn-speech-toggle" id="btn-story-speech" onclick="toggleStorySpeech()" title="合戦指南を音声朗読/停止">🔊 朗読</button>
+              </div>
+
+              <!-- 4分割タブボタングリッド -->
+              <div class="dojo-inline-tabs">
+                <button class="dojo-inline-tab-btn btn-3d active" id="btn-story-tab-principle" onclick="switchStoryInlineTab('principle')">📜 合戦大局</button>
+                <button class="dojo-inline-tab-btn btn-3d" id="btn-story-tab-why" onclick="switchStoryInlineTab('why')">💡 なぜこの手？</button>
+                <button class="dojo-inline-tab-btn btn-3d" id="btn-story-tab-branch" onclick="switchStoryInlineTab('branch')">🔀 分岐の理</button>
+                <button class="dojo-inline-tab-btn btn-3d" id="btn-story-tab-qa" onclick="switchStoryInlineTab('qa')">🪭 軍師問答</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 高札本文スクロール領域 -->
+          <div class="dojo-guide-scroll-content" id="story-guide-content-slot">
+            <div class="dojo-principle-card card-aim">
+              <div class="dojo-card-title-row">
+                <span class="dojo-card-badge badge-gold">🎯 合戦の大局観・狙い</span>
+                <span style="font-size:8px; color:#ffd700;" id="story-scenario-combo-link">戦法 × 囲い</span>
+              </div>
+              <div class="dojo-card-text-primary" id="story-card-aim-text">攻守の型を結び、天下統一を目指す！</div>
+            </div>
+
+            <div class="dojo-principle-card card-focus">
+              <div class="dojo-card-title-row">
+                <span class="dojo-card-badge badge-focus">⚡ 今の手の急所</span>
+              </div>
+              <div class="dojo-card-text-primary" id="story-memo-line1">「敵陣を観察し、的確な手を指すべし！」</div>
+              <div class="dojo-card-text-sub" id="story-memo-line2">💡 攻めと守りのバランスを崩さぬよう進軍せよ。</div>
+            </div>
+
+            <div class="dojo-principle-card card-point">
+              <div class="dojo-card-title-row">
+                <span class="dojo-card-badge badge-green">🧠 覚えるポイント</span>
+              </div>
+              <div class="dojo-card-text-sub" id="story-card-point-text">
+                相手の出方に応じて戦略を切り替える柔軟性こそ名将の証。
+              </div>
+            </div>
+          </div>
+
+          <!-- 高札フッター -->
+          <div class="dojo-guide-footer-row">
+            <span style="font-size:8px; color:#c4b08f;">※盤面を見ながら各タブの合戦采配を確認できます</span>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 最下部：操作ボタン列 -->
+      <div class="story-play-actions-row">
+        <button class="cmd-btn btn-3d btn-undo" id="btn-story-undo" onclick="undoStoryMove()" title="一手戻す">↩ 一手戻す</button>
+        <button class="cmd-btn btn-3d btn-history" id="btn-story-restart" onclick="restartCurrentStory()" title="初手からやり直す">🔄 最初から</button>
+        <button class="cmd-btn btn-conquest-cmd" id="btn-story-back-list" onclick="backToStoryList()" title="合戦一覧へ戻る">📜 一覧へ</button>
+        <button class="cmd-btn btn-start-hero" id="btn-story-next-scenario" onclick="goToNextStoryScenario()" style="display:none;" title="次の合戦へ進む">➡ 次の合戦へ</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- 運命の分岐点モーダル -->
+<div id="story-branch-modal" class="modal-overlay" style="display: none;">
+  <div class="modal-content story-branch-modal-box">
+    <div class="story-branch-header-banner">
+      <span style="font-size:18px;">⚠️</span>
+      <span class="story-branch-title">【運命の分岐点】敵軍が兆候を示せり！</span>
+    </div>
+    <div class="story-branch-question" id="story-branch-question-text">
+      敵軍の陣形に変化あり！ いかが采配を下されますか？
+    </div>
+    <div class="story-choices-container">
+      <button class="btn-story-choice" id="btn-story-choice-a" onclick="handleStoryChoice('A')">選択肢A</button>
+      <button class="btn-story-choice" id="btn-story-choice-b" onclick="handleStoryChoice('B')">選択肢B</button>
+    </div>
+  </div>
+</div>
+
+<!-- 無理攻め失敗（自滅体験）モーダル -->
+<div id="story-fail-modal" class="modal-overlay" style="display: none;">
+  <div class="modal-content story-fail-modal-box">
+    <div class="story-fail-header-banner">
+      <span style="font-size:18px;">💥</span>
+      <span class="story-fail-title">【無理攻め自滅！】敵軍の罠に嵌まる！</span>
+    </div>
+    <div class="story-fail-explanation" id="story-fail-explanation-text">
+      軍師「待たれよ！ その手は敵の思う壺にござる！」
+    </div>
+    <div class="modal-buttons" style="justify-content:flex-end;">
+      <button class="btn-3d modal-action-btn" onclick="retryStoryBranch()">↩ 軍師の助言を聞いて再決断</button>
+    </div>
+  </div>
+</div>
+
+<!-- スクリプト群（version.js最優先・詰将棋データ・音響・VOICEVOX・AI思考エンジン・合戦対局・詰将棋道場・戦法絵巻・城郭囲い録・実戦合戦絵巻・システム統括） -->
 <script src="version.js"></script>
 <script src="warlords_data.js"></script>
 <script src="tsumeshogi_data.js"></script>
@@ -1732,6 +1938,7 @@
 <script src="tsume_shogi.js"></script>
 <script src="senpo_shogi.js"></script>
 <script src="kakoi_shogi.js"></script>
+<script src="story_shogi.js"></script>
 <script src="main.js"></script>
 </body>
 </html>
