@@ -1,4 +1,4 @@
-/* [稼働Ver 作業版 Rev.1] 兵法修練道場群（詰将棋・戦法絵巻・城郭囲い録・エディタ）統合スタイル完全版 */
+/* [稼働Ver 作業版 Rev.8] 駒台プレート対局画面完全同期・上陣紫色小判札3D統一・黄金比率レイアウト版 */
 
 /* =========================================================
    【道場系モーダル・盤面 自律アスペクト比最大化アーキテクチャ】
@@ -10,7 +10,7 @@
 .senpo-modal-box,
 .kakoi-modal-box {
   width: 96vw !important;
-  max-width: min(96vw, 860px) !important;
+  max-width: min(96vw, 1080px) !important;
   height: 95dvh !important;
   display: flex; flex-direction: column; justify-content: space-between;
   padding: 4px 6px !important; box-sizing: border-box !important;
@@ -21,6 +21,131 @@
 .kakoi-view-container {
   width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between;
   min-height: 0; min-width: 0; gap: 2px; box-sizing: border-box !important;
+}
+
+/* =========================================================
+   【盤面・指南解説 一体化アーキテクチャ（マルチデバイス完全対応）】
+   ========================================================= */
+
+/* プレイ中メインステージコンテナ */
+.dojo-integrated-stage {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  gap: 4px;
+  box-sizing: border-box;
+}
+
+/* ---------------------------------------------------------
+   PC・タブレット横向き（幅768px以上）：左右2カラム並列（完全維持・視認性最大化）
+   --------------------------------------------------------- */
+@media (min-width: 768px) {
+  .dojo-integrated-stage {
+    flex-direction: row !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+
+  /* 左カラム：盤面と駒台ブロック */
+  .dojo-stage-left-col {
+    flex: 1 1 54% !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+  }
+
+  /* 右カラム：一体化軍師・兵法指南高札ブロック */
+  .dojo-stage-right-col {
+    flex: 1 1 46% !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    background: linear-gradient(180deg, rgba(30, 14, 6, 0.96) 0%, rgba(12, 5, 2, 0.98) 100%);
+    border: 1.6px solid #b88a32;
+    border-radius: 6px;
+    padding: 6px 8px;
+    box-sizing: border-box;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.9), inset 0 1px 0 rgba(255,235,150,0.3);
+    position: relative;
+    z-index: 10;
+  }
+
+  /* PC・タブレット横画面での4分割均等タブバー */
+  .dojo-inline-tabs {
+    grid-template-columns: repeat(4, 1fr) !important;
+  }
+
+  /* PC環境での軍師肖像画サイズ（特大迫力） */
+  .dojo-guide-avatar-mini {
+    width: 48px !important;
+    height: 60px !important;
+  }
+}
+
+/* ---------------------------------------------------------
+   スマホ・タブレット縦向き（幅767px以下）：上下完全比率配分（上陣65%:下陣35% 特大盤面黄金比）
+   --------------------------------------------------------- */
+@media (max-width: 767px) {
+  .dojo-integrated-stage {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 4px !important;
+  }
+
+  /* 上部：盤面＋駒台（画面の65%を確保し、スマホ横幅限界まで大迫力に最大化） */
+  .dojo-stage-left-col {
+    flex: 0 0 65% !important;
+    height: 65% !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+  }
+
+  /* 下部：解説高札ゾーン（残余の約35%へ集約、下部余白を吸収し1行分下へ配置） */
+  .dojo-stage-right-col {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    gap: 3px !important;
+    background: linear-gradient(180deg, rgba(30, 14, 6, 0.96) 0%, rgba(12, 5, 2, 0.98) 100%);
+    border: 1.4px solid #b88a32;
+    border-radius: 5px;
+    padding: 4px 6px;
+    box-sizing: border-box;
+    position: relative;
+    z-index: 10;
+    overflow: hidden;
+  }
+
+  /* スマホでの4分割タブバー（押しやすい均等4分割） */
+  .dojo-inline-tabs {
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 2.5px !important;
+  }
+  @media (max-width: 350px) {
+    .dojo-inline-tabs {
+      grid-template-columns: repeat(2, 1fr) !important;
+      gap: 2.5px !important;
+    }
+  }
+
+  /* スマホ環境での軍師肖像画（縦横2倍サイズ：46px × 58px） */
+  .dojo-guide-avatar-mini {
+    width: 46px !important;
+    height: 58px !important;
+  }
 }
 
 /* 盤面親コンテナ：残余スペースを100%盤面に割り当て＋コンテナクエリ基準点定義 */
@@ -42,7 +167,7 @@
   container-type: size !important;
 }
 
-/* 道場盤面フレーム本体：親コンテナの空き領域（幅と高さの小さい方）に内接する最大正方形を完全保証 */
+/* 道場盤面フレーム本体：親コンテナの空き領域に内接する最大正方形を完全保証 */
 .tsume-board-frame,
 .senpo-board-frame,
 .kakoi-board-frame {
@@ -67,6 +192,377 @@
 .senpo-board-frame::after,
 .kakoi-board-frame::after {
   content: ''; position: absolute; inset: 1px; border: 1px solid rgba(255, 215, 0, 0.4); pointer-events: none; border-radius: 2px;
+}
+
+/* =========================================================
+   【上陣操作ボタングループ ＆ 駒台対局画面完全同期】
+   ========================================================= */
+
+/* 上段バー（敵駒台 ＆ 右側操作スタック） */
+.senpo-stage-top-bar,
+.kakoi-stage-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  flex-shrink: 0;
+  margin: 1px 0;
+}
+
+/* 道場内 駒台プレート（対局画面 .board-hand-dock のスタイルを完全同一踏襲） */
+.senpo-stage-top-bar .board-hand-dock,
+.kakoi-stage-top-bar .board-hand-dock,
+.senpo-stage-bottom-bar .board-hand-dock,
+.kakoi-stage-bottom-bar .board-hand-dock {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+/* 右側操作ボタングループ（♪奏楽 ＋ 💡指南光彩 均等小判札縦スタック） */
+.dojo-top-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+/* 道場上陣サブ操作ボタン共通コンポーネント（対局画面と統一された金蒔絵3D小判札） */
+.btn-dojo-sub-ctrl {
+  font-family: var(--font-ui) !important;
+  font-size: 8.8px !important;
+  font-weight: 900 !important;
+  min-width: 74px !important;
+  height: 20px !important;
+  padding: 0 6px !important;
+  border-radius: 3px !important;
+  border: 1.2px solid #ffd700 !important;
+  background: linear-gradient(180deg, #52270c 0%, #1e0902 100%) !important;
+  color: #ffe699 !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 1 !important;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 235, 150, 0.35) !important;
+  text-shadow: 0 1px 2px #000 !important;
+  transition: all 0.15s ease !important;
+  box-sizing: border-box !important;
+}
+
+/* ♪ 奏楽ボタン専用：対局画面ヘッダー（.btn-snd）と寸分狂わぬ高貴な紫色小判札 */
+.btn-dojo-sub-ctrl.btn-dojo-bgm-purple {
+  background: linear-gradient(180deg, #441752 0%, #1c0524 100%) !important;
+  border-color: #ffd700 !important;
+  color: #fce8ff !important;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 215, 0, 0.35) !important;
+}
+
+.btn-dojo-sub-ctrl.btn-dojo-bgm-purple:hover {
+  background: linear-gradient(180deg, #5c226e 0%, #290836 100%) !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(255, 215, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
+}
+
+.btn-dojo-sub-ctrl:hover {
+  background: linear-gradient(180deg, #6e3512 0%, #2b0e04 100%) !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(255, 215, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
+}
+
+.btn-dojo-sub-ctrl:active {
+  transform: translateY(1px) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), inset 0 1px 2px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* 切（OFF）時の非活性ビジュアル標準化 */
+.btn-dojo-sub-ctrl.is-off {
+  background: linear-gradient(180deg, #2b170e 0%, #110502 100%) !important;
+  border-color: #7a5a29 !important;
+  color: #b09a74 !important;
+  box-shadow: 0 1.5px 3px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 215, 0, 0.1) !important;
+  text-shadow: none !important;
+  opacity: 0.82 !important;
+}
+
+.btn-dojo-sub-ctrl.btn-dojo-bgm-purple.is-off {
+  background: linear-gradient(180deg, #220b29 0%, #0d0210 100%) !important;
+  border-color: #7a4f85 !important;
+  color: #b393bd !important;
+  opacity: 0.82 !important;
+}
+
+.btn-dojo-sub-ctrl.is-off:hover {
+  background: linear-gradient(180deg, #3d2215 0%, #1a0803 100%) !important;
+  border-color: #c49d47 !important;
+  color: #e5d2ac !important;
+  opacity: 1.0 !important;
+}
+
+/* 下段バー（自軍持ち駒台：右寄せ配置・合戦完全同期） */
+.senpo-stage-bottom-bar,
+.kakoi-stage-bottom-bar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 6px;
+  width: 100%;
+  flex-shrink: 0;
+  margin: 1px 0;
+}
+
+/* タイトルと「第○手 / 全○手」の空白マージン */
+.senpo-step-badge,
+.kakoi-step-badge {
+  font-family: var(--font-kaisho);
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #1a0800;
+  background: linear-gradient(135deg, #fff7b8 0%, #ffd700 50%, #e6a800 100%);
+  border: 1px solid #ffffff;
+  border-radius: 3px;
+  padding: 1.5px 7px;
+  flex-shrink: 0;
+  z-index: 3;
+  margin-left: 10px !important;
+  white-space: nowrap;
+}
+
+/* =========================================================
+   【一体化型修練：専属軍師 ＆ 兵法指南高札（L字型超省スペースヘッダー）】
+   ========================================================= */
+
+/* 一体化高札ヘッダー枠（左：軍師肖像 / 右：名札＆タブ列） */
+.dojo-guide-header-strip {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  border-bottom: 1.2px solid rgba(255, 215, 0, 0.35);
+  padding-bottom: 3px;
+  margin-bottom: 2px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 25;
+}
+
+/* 軍師肖像コンテナ：縦横2倍（46px × 58px・細部まで鮮明・黄金縁取り立体プレート） */
+.dojo-guide-avatar-mini {
+  width: 46px !important;
+  height: 58px !important;
+  border-radius: 4px;
+  border: 1.4px solid #ffd700;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.95), inset 0 0 4px rgba(255,215,0,0.3);
+  background: radial-gradient(circle at 35% 35%, #3d1c0c 0%, #080301 100%);
+}
+.dojo-guide-avatar-mini .portrait-container-box { width: 100%; height: 100%; }
+
+/* 右側メイン列（上下2段ブロック） */
+.dojo-guide-header-main-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  justify-content: center;
+}
+
+/* 右上段：軍師名前札・指南ステータス ＆ 朗読/停止ボタン */
+.dojo-guide-header-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+}
+
+.dojo-guide-name-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.dojo-guide-name-txt {
+  font-family: var(--font-kaisho);
+  font-size: 11px;
+  font-weight: 900;
+  color: #ffd700;
+  text-shadow: 0 1px 2px #000;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.senpo-memo-status-tag,
+.kakoi-memo-status-tag {
+  font-family: var(--font-ui);
+  font-size: 8px;
+  font-weight: 800;
+  color: #ffeb3b;
+  white-space: nowrap;
+}
+
+/* 朗読/停止トグルボタン */
+.btn-speech-toggle {
+  min-width: 54px !important;
+  height: 22px !important;
+  padding: 0 6px !important;
+  font-size: 9px !important;
+  white-space: nowrap !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.btn-speech-toggle.is-playing {
+  background: linear-gradient(180deg, #8a1414 0%, #3d0505 100%) !important;
+  border-color: #ffd700 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 8px rgba(255, 59, 48, 0.8) !important;
+}
+
+/* 右下段：4分割タブボタングリッド（押しやすさ重視・タッチ判定物理防御） */
+.dojo-inline-tabs {
+  display: grid;
+  gap: 2.5px;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0;
+  position: relative;
+  z-index: 50 !important;
+  pointer-events: auto !important;
+}
+.dojo-inline-tab-btn {
+  font-family: var(--font-ui);
+  font-size: 8.8px;
+  font-weight: 900;
+  height: 24px;
+  padding: 0 2px;
+  border-radius: 3px;
+  border: 1px solid #73511f;
+  background: linear-gradient(180deg, #2c1206 0%, #160702 100%);
+  color: #ebd4a0;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1.5px 3px rgba(0,0,0,0.85);
+  transition: all 0.15s ease;
+  position: relative;
+  z-index: 55 !important;
+  pointer-events: auto !important;
+  -webkit-tap-highlight-color: rgba(255, 215, 0, 0.4);
+}
+.dojo-inline-tab-btn:hover {
+  background: linear-gradient(180deg, #441c09 0%, #200a03 100%);
+  border-color: #ffd700;
+  color: #ffffff;
+}
+/* アクティブ時：純金プレート発光（金背景・黒文字）で明確なフィードバック */
+.dojo-inline-tab-btn.active {
+  background: linear-gradient(135deg, #fff7b8 0%, #ffd700 50%, #e6a800 100%) !important;
+  border: 1.2px solid #ffffff !important;
+  color: #1a0800 !important;
+  font-weight: 900 !important;
+  box-shadow: 0 0 8px rgba(255, 215, 0, 0.8), 0 1px 3px rgba(0,0,0,0.9) !important;
+  transform: translateY(-0.5px);
+}
+
+/* 一体化高札 スクロールコンテンツ本体（ゼロハイト圧殺完全根絶：min-height厳格保証 ＆ 柔軟スクロール） */
+.dojo-guide-scroll-content {
+  flex: 1 1 0;
+  min-height: 80px !important;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 3px;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 10;
+}
+
+/* 3大要素カード（型の目的 / 今の手の急所 / 覚えるポイント） */
+.dojo-principle-card {
+  background: rgba(18, 7, 3, 0.88);
+  border: 1px solid #73511f;
+  border-radius: 4px;
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+}
+.dojo-principle-card.card-aim {
+  border-color: #a67c33;
+  background: linear-gradient(180deg, rgba(38, 17, 7, 0.92) 0%, rgba(18, 7, 3, 0.92) 100%);
+}
+.dojo-principle-card.card-focus {
+  border-color: #ffd700;
+  background: linear-gradient(180deg, rgba(54, 24, 9, 0.95) 0%, rgba(24, 9, 3, 0.95) 100%);
+  box-shadow: 0 0 6px rgba(255, 215, 0, 0.25);
+}
+.dojo-principle-card.card-point {
+  border-color: #6ee08b;
+  background: linear-gradient(180deg, rgba(10, 32, 15, 0.9) 0%, rgba(5, 16, 7, 0.9) 100%);
+}
+
+.dojo-card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.dojo-card-badge {
+  font-family: var(--font-kaisho);
+  font-size: 8.8px;
+  font-weight: 900;
+  padding: 1.5px 5px;
+  border-radius: 2px;
+  line-height: 1.1;
+}
+.badge-gold { background: #3d1405; border: 0.8px solid #ffd700; color: #ffd700; }
+.badge-focus { background: linear-gradient(135deg, #fff7b8, #ffd700); color: #1a0800; font-weight: 900; }
+.badge-green { background: #0c2b14; border: 0.8px solid #6ee08b; color: #a5d6a7; }
+
+/* 自然な日本語改行・禁則処理・タイポグラフィ */
+.dojo-card-text-primary {
+  font-family: var(--font-ui);
+  font-size: clamp(9.2px, 1.3dvh, 11px);
+  font-weight: 900;
+  color: #ffe699;
+  line-height: 1.45 !important;
+  word-break: normal !important;
+  overflow-wrap: anywhere !important;
+}
+.dojo-card-text-sub {
+  font-family: var(--font-ui);
+  font-size: clamp(8.5px, 1.18dvh, 10px);
+  color: #ebd4a0;
+  line-height: 1.45 !important;
+  word-break: normal !important;
+  overflow-wrap: anywhere !important;
+}
+
+/* 一体化高札フッター（注釈） */
+.dojo-guide-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-top: 1px dashed rgba(255, 215, 0, 0.25);
+  padding-top: 2px;
+  margin-top: 1px;
+  flex-shrink: 0;
 }
 
 /* =========================================================
@@ -265,7 +761,6 @@
   font-family: var(--font-kaisho); font-size: 9px; font-weight: 900; color: #ffd700;
   background: #3d1405; border: 0.8px solid #b88a32; border-radius: 2px; padding: 0.5px 4px;
 }
-.tsume-memo-status-tag { font-family: var(--font-ui); font-size: 8px; font-weight: 800; color: #ffeb3b; }
 
 .tsume-memo-line1 {
   font-family: var(--font-ui); font-size: clamp(9px, 1.3dvh, 10.5px); font-weight: 900; color: #ffe699;
@@ -276,7 +771,7 @@
   line-height: 1.4; word-break: break-all;
 }
 
-/* 詰将棋失敗警告：赤金パルス明滅アニメーション（軍師パネル全体＆メッセージ点滅） */
+/* 詰将棋失敗警告：赤金パルス明滅アニメーション */
 @keyframes tsume-fail-blink {
   0% {
     border-color: #ff3b30;
@@ -618,98 +1113,6 @@
   box-shadow: 0 0 6px rgba(255, 215, 0, 0.7); line-height: 1;
 }
 
-/* 戦法専用プレイ画面 */
-.senpo-step-badge {
-  font-family: var(--font-kaisho); font-size: 10.5px; font-weight: 900; color: #1a0800;
-  background: linear-gradient(135deg, #fff7b8 0%, #ffd700 50%, #e6a800 100%);
-  border: 1px solid #ffffff; border-radius: 3px; padding: 1.5px 7px; flex-shrink: 0; z-index: 3;
-}
-.senpo-stage-top-bar, .senpo-stage-bottom-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;
-  flex-shrink: 0; margin: 1px 0;
-}
-.senpo-stage-bottom-bar { justify-content: space-between !important; align-items: center !important; }
-
-.senpo-hand-dock { display: flex; align-items: center; gap: 4px; }
-.senpo-hand-box { min-height: 38px; min-width: 140px; display: flex; align-items: center; gap: 3px; }
-
-.btn-senpo-guide-toggle {
-  font-family: var(--font-ui); font-size: 8.8px; font-weight: 900; padding: 2.5px 8px; border-radius: 3px;
-  border: 1.2px solid #ffd700; background: linear-gradient(180deg, #59310d 0%, #291402 100%);
-  color: #fff4ba; cursor: pointer; white-space: nowrap; flex-shrink: 0;
-}
-
-/* 兵法手引ボタングループ（なぜこの手？・兵法用語・軍師問答） */
-.senpo-teach-btn-group { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
-.btn-senpo-teach {
-  font-family: var(--font-ui); font-size: 9px; font-weight: 900; padding: 3.5px 8px; border-radius: 3px;
-  cursor: pointer; white-space: nowrap; line-height: 1.1; display: inline-flex; align-items: center; justify-content: center;
-  box-shadow: 0 1.5px 3px rgba(0,0,0,0.85); text-shadow: 0 1px 2px rgba(0,0,0,0.9);
-}
-.btn-teach-reason {
-  background: linear-gradient(180deg, #6e4310 0%, #291402 100%) !important;
-  border: 1.2px solid #ffd700 !important; color: #fff4ba !important;
-}
-.btn-teach-reason:hover {
-  background: linear-gradient(180deg, #8a5716 0%, #3d1c03 100%) !important; border-color: #ffffff !important;
-}
-.btn-teach-term {
-  background: linear-gradient(180deg, #3d1c07 0%, #160701 100%) !important;
-  border: 1.1px solid #d4aa50 !important; color: #ebd4a0 !important;
-}
-.btn-teach-term:hover {
-  background: linear-gradient(180deg, #54270a 0%, #240a02 100%) !important; border-color: #ffd700 !important;
-}
-.btn-teach-ask {
-  background: linear-gradient(180deg, #1b3a57 0%, #0d1e2e 100%) !important;
-  border: 1.2px solid #4da6ff !important; color: #d8ecff !important;
-}
-.btn-teach-ask:hover {
-  background: linear-gradient(180deg, #2a5780 0%, #132a40 100%) !important; border-color: #ffffff !important;
-}
-
-@media (max-width: 480px) {
-  .btn-senpo-teach { font-size: 8px !important; padding: 2px 4.5px !important; }
-  .senpo-teach-btn-group { gap: 2.5px !important; }
-}
-
-/* 専属軍師パネル ＆ 定跡伝授高札（3行固定表示＋縦スクロール対応） */
-.senpo-strategist-stage-panel {
-  width: 100%; min-height: 72px; height: 74px;
-  background: linear-gradient(180deg, rgba(38, 19, 8, 0.98) 0%, rgba(14, 6, 2, 0.98) 100%);
-  border: 1.8px solid #c99832; border-radius: 5px;
-  box-shadow: 0 2px 7px rgba(0,0,0,0.95), inset 0 1px 0 rgba(255,235,150,0.4);
-  display: flex; align-items: stretch; gap: 8px; padding: 3px 6px; flex-shrink: 0; margin-top: 2px;
-}
-.senpo-avatar-container {
-  height: 64px; aspect-ratio: 4 / 5; width: auto; border-radius: 4px;
-  border: 1.5px solid #ffd700; background: radial-gradient(circle at 35% 35%, #3d1c0c 0%, #080301 100%);
-  overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 2px 5px rgba(0,0,0,0.95);
-}
-.senpo-avatar-container .portrait-container-box { width: 100%; height: 100%; }
-
-.senpo-memo-content-box {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start;
-  gap: 1.5px; height: 100%; overflow-y: auto; padding-right: 2px;
-}
-.senpo-memo-header { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-shrink: 0; }
-.senpo-memo-header-left { display: flex; align-items: center; gap: 5px; }
-.senpo-strategist-name-tag {
-  font-family: var(--font-kaisho); font-size: 9px; font-weight: 900; color: #ffd700;
-  background: #3d1405; border: 0.8px solid #b88a32; border-radius: 2px; padding: 0.5px 4px;
-}
-.senpo-memo-status-tag { font-family: var(--font-ui); font-size: 8px; font-weight: 800; color: #ffeb3b; }
-
-.senpo-memo-line1 {
-  font-family: var(--font-ui); font-size: clamp(9px, 1.3dvh, 10.5px); font-weight: 900; color: #ffe699;
-  line-height: 1.4; word-break: break-all;
-}
-.senpo-memo-line2 {
-  font-family: var(--font-ui); font-size: clamp(8.2px, 1.15dvh, 9.5px); font-weight: 800; color: #fff2b2;
-  line-height: 1.4; word-break: break-all;
-}
-
 /* 戦法専用操作ボタン列 */
 .senpo-play-actions-row {
   display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 4px; margin-top: 3px; flex-shrink: 0;
@@ -789,77 +1192,6 @@
   border: 1.4px solid #ffd700; border-radius: 50%; width: 26px; height: 26px;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
   box-shadow: 0 0 6px rgba(255, 215, 0, 0.7); line-height: 1;
-}
-
-/* 城郭専用プレイ画面 */
-.kakoi-step-badge {
-  font-family: var(--font-kaisho); font-size: 10.5px; font-weight: 900; color: #1a0800;
-  background: linear-gradient(135deg, #fff7b8 0%, #ffd700 50%, #e6a800 100%);
-  border: 1px solid #ffffff; border-radius: 3px; padding: 1.5px 7px; flex-shrink: 0; z-index: 3;
-}
-.kakoi-stage-top-bar, .kakoi-stage-bottom-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;
-  flex-shrink: 0; margin: 1px 0;
-}
-.kakoi-stage-bottom-bar { justify-content: space-between !important; align-items: center !important; }
-
-.kakoi-hand-dock { display: flex; align-items: center; gap: 4px; }
-.kakoi-hand-box { min-height: 38px; min-width: 140px; display: flex; align-items: center; gap: 3px; }
-
-.btn-kakoi-guide-toggle {
-  font-family: var(--font-ui); font-size: 8.8px; font-weight: 900; padding: 2.5px 8px; border-radius: 3px;
-  border: 1.2px solid #ffd700; background: linear-gradient(180deg, #59310d 0%, #291402 100%);
-  color: #fff4ba; cursor: pointer; white-space: nowrap; flex-shrink: 0;
-}
-
-/* 築城手引ボタングループ（なぜこの手？・城郭用語・軍師問答） */
-.kakoi-teach-btn-group { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
-.btn-kakoi-teach {
-  font-family: var(--font-ui); font-size: 9px; font-weight: 900; padding: 3.5px 8px; border-radius: 3px;
-  cursor: pointer; white-space: nowrap; line-height: 1.1; display: inline-flex; align-items: center; justify-content: center;
-  box-shadow: 0 1.5px 3px rgba(0,0,0,0.85); text-shadow: 0 1px 2px rgba(0,0,0,0.9);
-}
-
-@media (max-width: 480px) {
-  .btn-kakoi-teach { font-size: 8px !important; padding: 2px 4.5px !important; }
-  .kakoi-teach-btn-group { gap: 2.5px !important; }
-}
-
-/* 専属軍師パネル ＆ 築城伝授高札（3行固定表示＋縦スクロール対応） */
-.kakoi-strategist-stage-panel {
-  width: 100%; min-height: 72px; height: 74px;
-  background: linear-gradient(180deg, rgba(38, 19, 8, 0.98) 0%, rgba(14, 6, 2, 0.98) 100%);
-  border: 1.8px solid #c99832; border-radius: 5px;
-  box-shadow: 0 2px 7px rgba(0,0,0,0.95), inset 0 1px 0 rgba(255,235,150,0.4);
-  display: flex; align-items: stretch; gap: 8px; padding: 3px 6px; flex-shrink: 0; margin-top: 2px;
-}
-.kakoi-avatar-container {
-  height: 64px; aspect-ratio: 4 / 5; width: auto; border-radius: 4px;
-  border: 1.5px solid #ffd700; background: radial-gradient(circle at 35% 35%, #3d1c0c 0%, #080301 100%);
-  overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 2px 5px rgba(0,0,0,0.95);
-}
-.kakoi-avatar-container .portrait-container-box { width: 100%; height: 100%; }
-
-.kakoi-memo-content-box {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start;
-  gap: 1.5px; height: 100%; overflow-y: auto; padding-right: 2px;
-}
-.kakoi-memo-header { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-shrink: 0; }
-.kakoi-memo-header-left { display: flex; align-items: center; gap: 5px; }
-.kakoi-strategist-name-tag {
-  font-family: var(--font-kaisho); font-size: 9px; font-weight: 900; color: #ffd700;
-  background: #3d1405; border: 0.8px solid #b88a32; border-radius: 2px; padding: 0.5px 4px;
-}
-.kakoi-memo-status-tag { font-family: var(--font-ui); font-size: 8px; font-weight: 800; color: #ffeb3b; }
-
-.kakoi-memo-line1 {
-  font-family: var(--font-ui); font-size: clamp(9px, 1.3dvh, 10.5px); font-weight: 900; color: #ffe699;
-  line-height: 1.4; word-break: break-all;
-}
-.kakoi-memo-line2 {
-  font-family: var(--font-ui); font-size: clamp(8.2px, 1.15dvh, 9.5px); font-weight: 800; color: #fff2b2;
-  line-height: 1.4; word-break: break-all;
 }
 
 /* 城郭専用操作ボタン列 */
