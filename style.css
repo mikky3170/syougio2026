@@ -1,4 +1,5 @@
-/* [稼働Ver 作業版 Rev.32] 駒台座面SSOT一元化・空状態8個分自立寸法＆本榧木目漆工芸完全準拠版 */
+
+/* [稼働Ver 作業版 Rev.38] 軍議ヘッダー「朗読」「閉じる」上下2段整流化・タイトル領域最大化版 */
 
 @import url('https://fonts.googleapis.com/css2?family=Klee+One:wght@600;900&family=Montserrat:wght@700;900&family=Shippori+Mincho:wght@700;900&family=Yuji+Boku&display=swap');
 
@@ -149,7 +150,8 @@ body {
 #btn-guide-sortie-confirm,
 .btn-resume-act,
 .btn-open-tsume-modal,
-.btn-editor-submit-act {
+.btn-editor-submit-act,
+.btn-return-to-board-hero {
   background: linear-gradient(135deg, #ffffff 0%, #fff29e 20%, #ffd700 48%, #e69d00 78%, #fff5a8 100%) !important;
   border: 1.8px solid #ffffff !important;
   color: #1a0800 !important;
@@ -912,7 +914,7 @@ button:disabled,
 }
 .strategist-face-img-box {
   width: 100%; height: 23px; overflow: hidden; display: flex; align-items: center; justify-content: center;
-  position: background: radial-gradient(circle at center, #301205 0%, #0d0401 100%);
+  background: radial-gradient(circle at center, #301205 0%, #0d0401 100%);
 }
 .strategist-face-img-box img, .strategist-face-img-box svg { width: 100%; height: 100%; object-fit: cover; object-position: center 10%; display: block; }
 .strategist-face-name-tag,
@@ -1021,7 +1023,200 @@ button:disabled,
 .btn-surrender { background: linear-gradient(180deg, #1b2638 0%, #09111c 100%); border: 1.3px solid #a88438; color: #fff1c7; }
 
 /* =========================================================
-   レスポンシブ配置設計（対局本盤）
+   【陣中軍議ゾーン共通内部仕様（チャット表示エリア大幅拡張）】
+   ========================================================= */
+.strategist-modal-sheet {
+  background: radial-gradient(circle at 50% 0%, #38190a 0%, #160702 70%, #080301 100%) !important;
+  border: 2px solid #ffd700 !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.98), 0 0 16px rgba(255, 215, 0, 0.35) !important;
+  display: flex; flex-direction: column; justify-content: space-between;
+  box-sizing: border-box !important;
+  z-index: 4201 !important;
+}
+
+/* 軍議ヘッダー：上下2段ボタン配置によるタイトル領域の最大化 */
+.strategist-header-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1.2px solid #8e6c31; padding-bottom: 3px; margin-bottom: 3px;
+  flex-shrink: 0; min-height: 44px;
+}
+.strategist-header-left {
+  display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;
+}
+.strategist-sheet-avatar {
+  width: 36px !important; height: 42px !important; border-radius: 4px; border: 1.4px solid #ffd700;
+  background: #140502; overflow: hidden; flex-shrink: 0;
+  box-shadow: 0 1.5px 4px rgba(0,0,0,0.9);
+}
+.strategist-sheet-avatar img, .strategist-sheet-avatar svg {
+  width: 100%; height: 100%; object-fit: cover; object-position: center 10%; display: block;
+}
+.strategist-sheet-titles {
+  display: flex; flex-direction: column; min-width: 0; flex: 1;
+}
+.strategist-sheet-title {
+  font-family: var(--font-gyosho); font-size: clamp(11.5px, 1.65dvh, 14px); font-weight: 900;
+  color: #ffd700; text-shadow: 0 1px 2px #000; letter-spacing: 0.8px; line-height: 1.15;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.strategist-sheet-sub {
+  font-size: 7.5px; color: #ebd4a0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ヘッダー右側：上下2段縦並び配置 */
+.strategist-header-right {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: center !important;
+  gap: 2.5px !important;
+  flex-shrink: 0 !important;
+  width: clamp(64px, 15vw, 76px) !important;
+}
+.btn-strategist-speech {
+  font-family: var(--font-ui); font-size: 8.5px; font-weight: 900; padding: 2px 4px;
+  border-radius: 3px; border: 1.2px solid #ffd700;
+  background: linear-gradient(180deg, #704c16 0%, #301f05 100%); color: #fff3c4;
+  cursor: pointer; white-space: nowrap; text-align: center; line-height: 1.15;
+  height: 19px; display: flex; align-items: center; justify-content: center;
+}
+.btn-strategist-close {
+  font-family: var(--font-ui); font-size: 8.5px; font-weight: 900; padding: 2px 4px;
+  border-radius: 3px; border: 1.2px solid #8e6c31;
+  background: linear-gradient(180deg, #331709 0%, #140702 100%); color: #ebd4a0;
+  cursor: pointer; white-space: nowrap; text-align: center; line-height: 1.15;
+  height: 19px; display: flex; align-items: center; justify-content: center;
+}
+
+/* 軍師の進言要訣 */
+.strategist-main-advice-box {
+  background: rgba(14, 6, 2, 0.88); border: 1.2px solid #a67c33;
+  border-radius: 4px; padding: 3px 6px; margin-bottom: 4px; flex-shrink: 0;
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.8);
+}
+.strategist-advice-top-row {
+  display: flex; align-items: center; gap: 4px; margin-bottom: 2px;
+}
+.strategist-tactic-badge {
+  font-family: var(--font-kaisho); font-size: 8.5px; font-weight: 900;
+  color: #1a0800; background: linear-gradient(135deg, #fff7b8 0%, #ffd700 50%, #cca114 100%);
+  border: 0.8px solid #ffffff; border-radius: 2px; padding: 1px 4px;
+}
+.strategist-move-highlight {
+  font-family: var(--font-ui); font-size: 11px; font-weight: 900; color: #ffffff;
+  text-shadow: 0 0 6px #ffd700, 0 1px 2px #000; letter-spacing: 0.5px;
+}
+.strategist-reason-text {
+  font-size: clamp(8.5px, 1.25dvh, 9.8px); font-weight: 800; color: #fcedcb;
+  line-height: 1.4; max-height: 48px; overflow-y: auto; text-shadow: 0 1px 2px #000;
+  padding-right: 2px;
+}
+
+/* =========================================================
+   【重要：軍議対話チャットタイムライン表示エリアの主役拡張】
+   ========================================================= */
+.strategist-dialogue-timeline {
+  flex: 1 1 0 !important;
+  min-height: 120px !important;
+  overflow-y: auto !important;
+  display: flex !important; flex-direction: column !important;
+  gap: 5px !important; padding: 4px 6px !important;
+  margin-bottom: 4px !important;
+  background: rgba(8, 3, 1, 0.75) !important;
+  border: 1.2px solid rgba(166, 124, 51, 0.45) !important;
+  border-radius: 5px !important;
+  box-shadow: inset 0 2px 6px rgba(0,0,0,0.8) !important;
+}
+
+.strategist-msg-bubble {
+  max-width: 96%; display: flex; flex-direction: column; gap: 1.5px;
+  animation: bubble-fade-in 0.2s ease-out; flex-shrink: 0;
+}
+@keyframes bubble-fade-in {
+  0%   { opacity: 0; transform: translateY(3px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.bubble-speaker-tag {
+  font-family: var(--font-kaisho); font-size: 7.5px; font-weight: 900;
+  padding: 0.5px 4px; border-radius: 2px; width: fit-content; line-height: 1.1;
+}
+.bubble-txt {
+  font-size: clamp(8.5px, 1.25dvh, 9.8px); font-weight: 800; line-height: 1.45;
+  padding: 4px 7px; border-radius: 4px; box-shadow: 0 1.5px 3px rgba(0,0,0,0.8);
+  word-break: break-all;
+}
+
+.bubble-strategist {
+  align-self: flex-start;
+}
+.bubble-strategist .bubble-speaker-tag {
+  color: #ffd700; background: #3d1405; border: 0.6px solid #b88a32;
+}
+.bubble-strategist .bubble-txt {
+  background: linear-gradient(135deg, #261106 0%, #140702 100%);
+  border: 1px solid #73511f; color: #fff3c9; border-top-left-radius: 1px;
+}
+
+.bubble-user {
+  align-self: flex-end;
+}
+.bubble-user .bubble-speaker-tag {
+  color: #ffffff; background: #8a1414; border: 0.6px solid #ff9e9e; align-self: flex-end;
+}
+.bubble-user .bubble-txt {
+  background: linear-gradient(135deg, #421212 0%, #210505 100%);
+  border: 1px solid #ff7777; color: #ffffff; border-top-right-radius: 1px;
+}
+
+/* 軍議下問コントロールバー */
+.strategist-input-strip {
+  display: flex; align-items: center; gap: 4px; flex-shrink: 0; margin-bottom: 4px;
+}
+.btn-mic-input {
+  font-family: var(--font-ui); font-size: 8.5px; font-weight: 900; padding: 2px 6px;
+  border-radius: 3px; border: 1.2px solid #ffd700;
+  background: linear-gradient(180deg, #6e4310 0%, #291402 100%); color: #fff4ba;
+  cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 2px;
+  flex-shrink: 0; height: 26px;
+}
+.btn-mic-input.is-recording {
+  background: linear-gradient(180deg, #b81414 0%, #520505 100%) !important;
+  border-color: #ff5252 !important; color: #ffffff !important;
+  animation: mic-pulse 1.0s infinite ease-in-out !important;
+}
+@keyframes mic-pulse {
+  0%   { box-shadow: 0 0 4px #ff1744; transform: scale(1); }
+  50%  { box-shadow: 0 0 14px #ff5252, 0 0 6px #ffffff; transform: scale(1.04); }
+  100% { box-shadow: 0 0 4px #ff1744; transform: scale(1); }
+}
+.strategist-query-input {
+  flex: 1 1 0; min-width: 0; height: 26px;
+  background: #0d0401; border: 1.1px solid #8e6c31; border-radius: 3px;
+  color: #fff8e7; font-family: var(--font-ui); font-size: 9px; font-weight: 800;
+  padding: 1px 6px; outline: none; box-sizing: border-box;
+}
+.strategist-query-input:focus {
+  border-color: #ffd700; box-shadow: 0 0 6px rgba(255, 215, 0, 0.4);
+}
+.btn-strategist-send {
+  font-family: var(--font-ui); font-size: 8.5px; font-weight: 900; padding: 2px 8px;
+  border-radius: 3px; border: 1.2px solid #ff9e9e;
+  background: linear-gradient(180deg, #8a1414 0%, #3d0505 100%); color: #ffffff;
+  cursor: pointer; white-space: nowrap; flex-shrink: 0; height: 26px;
+}
+
+/* 最下部フッター（盤面へ戻って指すボタン） */
+.strategist-footer-actions {
+  display: flex; justify-content: center; flex-shrink: 0;
+}
+.btn-return-to-board-hero {
+  width: 100%; height: 26px; font-size: clamp(9px, 1.3dvh, 10.5px) !important;
+  padding: 0 6px !important; border-radius: 4px !important;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* =========================================================
+   【PC・大画面表示：将棋盤の「右側」へ軍議ゾーン配置（min-width: 640px）】
    ========================================================= */
 @media (min-width: 640px) {
   .desktop-tablet-only { display: flex !important; }
@@ -1097,8 +1292,50 @@ button:disabled,
   }
 
   .hand-piece { width: 31px !important; height: 37px !important; }
+
+  /* PC軍議ゾーン：将棋盤の右側に堂々と配置 */
+  body.strategist-active {
+    padding-right: clamp(330px, 34vw, 460px) !important;
+    box-sizing: border-box !important;
+  }
+  body.strategist-active .top-header,
+  body.strategist-active .situation-banner,
+  body.strategist-active .main-wrapper,
+  body.strategist-active .bottom-command-bar {
+    max-width: 100% !important;
+    margin-left: 0 !important;
+  }
+  body.strategist-active .shogi-board-frame {
+    width: min(calc(100vw - 360px), calc(100dvh - 340px), 580px) !important;
+    height: min(calc(100vw - 360px), calc(100dvh - 340px), 580px) !important;
+  }
+  body.strategist-active .strategist-modal-overlay {
+    position: fixed !important;
+    top: 0 !important; right: 0 !important; bottom: 0 !important; left: auto !important;
+    width: clamp(320px, 33vw, 450px) !important;
+    height: 100% !important; height: 100dvh !important;
+    background: rgba(10, 4, 1, 0.45) !important;
+    backdrop-filter: blur(2px) !important;
+    display: flex !important; align-items: stretch !important; justify-content: stretch !important;
+    padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) 4px !important;
+    z-index: 4200 !important; pointer-events: auto !important;
+  }
+  body.strategist-active .strategist-modal-sheet {
+    width: 100% !important; max-width: 100% !important;
+    height: 100% !important; max-height: 100% !important;
+    border-radius: 8px !important;
+    padding: 8px 10px !important;
+    animation: none !important;
+  }
+  body.strategist-active .strategist-dialogue-timeline {
+    flex: 1 1 0 !important;
+    min-height: 180px !important;
+  }
 }
 
+/* =========================================================
+   【スマホ通常対局レイアウト（max-width: 639px）】
+   ========================================================= */
 @media (max-width: 639px) {
   .desktop-tablet-only { display: none !important; }
   .mobile-only { display: flex !important; }
@@ -1202,6 +1439,135 @@ button:disabled,
 
   .warlord-quote-row { min-height: 26px !important; padding-top: 2px !important; padding-bottom: 1px !important; overflow: visible !important; }
   .warlord-quote { font-size: clamp(8.5px, 1.25dvh, 10px) !important; line-height: 1.35 !important; display: block !important; overflow: visible !important; }
+}
+
+/* =========================================================
+   【重要：スマホ軍議中根本レイアウト（max-width: 639px）】
+   将棋盤・駒台との被さりを100%根絶する縦順配置 ＆ チャットエリアの解放
+   ========================================================= */
+@media (max-width: 639px) {
+  html:has(body.strategist-active) {
+    overflow-y: auto !important;
+    height: auto !important;
+    min-height: 100% !important;
+  }
+
+  body.strategist-active {
+    overflow-y: auto !important;
+    height: auto !important;
+    min-height: 100% !important;
+    min-height: 100dvh !important;
+    justify-content: flex-start !important;
+    align-items: center !important;
+    padding: max(2px, env(safe-area-inset-top)) max(2px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom) + 8px) max(2px, env(safe-area-inset-left)) !important;
+  }
+
+  /* 軍議中の通常パネル・バーの整理（盤面と駒台のみを明瞭に維持） */
+  body.strategist-active #ai-panel,
+  body.strategist-active #player-panel,
+  body.strategist-active #order-message-banner,
+  body.strategist-active #bottom-command-bar,
+  body.strategist-active #replay-bar-slot-mobile {
+    display: none !important;
+  }
+
+  body.strategist-active .main-wrapper {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: auto !important;
+    overflow: visible !important;
+    gap: 2px !important;
+    width: 100% !important;
+  }
+
+  body.strategist-active .battle-theatre-layout {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: auto !important;
+    overflow: visible !important;
+    gap: 2px !important;
+    width: 100% !important;
+  }
+
+  /* ① 上陣駒台：最上段に配置 */
+  body.strategist-active .battle-section-top {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    margin: 1px 0 !important;
+  }
+  body.strategist-active #dock-enemy-wrapper {
+    height: clamp(34px, 4.6dvh, 40px) !important;
+    min-height: 34px !important;
+    margin: 0 !important;
+  }
+
+  /* ② 将棋盤：画面幅いっぱいに見やすく配置（駒台や軍議と一切被らない） */
+  body.strategist-active .battle-section-middle {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: auto !important;
+    margin: 1px 0 !important;
+  }
+  body.strategist-active .shogi-board-frame {
+    width: min(calc(100vw - 8px), 385px) !important;
+    height: min(calc(100vw - 8px), 385px) !important;
+    margin: 0 auto !important;
+  }
+
+  /* ③ 下陣駒台：将棋盤の直下に100%露出して配置 */
+  body.strategist-active .battle-section-bottom {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    margin: 1px 0 !important;
+  }
+  body.strategist-active .player-dock-row {
+    height: clamp(34px, 4.6dvh, 40px) !important;
+    min-height: 34px !important;
+    margin: 0 !important;
+    justify-content: flex-end !important;
+  }
+  body.strategist-active #dock-player-wrapper {
+    height: 100% !important;
+  }
+
+  /* ④ 軍議ゾーン：下陣駒台の「真下」から完全に独立して始まる物理フロー配置 */
+  body.strategist-active .strategist-modal-overlay {
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    max-width: min(99vw, 820px) !important;
+    height: auto !important;
+    flex: 0 0 auto !important;
+    min-height: auto !important;
+    margin-top: 4px !important;
+    padding: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    pointer-events: auto !important;
+    z-index: 100 !important;
+  }
+
+  body.strategist-active .strategist-modal-sheet {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 290px !important;
+    max-height: none !important;
+    border-radius: 6px !important;
+    padding: 6px 8px !important;
+    animation: none !important;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.95), 0 0 10px rgba(255, 215, 0, 0.4) !important;
+  }
+
+  /* チャット表示エリア：スマホでも広々と確保（縦スクロールで全対話が見渡せる） */
+  body.strategist-active .strategist-dialogue-timeline {
+    min-height: 135px !important;
+    max-height: 220px !important;
+    flex: 1 1 auto !important;
+  }
 }
 
 /* =========================================================
