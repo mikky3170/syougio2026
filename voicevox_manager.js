@@ -1,8 +1,8 @@
-// [稼働Ver 作業版 Rev.8] Gemini詰将棋解析共通API（gemini-3.5-flash-lite）新設・規定モデル厳格固定版
+// [稼働Ver 作業版 Rev.12] 軍議音声認識APIインターフェース整合・startSpeechRecognition/stopSpeechRecognition完全配備版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    VOICEVOX音声統括 ＆ Gemini兵法調律モジュール (voicevox_manager.js)
-   【厳選十傑話者 ＆ 先手後手個別朗読 ＆ 先行合成パイプライン ＆ Gemini疎通検証 ＆ 詰将棋AI解析API】
+   【厳選十傑話者 ＆ 先手後手個別朗読 ＆ 先行合成パイプライン ＆ Dual Hubスマホ音声認識 ＆ 軍師軍議API】
    ========================================================= */
 
 (function(global) {
@@ -67,7 +67,7 @@
   ];
 
   // =========================================================
-  // 2. 状態管理（3系統話者保持 ＆ 対局音連動）
+  // 2. 状態管理（3系統話者保持 ＆ 音声認識 ＆ 軍議状態）
   // =========================================================
 
   let isConnected = false;
@@ -111,6 +111,19 @@
   let currentAudio = null;
   let isPipelineReading = false;
   let pipelineAbortController = null;
+
+  // Dual Hub 音声認識状態管理（二重フラグ ＆ Promise同期待機アーキテクチャ）
+  let speechRecognizer = null;
+  let isRecordingVoice = false;
+  let isStoppingVoice = false;
+  let voiceStopResolver = null;
+  let voiceRecordedTranscript = '';
+  let voiceInterimTranscript = '';
+
+  // 外部通知用コールバック保持
+  let activeSpeechResultCallback = null;
+  let activeSpeechErrorCallback = null;
+  let activeSpeechEndCallback = null;
 
   // 話速・音高・抑揚の標準パラメータ
   const voiceParams = {
@@ -245,7 +258,7 @@
   }
 
   // =========================================================
-  // 4. 将棋・戦国用語調律 ＆ 公式棋譜正規構文パース（日本将棋連盟・公式記録係作法完全準拠）
+  // 4. 将棋・戦国用語調律 ＆ 公式棋譜正規構文パース
   // =========================================================
 
   function convertKifuToVoicevoxText(rawKifu) {
@@ -388,7 +401,7 @@
   }
 
   // =========================================================
-  // 5. Gemini API連携・戦国兵法調律 ＆ 疎通検証 ＆ 詰将棋AI解析
+  // 5. Gemini API連携・戦国兵法調律 ＆ 疎通検証 ＆ 軍師軍議API
   // =========================================================
 
   function getStoredGeminiApiKey() {
@@ -421,7 +434,7 @@
   }
 
   /**
-   * Gemini API 疎通テスト（極小トークン検証・モデル固定厳守）
+   * Gemini API 疎通テスト（極小トークン検証・規定モデル固定）
    * 第1優先: gemini-3.5-flash-lite, 第2優先: gemini-flash-lite-latest
    */
   async function testGeminiConnection(keyToTest = null) {
@@ -485,8 +498,8 @@
 以下の将棋・歴史テキストを、VOICEVOX音声合成エンジンが完璧なイントネーションと自然な息継ぎで朗読できるように調律してください。
 
 【厳格な変換規則】
-1. 難読漢字、歴史用語（例: 乾坤一擲、鶴翼の陣、天下布武、岐阜城など）、将棋用語（例: 「玉飛接近すべからず」→「ぎょくひせっきんすべからず」、「玉」単体は「ぎょく」）をすべて現代仮名遣いの【ひらがな】に開いてください。
-2. 音声合成が息継ぎ（ポーズ）を入れるべき自然な文節の区切りに、読点「、」を入れてください（入れすぎず自然な間）。
+1. 難読漢字、歴史用語、将棋用語をすべて現代仮名遣いの【ひらがな】に開いてください。
+2. 音声合成が息継ぎ（ポーズ）を入れるべき自然な文節の区切りに、読点「、」を入れてください。
 3. 余計な解説、挨拶、マークダウン記法は一切含めず、調律後の平仮名テキストのみを出力してください。
 
 対象テキスト:
@@ -518,33 +531,36 @@ ${srcText}`;
   }
 
   /**
-   * 【新設】：詰将棋 盤面AI解析・兵法解説生成 共通窓口（Gemini規定モデル厳格遵守）
-   * 第1優先: gemini-3.5-flash-lite, 第2優先: gemini-flash-lite-latest
+   * Dual Hub方式：AIによる音声入力フィラー除去 ＆ 自然な句読点付与
    */
-  async function askGeminiTsumeSolution(promptText) {
+  async function formatVoiceTextWithAI(rawText) {
+    if (!rawText || !rawText.trim()) return '';
+    const cleanRaw = rawText.trim();
+
     const apiKey = getStoredGeminiApiKey();
     if (!apiKey) {
-      return { success: false, error: 'NO_API_KEY', message: 'Gemini API Key が未設定にござる' };
+      // API未設定時はローカル正規表現フォールバック
+      return cleanRaw
+        .replace(/^(あのー|あの|えーっと|えっと|えー|そのー|その|まー|まあ)\s*/g, '')
+        .replace(/\s+(あのー|あの|えーっと|えっと|えー|そのー|その)\s+/g, ' ');
     }
 
+    const prompt = `以下の音声認識テキストから、「えー」「あのー」「えっと」などの不要なフィラーを取り除き、文意を損なわずに1文単位で自然な句読点（、。）を付与して整形してください。出力は整形後のテキストのみを返してください。\n\n音声テキスト:\n${cleanRaw}`;
+
     const models = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
-    let lastError = null;
 
     for (const model of models) {
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 9000);
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
 
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
         const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: promptText }] }],
-            generationConfig: {
-              temperature: 0.1,
-              maxOutputTokens: 1200
-            }
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.1, maxOutputTokens: 200 }
           }),
           signal: controller.signal
         });
@@ -552,22 +568,140 @@ ${srcText}`;
 
         if (res.ok) {
           const data = await res.json();
-          const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-          if (rawText) {
-            return { success: true, text: rawText, modelUsed: model };
-          }
-        } else {
-          lastError = new Error(`HTTP ${res.status}`);
+          const formatted = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+          if (formatted) return formatted;
         }
-      } catch (err) {
-        lastError = err;
-      }
+      } catch (e) {}
+    }
+
+    return cleanRaw;
+  }
+
+  /**
+   * 軍師深掘り兵法解説API（Gemini規定モデル固定）
+   * 思考エンジンが弾き出したPV（読み筋）や狙いを元に、戦国軍師口調で深掘り理由を生成
+   */
+  async function askStrategistTacticsAdvice(ctx) {
+    const apiKey = getStoredGeminiApiKey();
+    if (!apiKey) {
+      return {
+        success: false,
+        text: `「大名様、此度は【${ctx.moveTxt}】が急所にござる。敵陣の隙を突き、盤上の主導権を握る一手。次に攻め手を繋ぐ足掛かりとして最適に候！」`
+      };
+    }
+
+    const prompt = `あなたは安土桃山時代の戦国武将【${ctx.strategistName}】です。主君（プレイヤー）に仕える専属名軍師として振る舞ってください。
+
+【戦況と探索AIの計算事実】
+・対戦相手: ${ctx.enemyName} (Lv.${ctx.level})
+・現在の形勢: ${ctx.situationDesc} (兵力差: ${ctx.troopsDiff})
+・探索AI推奨の最善手: 【${ctx.moveTxt}】 (${ctx.tacticTitle})
+・手の属性: ${ctx.moveDetails}
+・先読み・狙い筋: ${ctx.pvDesc || '盤上の要衝を制し、次手以降の攻防の厚みを築く構え'}
+
+【軍師への下問】
+主君（プレイヤー）に、なぜこの手を指すべきなのか、一見疑問に思える点（駒を捨てる意味や守りの意図）も含め、その本質的な狙いと次の構想を熱く説いてください。
+
+【制約事項】
+1. 挨拶や前置きは省き、軍師としての風格あるセリフ（「〜にござる」「〜されよ」「我が大名様」等）で2〜3文程度（120〜180文字以内）で簡潔・明快に語ること。
+2. 将棋の専門用語を分かりやすく比喩を交えて説くこと。
+3. 出力にはマークダウン記号（*や#）を入れず、そのまま音声朗読できる流麗な日本語にすること。`;
+
+    const models = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
+
+    for (const model of models) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 7000);
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.3, maxOutputTokens: 250 }
+          }),
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          const data = await res.json();
+          const reply = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+          if (reply) return { success: true, text: reply };
+        }
+      } catch (e) {}
     }
 
     return {
       success: false,
-      error: 'API_CALL_FAILED',
-      message: lastError ? lastError.message : 'Gemini交信不成立'
+      text: `「大名様、此度は【${ctx.moveTxt}】が急所にござる。敵陣の隙を突き、盤上の主導権を握る一手。次に攻め手を繋ぐ足掛かりとして最適に候！」`
+    };
+  }
+
+  /**
+   * 軍師との双方向軍議（追加質問回答）API（Gemini規定モデル固定）
+   */
+  async function askStrategistFollowUpQuestion(ctx, userQuery, dialogueHistory = []) {
+    const apiKey = getStoredGeminiApiKey();
+    if (!apiKey) {
+      return {
+        success: false,
+        text: `「大名様のご下問、もっともにござる！ されど我が軍の布陣は盤石。もし相手がそのように動けば、間髪容れず反撃の好機が巡り申す！」`
+      };
+    }
+
+    const historyPrompt = dialogueHistory.map(h => `${h.role === 'user' ? '主君' : ctx.strategistName}: ${h.text}`).join('\n');
+
+    const prompt = `あなたは安土桃山時代の戦国武将【${ctx.strategistName}】です。主君（プレイヤー）と陣中で軍議を開いております。
+
+【現在の局面】
+・対戦相手: ${ctx.enemyName}
+・直前の推奨手: 【${ctx.moveTxt}】
+・形勢: ${ctx.situationDesc}
+
+【これまでの軍議の流れ】
+${historyPrompt}
+
+【主君からの新たな下問（質問）】
+「${userQuery}」
+
+【軍師の返答の掟】
+1. 主君の懸念（「相手がこう来たら？」「駒を損しないか？」等）に真摯に答え、将棋の論理に基づいて安心させよ。
+2. 軍師としての風格（「〜にござる」「案ずることはござらぬ」「その時は〜」等）で、2〜3文程度（120〜160文字以内）で端的に応えよ。
+3. 余計な前置きやマークダウン記法（*など）は一切入れず、そのまま音声合成できる綺麗なテキストのみを出力せよ。`;
+
+    const models = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
+
+    for (const model of models) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 7000);
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.35, maxOutputTokens: 250 }
+          }),
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          const data = await res.json();
+          const reply = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+          if (reply) return { success: true, text: reply };
+        }
+      } catch (e) {}
+    }
+
+    return {
+      success: false,
+      text: `「大名様のご下問、もっともにござる！ されど我が軍の布陣は盤石。もし相手がそのように動けば、間髪容れず反撃の好機が巡り申す！」`
     };
   }
 
@@ -726,10 +860,13 @@ ${srcText}`;
       currentAudio.currentTime = 0;
       currentAudio = null;
     }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
   }
 
   // =========================================================
-  // 8. 棋譜読み上げ発声（先手/後手 自動分岐 ＆ 完了Promise返却：案C同期）
+  // 8. 棋譜読み上げ発声
   // =========================================================
 
   function speakKifuMoveVoicevox(rawKifuText) {
@@ -758,7 +895,239 @@ ${srcText}`;
   }
 
   // =========================================================
-  // 9. 話者設定UI連携（指南役 / 先手 / 後手）
+  // 9. Dual Hub 方式 Web Speech API 音声認識エンジン（4大設計パターン）
+  // =========================================================
+
+  function isSpeechRecognitionSupported() {
+    if (typeof window === 'undefined') return false;
+    return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  }
+
+  /**
+   * Dual Hub 音声入力開始セッション
+   */
+  function startSpeechRecognitionSession(onInterimUpdate, onErrorCallback) {
+    if (!isSpeechRecognitionSupported()) {
+      if (typeof onErrorCallback === 'function') onErrorCallback('NOT_SUPPORTED');
+      return false;
+    }
+
+    // 既に録音中なら重複起動防止
+    if (isRecordingVoice) return true;
+
+    stopAllAudio(); // 録音開始時は必ず音声を完全消音（マイク衝突を根絶）
+
+    try {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      speechRecognizer = new SpeechRecognition();
+
+      // 【ポイント3】continuous=true, interimResults=true によるリアルタイム合算
+      speechRecognizer.continuous = true;
+      speechRecognizer.interimResults = true;
+      speechRecognizer.lang = 'ja-JP';
+      speechRecognizer.maxAlternatives = 1;
+
+      // セッション状態初期化
+      isRecordingVoice = true;
+      isStoppingVoice = false;
+      voiceStopResolver = null;
+      voiceRecordedTranscript = '';
+      voiceInterimTranscript = '';
+
+      speechRecognizer.onresult = (event) => {
+        let interim = '';
+        let finals = '';
+        for (let i = 0; i < event.results.length; ++i) {
+          if (event.results[i].isFinal) {
+            finals += event.results[i][0].transcript;
+          } else {
+            interim += event.results[i][0].transcript;
+          }
+        }
+        voiceRecordedTranscript = finals;
+        voiceInterimTranscript = interim;
+
+        // 確定分＋暫定分をリアルタイムにUIへ通知
+        const combined = (finals + (interim ? ' ' + interim : '')).trim();
+        if (typeof onInterimUpdate === 'function') {
+          onInterimUpdate(combined);
+        }
+      };
+
+      speechRecognizer.onerror = (event) => {
+        // no-speech等で切れても、録音中であれば自動再接続ループに任せる
+        if (event.error === 'no-speech' && isRecordingVoice && !isStoppingVoice) {
+          return;
+        }
+        if (typeof onErrorCallback === 'function' && !isStoppingVoice) {
+          onErrorCallback(event.error);
+        }
+      };
+
+      // 【ポイント1】勝手な切断を防ぐ「onend 自動再接続ループ」
+      speechRecognizer.onend = () => {
+        if (voiceStopResolver) {
+          voiceStopResolver();
+          voiceStopResolver = null;
+        } else if (isRecordingVoice && !isStoppingVoice) {
+          try {
+            speechRecognizer.start();
+          } catch (e) {
+            // 再起動待機
+          }
+        }
+      };
+
+      speechRecognizer.start();
+      return true;
+    } catch (err) {
+      isRecordingVoice = false;
+      isStoppingVoice = false;
+      speechRecognizer = null;
+      if (typeof onErrorCallback === 'function') onErrorCallback('START_FAILED');
+      return false;
+    }
+  }
+
+  /**
+   * Dual Hub 音声入力停止 ＆ 【ポイント2】Promise同期フラッシュ待機
+   */
+  async function stopSpeechRecognitionSession() {
+    if (!isRecordingVoice || isStoppingVoice) {
+      return (voiceRecordedTranscript + (voiceInterimTranscript ? ' ' + voiceInterimTranscript : '')).trim();
+    }
+
+    // 【ポイント4】二重フラグ管理：意図した停止フラグを立てて再接続を抑止
+    isStoppingVoice = true;
+
+    // 【最重要ポイント2】ブラウザが最後の発話を確定させてonendが発火するまで待機
+    await new Promise((resolve) => {
+      voiceStopResolver = resolve;
+      try {
+        if (speechRecognizer) speechRecognizer.stop();
+        else resolve();
+      } catch (e) {
+        resolve();
+      }
+      // タイムアウト保険（1.5秒待っても来なければ強制回収）
+      setTimeout(resolve, 1500);
+    });
+
+    isRecordingVoice = false;
+    isStoppingVoice = false;
+    voiceStopResolver = null;
+    speechRecognizer = null;
+
+    // 確定分＋暫定分を結合（語尾まで100%回収）
+    const rawText = (voiceRecordedTranscript + (voiceInterimTranscript ? ' ' + voiceInterimTranscript : '')).trim();
+
+    // AIによるフィラー除去 ＆ 句読点整形を実行
+    if (rawText) {
+      return await formatVoiceTextWithAI(rawText);
+    }
+    return '';
+  }
+
+  /**
+   * 陣中軍議（shogi_battle.js）連携用 アダプター関数群
+   * startSpeechRecognition(onResultCallback, onErrorCallback, onEndCallback)
+   */
+  function startSpeechRecognition(onResult, onError, onEnd) {
+    activeSpeechResultCallback = onResult;
+    activeSpeechErrorCallback = onError;
+    activeSpeechEndCallback = onEnd;
+
+    return startSpeechRecognitionSession(
+      (text) => {
+        if (typeof activeSpeechResultCallback === 'function') {
+          // 逐次認識中コールバック（第二引数 isFinal は通常認識中として false）
+          activeSpeechResultCallback(text, false);
+        }
+      },
+      (err) => {
+        if (typeof activeSpeechErrorCallback === 'function') {
+          activeSpeechErrorCallback(err);
+        }
+      }
+    );
+  }
+
+  async function stopSpeechRecognition() {
+    const finalText = await stopSpeechRecognitionSession();
+    if (typeof activeSpeechResultCallback === 'function' && finalText) {
+      // 最終確定テキストを通知（isFinal = true）
+      activeSpeechResultCallback(finalText, true);
+    }
+    if (typeof activeSpeechEndCallback === 'function') {
+      activeSpeechEndCallback();
+    }
+    activeSpeechResultCallback = null;
+    activeSpeechErrorCallback = null;
+    activeSpeechEndCallback = null;
+    return finalText;
+  }
+
+  function isSpeechRecognitionActive() {
+    return isRecordingVoice;
+  }
+
+  function forceAbortSpeechRecognition() {
+    isRecordingVoice = false;
+    isStoppingVoice = false;
+    if (voiceStopResolver) {
+      voiceStopResolver();
+      voiceStopResolver = null;
+    }
+    if (speechRecognizer) {
+      try { speechRecognizer.abort(); } catch (e) {}
+      speechRecognizer = null;
+    }
+    activeSpeechResultCallback = null;
+    activeSpeechErrorCallback = null;
+    activeSpeechEndCallback = null;
+  }
+
+  // =========================================================
+  // 10. 軍師音声朗読エンジン（VOICEVOX 優先 / Web Speech フォールバック）
+  // =========================================================
+
+  function speakStrategistSpeech(text, onComplete = null) {
+    if (!text || !text.trim()) return Promise.resolve();
+    stopAllAudio();
+
+    if (isConnected) {
+      const strategistSpeakerId = 13; // 青山龍星 (老軍師)
+      return requestVoicevoxSpeech(text, strategistSpeakerId).then(() => {
+        if (typeof onComplete === 'function') onComplete();
+      });
+    }
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      return new Promise((resolve) => {
+        const uttr = new SpeechSynthesisUtterance(text);
+        uttr.lang = 'ja-JP';
+        uttr.rate = 1.05;
+        uttr.pitch = 0.95;
+
+        uttr.onend = () => {
+          if (typeof onComplete === 'function') onComplete();
+          resolve();
+        };
+        uttr.onerror = () => {
+          if (typeof onComplete === 'function') onComplete();
+          resolve();
+        };
+
+        window.speechSynthesis.speak(uttr);
+      });
+    }
+
+    if (typeof onComplete === 'function') onComplete();
+    return Promise.resolve();
+  }
+
+  // =========================================================
+  // 11. 話者設定UI連携（指南役 / 先手 / 後手）
   // =========================================================
 
   function getSpeakerRoles() {
@@ -849,7 +1218,7 @@ ${srcText}`;
   }
 
   // =========================================================
-  // 10. 公開インターフェース
+  // 12. 公開インターフェース
   // =========================================================
 
   const VOICEVOX_ENGINE = {
@@ -866,7 +1235,9 @@ ${srcText}`;
     testGeminiConnection,
     updateGeminiStatusUI,
     tuneReadingTextWithGemini,
-    askGeminiTsumeSolution,
+    formatVoiceTextWithAI,
+    askStrategistTacticsAdvice,
+    askStrategistFollowUpQuestion,
     convertKifuToVoicevoxText,
     convertTextWithLocalDictionary,
     requestVoicevoxSpeech,
@@ -874,6 +1245,14 @@ ${srcText}`;
     stopPipelineReading,
     stopAllAudio,
     speakKifuMoveVoicevox,
+    isSpeechRecognitionSupported,
+    startSpeechRecognitionSession,
+    stopSpeechRecognitionSession,
+    startSpeechRecognition,
+    stopSpeechRecognition,
+    isSpeechRecognitionActive,
+    forceAbortSpeechRecognition,
+    speakStrategistSpeech,
     getSpeakerRoles,
     getSpeakerById,
     getGuideSpeakerGender,
