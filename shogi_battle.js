@@ -1,8 +1,9 @@
-// [稼働Ver 作業版 Rev.2] 盤面可視化フロート成り高札・道場排他ガード・イベント完全整合版
+
+// [稼働Ver 作業版 Rev.5] 軍議自動朗読全廃・ボタン操作トグル式（🔊朗読⇔⏹停止）＆マイク音響干渉ゼロ完全版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    合戦対局・進行統括スクリプト (shogi_battle.js)
-   【将棋コアルール ＆ 手番・思考タイマー ＆ 天下統一 ＆ 御前試合 ＆ AI思考Worker連携】
+   【将棋コアルール ＆ 手番タイマー ＆ 天下統一 ＆ 御前試合 ＆ 陣中軍議・音声認識連携】
    ========================================================= */
 
 /* =========================================================
@@ -69,6 +70,11 @@ let lastSettledMoveInfo = {
 let settledWinnerOwner = null;
 let currentKifuVoicePromise = Promise.resolve();
 let aiHardTimeoutTimer = null;
+
+/* 陣中軍議・対話状態管理 */
+let strategistDialogueHistory = [];
+let isStrategistSpeakingActive = false;
+let currentStrategistSpeechText = '';
 
 /* 思考エンジン Worker インスタンス */
 let aiWorker = null;
@@ -471,7 +477,7 @@ function calculateTroopsPercentages(bd, hd, stepNum = 0) {
    【千日手 ＆ 連続王手の反則判定エンジン】
    ========================================================= */
 function checkSennichite(targetNextTurn = turn) {
-  if (historyStates.length < 4 || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return false;
+  if (historyStates.length < 4 || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive) || (typeof isStoryActive !== 'undefined' && isStoryActive)) return false;
 
   const currentSnap = historyStates[historyStates.length - 1];
   const curHash = currentSnap.hash;
@@ -499,6 +505,7 @@ function checkSennichite(targetNextTurn = turn) {
     if (typeof clearAutoSaveState === 'function') clearAutoSaveState();
     clearBoardSelection();
     clearTacticsHint();
+    closeStrategistModal();
     if (typeof playCheckSound === 'function') playCheckSound();
     if (typeof stopAutoReplay === 'function') stopAutoReplay();
     stopTurnTimer();
@@ -599,7 +606,7 @@ function startTurnTimer(side, warlordName) {
 }
 
 function updateThinkingTimerDisplay() {
-  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
+  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive) || (typeof isStoryActive !== 'undefined' && isStoryActive)) return;
   const elapsedSec = Math.max(0.1, (Date.now() - turnStartTime) / 1000).toFixed(1);
   const currentStep = getMoveCount() + 1;
   const isPlayer = (currentThinkingSide === 'PLAYER');
@@ -762,7 +769,7 @@ function clearAiHardTimeout() {
 }
 
 function resumeTurnTimer() {
-  if (!isGameOver && (typeof isReviewingPast === 'function' && !isReviewingPast()) && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive) && turn) {
+  if (!isGameOver && (typeof isReviewingPast === 'function' && !isReviewingPast()) && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive) && (typeof isStoryActive === 'undefined' || !isStoryActive) && turn) {
     if (isExhibitionActive) {
       if (isAiThinking) {
         const isSenteTurn = (turn === 'PLAYER');
@@ -795,8 +802,8 @@ function recordTurnTime(side, customElapsedMs = null) {
    【最下部コマンドバー・UIステータス制御】
    ========================================================= */
 function updateButtonStates() {
-  const isPlayingBattle = !isGameOver && (typeof isReviewingPast === 'function' ? !isReviewingPast() : true) && !isExhibitionActive && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive);
-  const isStandby = isGameOver && (typeof isReviewingPast === 'function' ? !isReviewingPast() : true) && !isExhibitionActive && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive);
+  const isPlayingBattle = !isGameOver && (typeof isReviewingPast === 'function' ? !isReviewingPast() : true) && !isExhibitionActive && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive) && (typeof isStoryActive === 'undefined' || !isStoryActive);
+  const isStandby = isGameOver && (typeof isReviewingPast === 'function' ? !isReviewingPast() : true) && !isExhibitionActive && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive) && (typeof isStoryActive === 'undefined' || !isStoryActive);
 
   const grpStandby = document.getElementById('cmd-group-standby');
   const grpPlaying = document.getElementById('cmd-group-playing');
@@ -1176,6 +1183,7 @@ function openFurigomaModal() {
   playUiClickSound();
   clearBoardSelection();
   clearTacticsHint();
+  closeStrategistModal();
 
   const modal = document.getElementById('furigoma-modal');
   const row = document.getElementById('furigoma-pieces-row');
@@ -1274,10 +1282,11 @@ function startBattleAfterFurigoma(firstTurn) {
    【プレイヤー着手 ＆ 駒操作イベント処理】
    ========================================================= */
 function onCellClick(r, c) {
-  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking || pendingMove || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
+  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking || pendingMove || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive) || (typeof isStoryActive !== 'undefined' && isStoryActive)) return;
   if (turn !== 'PLAYER') return;
 
   clearTacticsHint();
+  closeStrategistModal();
 
   if (selectedPos) {
     const targetMove = currentValidMoves.find(m => m.r === r && m.c === c);
@@ -1303,10 +1312,11 @@ function onCellClick(r, c) {
 }
 
 function onHandPieceClick(owner, code) {
-  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking || pendingMove || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
+  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking || pendingMove || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive) || (typeof isStoryActive !== 'undefined' && isStoryActive)) return;
   if (turn !== owner || owner !== 'PLAYER') return;
 
   clearTacticsHint();
+  closeStrategistModal();
   playUiClickSound();
 
   if (selectedPos && selectedPos.type === 'hand' && selectedPos.code === code) {
@@ -1386,6 +1396,7 @@ document.addEventListener('DOMContentLoaded', () => {
 function applyMove(moveObj, moveMetrics = {}) {
   clearBoardSelection();
   clearAiHardTimeout();
+  closeStrategistModal();
 
   const spentSec = recordTurnTime(moveObj.owner, moveMetrics.timeSpentMs);
 
@@ -1486,6 +1497,7 @@ function handleCheckmate(winnerOwner) {
   if (typeof clearAutoSaveState === 'function') clearAutoSaveState();
   clearBoardSelection();
   clearTacticsHint();
+  closeStrategistModal();
   stopTurnTimer();
   clearAiHardTimeout();
   if (typeof stopAutoReplay === 'function') stopAutoReplay();
@@ -1554,13 +1566,14 @@ function handleCheckmate(winnerOwner) {
 }
 
 function undoMove() {
-  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isHintThinking || turn !== 'PLAYER' || getMoveCount() === 0 || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
+  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isHintThinking || turn !== 'PLAYER' || getMoveCount() === 0 || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive) || (typeof isStoryActive !== 'undefined' && isStoryActive)) return;
   playUiClickSound();
 
   stopTurnTimer();
   clearAiHardTimeout();
   clearBoardSelection();
   clearTacticsHint();
+  closeStrategistModal();
 
   const stepsToUndo = (historyStates.length > 2) ? 2 : 1;
   for (let i = 0; i < stepsToUndo; i++) {
@@ -1613,13 +1626,14 @@ function undoMove() {
 }
 
 function surrenderGame() {
-  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isHintThinking || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
+  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isHintThinking || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive) || (typeof isStoryActive !== 'undefined' && isStoryActive)) return;
   playUiClickSound();
 
   isGameOver = true;
   if (typeof clearAutoSaveState === 'function') clearAutoSaveState();
   clearBoardSelection();
   clearTacticsHint();
+  closeStrategistModal();
   stopTurnTimer();
   clearAiHardTimeout();
   stopExhibitionTimer();
@@ -1684,6 +1698,7 @@ function openConquestMapModal() {
   playUiClickSound();
   if (typeof stopAutoReplay === 'function') stopAutoReplay();
   clearBoardSelection();
+  closeStrategistModal();
   updateConquestMapUI();
   updateButtonStates();
   document.getElementById('conquest-modal').style.display = 'flex';
@@ -1831,6 +1846,7 @@ function openPlayerWarlordModal() {
   playUiClickSound();
   if (typeof stopAutoReplay === 'function') stopAutoReplay();
   clearBoardSelection();
+  closeStrategistModal();
   const l = document.getElementById('player-warlord-list');
   if (!l) return;
   l.innerHTML = '';
@@ -1904,7 +1920,7 @@ function updateRivalryButton() {
   if (!btn) return;
   const rivalKey = `${currentMyWarlordId}_${currentAiLevel}`;
   const isPastReplay = (typeof isPastReplayActive !== 'undefined') ? isPastReplayActive : false;
-  btn.style.display = (RIVALRIES[rivalKey] && !isPastReplay && !isExhibitionActive && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive)) ? 'inline-block' : 'none';
+  btn.style.display = (RIVALRIES[rivalKey] && !isPastReplay && !isExhibitionActive && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive) && (typeof isStoryActive === 'undefined' || !isStoryActive)) ? 'inline-block' : 'none';
 }
 
 /* =========================================================
@@ -1939,7 +1955,7 @@ function initExternalAiWorker() {
 initExternalAiWorker();
 
 function scheduleAiMove() {
-  if (isGameOver || turn !== 'AI' || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
+  if (isGameOver || turn !== 'AI' || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive) || (typeof isStoryActive !== 'undefined' && isStoryActive)) return;
   isAiThinking = true;
   updateButtonStates();
 
@@ -1976,7 +1992,7 @@ function onWorkerMessage(e) {
   const data = e.data;
   if (data.type === 'done') {
     clearAiHardTimeout();
-    if (isGameOver || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) { isAiThinking = false; return; }
+    if (isGameOver || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive) || (typeof isStoryActive !== 'undefined' && isStoryActive)) { isAiThinking = false; return; }
 
     const now = Date.now();
     const elapsed = now - turnStartTime;
@@ -2049,10 +2065,10 @@ function handleExternalWorkerMessage(e) {
 }
 
 /* =========================================================
-   【軍師進言（AIヒント） ＆ 候補手切り替え】
+   【軍師進言（AIヒント） ＆ 陣中軍議シート ＆ 音声認識軍議】
    ========================================================= */
 function showMasterHint() {
-  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isHintThinking || turn !== 'PLAYER' || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive)) return;
+  if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isHintThinking || turn !== 'PLAYER' || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive) || (typeof isStoryActive !== 'undefined' && isStoryActive)) return;
   if (typeof initAudio === 'function') initAudio();
   playUiClickSound();
   clearBoardSelection();
@@ -2105,6 +2121,9 @@ function handleMasterHintDone(data) {
   tacticsCandidates = data.allScoredMoves.slice(0, 3);
   currentTacticIndex = 0;
   displayTacticsHint(0);
+
+  // 盤面完全可視化・陣中軍議シートを展開
+  openStrategistModalWithTactic(0);
 }
 
 function displayTacticsHint(idx) {
@@ -2140,6 +2159,287 @@ function cycleNextTacticsHint() {
   if (tacticsCandidates.length <= 1) return;
   currentTacticIndex = (currentTacticIndex + 1) % tacticsCandidates.length;
   displayTacticsHint(currentTacticIndex);
+  openStrategistModalWithTactic(currentTacticIndex);
+}
+
+/**
+ * 盤面完全可視化・陣中軍議シートの展開 ＆ Gemini深掘り解説生成
+ * （※自動朗読は行わず、ユーザーが「🔊 朗読」を押した時のみ再生する仕様）
+ */
+async function openStrategistModalWithTactic(idx) {
+  const candidate = tacticsCandidates[idx];
+  if (!candidate) return;
+  const m = candidate.move;
+  const p = PLAYER_WARLORDS[currentMyWarlordId];
+  const w = WARLORDS_DATA[currentAiLevel];
+
+  const tacticTitles = ['【王道の進軍】', '【強襲の急所】', '【堅陣の受け】'];
+  const tacticTitle = tacticTitles[idx] || '【進言の一手】';
+  const officialTxt = (typeof formatOfficialKifuMove === 'function') ? formatOfficialKifuMove(m, getMoveCount()) : '';
+
+  const modal = document.getElementById('strategist-modal');
+  const avatarBox = document.getElementById('strategist-sheet-avatar');
+  const titleEl = document.getElementById('strategist-sheet-title');
+  const subEl = document.getElementById('strategist-sheet-sub');
+  const tacticBadge = document.getElementById('strategist-tactic-badge');
+  const moveHighlight = document.getElementById('strategist-move-highlight');
+  const reasonText = document.getElementById('strategist-reason-text');
+  const dialogueTimeline = document.getElementById('strategist-dialogue-timeline');
+  const bubbleSpeaker = document.getElementById('bubble-speaker-name');
+  const speechBtn = document.getElementById('btn-strategist-speech');
+
+  if (!modal) return;
+
+  // 以前の音声再生を即座に安全停止
+  if (typeof VOICEVOX_ENGINE !== 'undefined') {
+    VOICEVOX_ENGINE.stopAllAudio();
+  }
+  isStrategistSpeakingActive = false;
+  if (speechBtn) speechBtn.innerHTML = '🔊 朗読';
+
+  if (avatarBox) avatarBox.innerHTML = getStrategistFaceHtml(p.strategistImgId);
+  if (titleEl) titleEl.textContent = `🏯 陣中軍議（軍師：${p.strategistShort}）`;
+  if (subEl) subEl.textContent = `${p.name}公の懐刀・深慮なる采配`;
+  if (tacticBadge) tacticBadge.textContent = tacticTitle;
+  if (moveHighlight) moveHighlight.textContent = `👉 ${officialTxt}`;
+  if (bubbleSpeaker) bubbleSpeaker.textContent = p.strategistShort;
+
+  if (reasonText) reasonText.innerHTML = `「大名様、盤上を精査し、妙手の狙いを策定中でござる…」`;
+
+  // 軍議タイムラインの初期化
+  strategistDialogueHistory = [];
+  if (dialogueTimeline) {
+    dialogueTimeline.innerHTML = `
+      <div class="strategist-msg-bubble bubble-strategist">
+        <span class="bubble-speaker-tag">${p.strategistShort}</span>
+        <div class="bubble-txt">
+          「我が大名様、此度は【${officialTxt}】が急所にござる。音声（マイク）にて下問くだされば、その先の狙いや変化も余さずお答え申す！」
+        </div>
+      </div>
+    `;
+  }
+
+  // 軍議中フラグ付与＆垂直吸着レイアウトの同期
+  document.body.classList.add('strategist-active');
+  modal.style.display = 'flex';
+  if (typeof syncBoardPieceScale === 'function') syncBoardPieceScale();
+
+  // Gemini深掘り解説のリクエスト
+  const currentSnap = historyStates[historyStates.length - 1];
+  const pPct = currentSnap ? currentSnap.pPct : 50;
+  const aiPct = currentSnap ? currentSnap.aiPct : 50;
+  const sitDesc = (pPct - aiPct >= 12) ? '自軍優勢' : ((pPct - aiPct <= -12) ? '敵軍優勢' : '互角の白兵戦');
+  const troopsDiff = `${getPlayerMaxTroops()} 対 ${getAiMaxTroops()}`;
+
+  let moveDesc = '盤上への前進';
+  if (m.promote) moveDesc = '敵陣突破・成駒覚醒';
+  else if (m.isCap) moveDesc = '敵駒の捕獲・戦力削ぎ落とし';
+  else if (m.type === 'drop') moveDesc = '手駒の急所打ち込み';
+
+  const contextData = {
+    strategistName: p.strategistShort,
+    enemyName: w.name,
+    level: currentAiLevel,
+    situationDesc: sitDesc,
+    troopsDiff: troopsDiff,
+    moveTxt: officialTxt,
+    tacticTitle: tacticTitle,
+    moveDetails: moveDesc,
+    pvDesc: `候補手深さ${candidate.depth || 1} 評価値${candidate.score || 0}`
+  };
+
+  const adviceRes = await VOICEVOX_ENGINE.askStrategistTacticsAdvice(contextData);
+  const adviceText = adviceRes.text || `「【${officialTxt}】を指し、前線を制圧されよ！」`;
+
+  currentStrategistSpeechText = adviceText;
+  if (reasonText) reasonText.textContent = adviceText;
+
+  // ※自動朗読は行わず、待機状態とする（ボタンは「🔊 朗読」のまま）
+  if (speechBtn) speechBtn.innerHTML = '🔊 朗読';
+}
+
+function closeStrategistModal() {
+  const modal = document.getElementById('strategist-modal');
+  if (modal) modal.style.display = 'none';
+
+  document.body.classList.remove('strategist-active');
+  if (typeof syncBoardPieceScale === 'function') syncBoardPieceScale();
+
+  if (typeof VOICEVOX_ENGINE !== 'undefined') {
+    VOICEVOX_ENGINE.stopSpeechRecognition();
+    VOICEVOX_ENGINE.stopAllAudio();
+  }
+  isStrategistSpeakingActive = false;
+  const micBtn = document.getElementById('btn-strategist-mic');
+  if (micBtn) micBtn.classList.remove('is-recording');
+
+  const speechBtn = document.getElementById('btn-strategist-speech');
+  if (speechBtn) speechBtn.innerHTML = '🔊 朗読';
+}
+
+/**
+ * 朗読トグル（［🔊 朗読］⇔［⏹ 停止］）
+ */
+function toggleStrategistSpeech() {
+  const speechBtn = document.getElementById('btn-strategist-speech');
+  if (isStrategistSpeakingActive) {
+    if (typeof VOICEVOX_ENGINE !== 'undefined') VOICEVOX_ENGINE.stopAllAudio();
+    isStrategistSpeakingActive = false;
+    if (speechBtn) speechBtn.innerHTML = '🔊 朗読';
+  } else {
+    if (!currentStrategistSpeechText) return;
+    if (speechBtn) speechBtn.innerHTML = '⏹ 停止';
+    isStrategistSpeakingActive = true;
+    VOICEVOX_ENGINE.speakStrategistSpeech(currentStrategistSpeechText, () => {
+      isStrategistSpeakingActive = false;
+      if (speechBtn) speechBtn.innerHTML = '🔊 朗読';
+    });
+  }
+}
+
+/**
+ * 音声認識（マイク入力）トグル
+ * （※マイク起動時はクリック音SEを鳴らさず音響衝突を完全に防止）
+ */
+function toggleStrategistVoiceRecognition() {
+  const micBtn = document.getElementById('btn-strategist-mic');
+  const micLabel = document.getElementById('strategist-mic-label');
+  const queryInput = document.getElementById('strategist-query-input');
+  const speechBtn = document.getElementById('btn-strategist-speech');
+
+  // 再生中の音声があれば即座に停止
+  if (typeof VOICEVOX_ENGINE !== 'undefined') {
+    VOICEVOX_ENGINE.stopAllAudio();
+  }
+  isStrategistSpeakingActive = false;
+  if (speechBtn) speechBtn.innerHTML = '🔊 朗読';
+
+  if (VOICEVOX_ENGINE.isSpeechRecognitionActive()) {
+    VOICEVOX_ENGINE.stopSpeechRecognition();
+    if (micBtn) micBtn.classList.remove('is-recording');
+    if (micLabel) micLabel.textContent = '声で問う';
+    return;
+  }
+
+  if (micBtn) micBtn.classList.add('is-recording');
+  if (micLabel) micLabel.textContent = '拝聴中…';
+
+  VOICEVOX_ENGINE.startSpeechRecognition(
+    // 逐次＆確定結果コールバック
+    (transcript, isFinal) => {
+      if (queryInput) {
+        queryInput.value = transcript;
+        if (isFinal) {
+          queryInput.focus();
+        }
+      }
+    },
+    // エラーコールバック
+    (err) => {
+      if (micBtn) micBtn.classList.remove('is-recording');
+      if (micLabel) micLabel.textContent = '声で問う';
+      if (err === 'NOT_SUPPORTED') {
+        triggerCutin('お使いの環境は音声入力未対応にござる。手動入力を活用されよ。', true);
+      } else {
+        triggerCutin('陣中の声が聞き取れず候。もう一度お話しくだされ。', false);
+      }
+    },
+    // 終了コールバック
+    () => {
+      if (micBtn) micBtn.classList.remove('is-recording');
+      if (micLabel) micLabel.textContent = '声で問う';
+      if (queryInput && queryInput.value.trim()) {
+        queryInput.focus();
+      }
+    }
+  );
+}
+
+function handleStrategistInputKey(event) {
+  if (event.key === 'Enter') {
+    submitStrategistUserQuery();
+  }
+}
+
+/**
+ * ユーザーからの下問（質問）送信と軍師の返答
+ * （※自動朗読は行わず、ユーザーが「🔊 朗読」を押した時のみ再生する仕様）
+ */
+async function submitStrategistUserQuery() {
+  const queryInput = document.getElementById('strategist-query-input');
+  if (!queryInput) return;
+  const userText = queryInput.value.trim();
+  if (!userText) return;
+
+  queryInput.value = '';
+  playUiClickSound();
+
+  const dialogueTimeline = document.getElementById('dialogueTimeline' in window ? 'dialogueTimeline' : 'strategist-dialogue-timeline');
+  const p = PLAYER_WARLORDS[currentMyWarlordId];
+  const w = WARLORDS_DATA[currentAiLevel];
+  const speechBtn = document.getElementById('btn-strategist-speech');
+
+  // 以前の音声再生を即座に安全停止
+  if (typeof VOICEVOX_ENGINE !== 'undefined') {
+    VOICEVOX_ENGINE.stopAllAudio();
+  }
+  isStrategistSpeakingActive = false;
+  if (speechBtn) speechBtn.innerHTML = '🔊 朗読';
+
+  // 1. ユーザーの質問吹き出し追加
+  if (dialogueTimeline) {
+    const userBubble = document.createElement('div');
+    userBubble.className = 'strategist-msg-bubble bubble-user';
+    userBubble.innerHTML = `
+      <span class="bubble-speaker-tag">あなた</span>
+      <div class="bubble-txt">${userText}</div>
+    `;
+    dialogueTimeline.appendChild(userBubble);
+    dialogueTimeline.scrollTop = dialogueTimeline.scrollHeight;
+  }
+
+  // 2. 軍師の思案中吹き出し追加
+  let strategistBubble = null;
+  if (dialogueTimeline) {
+    strategistBubble = document.createElement('div');
+    strategistBubble.className = 'strategist-msg-bubble bubble-strategist';
+    strategistBubble.innerHTML = `
+      <span class="bubble-speaker-tag">${p.strategistShort}</span>
+      <div class="bubble-txt">「ふむ… 熟慮中なれば暫しお待ちを…」</div>
+    `;
+    dialogueTimeline.appendChild(strategistBubble);
+    dialogueTimeline.scrollTop = dialogueTimeline.scrollHeight;
+  }
+
+  strategistDialogueHistory.push({ role: 'user', text: userText });
+
+  const candidate = tacticsCandidates[currentTacticIndex] || {};
+  const officialTxt = (typeof formatOfficialKifuMove === 'function' && candidate.move) 
+    ? formatOfficialKifuMove(candidate.move, getMoveCount()) 
+    : '此度の一手';
+
+  const contextData = {
+    strategistName: p.strategistShort,
+    enemyName: w.name,
+    moveTxt: officialTxt,
+    situationDesc: '主君と軍師の陣中軍議'
+  };
+
+  const replyRes = await VOICEVOX_ENGINE.askStrategistFollowUpQuestion(contextData, userText, strategistDialogueHistory);
+  const replyText = replyRes.text || `「案ずることはござらぬ、我が軍の構えに隙はありませぬぞ！」`;
+
+  strategistDialogueHistory.push({ role: 'strategist', text: replyText });
+
+  // 吹き出し本文の差し替え
+  if (strategistBubble) {
+    const bubbleTxt = strategistBubble.querySelector('.bubble-txt');
+    if (bubbleTxt) bubbleTxt.textContent = replyText;
+    if (dialogueTimeline) dialogueTimeline.scrollTop = dialogueTimeline.scrollHeight;
+  }
+
+  // 軍師の返答テキストを保持（自動朗読はせず、ボタンは「🔊 朗読」待機）
+  currentStrategistSpeechText = replyText;
+  if (speechBtn) speechBtn.innerHTML = '🔊 朗読';
 }
 
 /* =========================================================
@@ -2150,6 +2450,7 @@ function openExhibitionModal() {
   playUiClickSound();
   if (typeof stopAutoReplay === 'function') stopAutoReplay();
   clearBoardSelection();
+  closeStrategistModal();
   renderExhibitionLists();
   document.getElementById('exhibition-modal').style.display = 'flex';
 }
@@ -2431,6 +2732,7 @@ function stopExhibition() {
   clearAiHardTimeout();
   clearBoardSelection();
   clearTacticsHint();
+  closeStrategistModal();
   isAiThinking = false;
   isExhibitionPaused = false;
   pendingExhibitionMove = null;
