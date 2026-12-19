@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.12] 軍議音声認識APIインターフェース整合・startSpeechRecognition/stopSpeechRecognition完全配備版
+// [稼働Ver 作業版 Rev.13] Tailscale HTTPS環境における同一オリジン/voicevoxプロキシ自動解決＆Mixed Content根絶版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    VOICEVOX音声統括 ＆ Gemini兵法調律モジュール (voicevox_manager.js)
@@ -77,7 +77,7 @@
   let geminiConnectionState = 'none';
   let geminiStatusMessage = '未設定（内蔵戦国辞書モード）';
 
-  // Tailscale等のアクセス元ホスト自動検出による初期URL構築
+  // Tailscale HTTPS環境およびローカルアクセス元ホスト自動検出による初期URL構築
   function detectDefaultBaseUrl() {
     try {
       const savedCustom = localStorage.getItem('shogi_voicevox_custom_url');
@@ -86,7 +86,11 @@
         if (u.endsWith('/')) u = u.slice(0, -1);
         return u;
       }
-      if (typeof window !== 'undefined' && window.location && window.location.hostname) {
+      if (typeof window !== 'undefined' && window.location) {
+        // HTTPS環境（Tailscale Serve等）の場合、ブラウザのMixed Content遮断を避けるため同一オリジンの /voicevox を自動採用
+        if (window.location.protocol === 'https:') {
+          return `${window.location.origin}/voicevox`;
+        }
         const host = window.location.hostname;
         if (host !== 'localhost' && host !== '127.0.0.1' && host !== '') {
           return `http://${host}:50021`;
@@ -153,7 +157,7 @@
   }
 
   // =========================================================
-  // 3. 通信・接続確認（Tailscale動的自動判定対応）
+  // 3. 通信・接続確認（Tailscale HTTPSプロキシ動的自動判定対応）
   // =========================================================
 
   function getApiBaseUrl() {
@@ -172,6 +176,11 @@
   async function checkVoicevoxConnection() {
     const candidateEndpoints = [];
 
+    // 0. HTTPS環境の場合（Tailscale Serve / リバースプロキシ）、同一オリジンの /voicevox を最優先候補
+    if (typeof window !== 'undefined' && window.location && window.location.protocol === 'https:') {
+      candidateEndpoints.push(`${window.location.origin}/voicevox`);
+    }
+
     // 1. 手動指定URL（LocalStorage保存値）
     try {
       const customUrl = localStorage.getItem('shogi_voicevox_custom_url');
@@ -182,8 +191,8 @@
       }
     } catch (e) {}
 
-    // 2. ブラウザアクセス元ホスト（Tailscale IP / プライベートLAN IP）
-    if (typeof window !== 'undefined' && window.location && window.location.hostname) {
+    // 2. ブラウザアクセス元ホスト（Tailscale IP / プライベートLAN IP）※非HTTPS時のみ
+    if (typeof window !== 'undefined' && window.location && window.location.protocol !== 'https:' && window.location.hostname) {
       const host = window.location.hostname;
       if (host && host !== 'localhost' && host !== '127.0.0.1') {
         const remoteHostUrl = `http://${host}:50021`;
@@ -196,9 +205,11 @@
       candidateEndpoints.push(apiBaseUrl);
     }
 
-    // 4. ローカルフォールバック
-    if (!candidateEndpoints.includes('http://127.0.0.1:50021')) candidateEndpoints.push('http://127.0.0.1:50021');
-    if (!candidateEndpoints.includes('http://localhost:50021')) candidateEndpoints.push('http://localhost:50021');
+    // 4. ローカルフォールバック（※非HTTPS時のみ）
+    if (typeof window === 'undefined' || window.location.protocol !== 'https:') {
+      if (!candidateEndpoints.includes('http://127.0.0.1:50021')) candidateEndpoints.push('http://127.0.0.1:50021');
+      if (!candidateEndpoints.includes('http://localhost:50021')) candidateEndpoints.push('http://localhost:50021');
+    }
 
     for (const url of candidateEndpoints) {
       try {
@@ -231,15 +242,18 @@
     }
     if (statusText) {
       if (online) {
-        let isRemote = false;
+        let connType = '交信良好（VOICEVOX';
         try {
-          const u = new URL(apiBaseUrl);
-          if (u.hostname !== 'localhost' && u.hostname !== '127.0.0.1') {
-            isRemote = true;
+          if (typeof window !== 'undefined' && window.location && window.location.protocol === 'https:') {
+            connType = '遠隔交信良好（Tailscale HTTPSプロキシ';
+          } else {
+            const u = new URL(apiBaseUrl);
+            if (u.hostname !== 'localhost' && u.hostname !== '127.0.0.1') {
+              connType = '遠隔交信良好（Tailscale/LAN接続';
+            }
           }
         } catch (e) {}
 
-        const connType = isRemote ? '遠隔交信良好（Tailscale/LAN接続' : '交信良好（VOICEVOX';
         statusText.innerText = `${connType} Ver ${voicevoxVersion} 稼働中）`;
       } else {
         statusText.innerText = `VOICEVOX未接続（PCローカル外：標準音声・駒音連動モード）`;
@@ -251,7 +265,7 @@
         kifuBtn.title = "対局音声（駒音＋VOICEVOX公式棋譜）の入切";
         kifuBtn.innerHTML = isKifuVoiceEnabled ? '📣 棋譜声入' : '📣 棋譜声切';
       } else {
-        kifuBtn.title = "対局音声（駒音＋標準棋譜読み上げ）の入切";
+        kifuBtn.title = "対局音声（駒音＋標準棋譜朗読）の入切";
         kifuBtn.innerHTML = isKifuVoiceEnabled ? '📣 棋譜声入' : '📣 棋譜声切';
       }
     }
