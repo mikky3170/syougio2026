@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.32] 盤面スケーリング(.shogi-board-grid一括走査)・修練判定集約(isAnyDojoModeActive)基盤版
+// [稼働Ver 作業版 Rev.33] 合戦絵巻武功棋譜バッジ（軍師/待った/投了）描画・KIF保存完全連動版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    メイン統括スクリプト (main.js)
@@ -806,7 +806,7 @@ function cycleReplaySpeed() {
 }
 
 /* =========================================================
-   【合戦絵巻（全棋譜モーダル ＆ Canvas前線領地グラフ）】
+   【合戦絵巻（全棋譜モーダル ＆ 武功バッジ ＆ Canvas前線領地グラフ）】
    ========================================================= */
 function generateStrategistEvaluationText() {
   let pData = null, eData = null;
@@ -1355,6 +1355,91 @@ function clearBattleHistory() {
   renderBattleHistoryList();
 }
 
+/**
+ * 合戦絵巻における単一手の行（DOM）を生成する共通ヘルパー
+ */
+function createKifuRowElement(m, idx, metric, onClickHandler) {
+  const d = document.createElement('div');
+  d.className = 'kifu-row-item';
+  
+  const officialMoveTxt = formatOfficialKifuMove(m, idx, false);
+  const moveStr = `${idx + 1}手目：${officialMoveTxt}`;
+
+  const metricObj = metric || { timeSec: '0.1', depth: 1 };
+  const metricHtml = `<span class="kifu-metric-pill">⏱ ${metricObj.timeSec}秒 ｜ 深さ${metricObj.depth}</span>`;
+
+  let badgesHtml = '';
+  // 武功バッジ：軍師進言手
+  if (m.isStrategistMove) {
+    badgesHtml += `<span class="kifu-badge-critical" style="background: linear-gradient(135deg, #ffd700, #b8860b); color: #000; font-weight: 900; border: 1px solid #ffffff; box-shadow: 0 0 6px rgba(255,215,0,0.7);">🪭 軍師</span>`;
+  }
+  // 武功バッジ：待った指し直し手
+  if (m.isUndoRecoveredMove) {
+    badgesHtml += `<span class="kifu-badge-critical" style="background: linear-gradient(135deg, #c62828, #7f0000); color: #ffffff; border: 1px solid #ff8a80;">↩ 待った</span>`;
+  }
+  // 通常戦況バッジ
+  if (m.isCap) {
+    badgesHtml += `<span class="kifu-badge-critical badge-tennozan">⚔ 敵駒討捕</span>`;
+  } else if (m.promote) {
+    badgesHtml += `<span class="kifu-badge-critical badge-shock">🔥 成駒覚醒！</span>`;
+  }
+
+  d.innerHTML = `
+    <span class="kifu-move-txt">${moveStr}</span>
+    <div class="kifu-row-right-group">
+      ${badgesHtml}
+      ${metricHtml}
+    </div>
+  `;
+
+  if (onClickHandler) d.onclick = onClickHandler;
+  return d;
+}
+
+/**
+ * 終局行（投了／詰み）の行DOMを生成する共通ヘルパー
+ */
+function createKifuEndingRowElement(endStepNum, winnerOwner, resultLabel) {
+  const d = document.createElement('div');
+  d.className = 'kifu-row-item kifu-ending-row';
+  d.style.background = 'rgba(0, 0, 0, 0.45)';
+  d.style.borderTop = '1px dashed rgba(255, 215, 0, 0.4)';
+
+  let endTitle = '投了';
+  let endReason = '';
+  let badgeHtml = '';
+
+  const isPlayerSente = (battleStartTurn === 'PLAYER');
+
+  if (settledWinnerOwner === 'DRAW') {
+    endTitle = '千日手';
+    endReason = '同一局面四回による痛み分けの引き分け';
+    badgeHtml = `<span class="kifu-badge-critical" style="background:#546e7a; color:#fff;">⚖ 引き分け</span>`;
+  } else if (settledWinnerOwner === 'PLAYER') {
+    endTitle = '投了';
+    const loserName = isExhibitionActive ? getTargetAIData(exhibitionGoteTarget).name : WARLORDS_DATA[currentAiLevel].name;
+    endReason = `敵将・${loserName}無念の投了（主君の大勝利）`;
+    badgeHtml = `<span class="kifu-badge-critical" style="background:#2e7d32; color:#fff; font-weight:bold;">🏆 我が大勝</span>`;
+  } else if (settledWinnerOwner === 'AI') {
+    endTitle = '投了';
+    const loserName = isExhibitionActive ? getTargetAIData(exhibitionSenteTarget).name : PLAYER_WARLORDS[currentMyWarlordId].name;
+    endReason = `${loserName}無念の投了（本陣陥落）`;
+    badgeHtml = `<span class="kifu-badge-critical" style="background:#c62828; color:#fff;">⚔ 本陣陥落</span>`;
+  } else {
+    endTitle = '終局';
+    endReason = '合戦の結び';
+    badgeHtml = `<span class="kifu-badge-critical" style="background:#ffd700; color:#000;">決着</span>`;
+  }
+
+  d.innerHTML = `
+    <span class="kifu-move-txt" style="color:#ffd700; font-weight:bold;">${endStepNum}手目：${endTitle} <span style="font-size:11px; color:#ddd; font-weight:normal;">(${endReason})</span></span>
+    <div class="kifu-row-right-group">
+      ${badgeHtml}
+    </div>
+  `;
+  return d;
+}
+
 function updateKifuModalLive() {
   const isPlayerSente = (battleStartTurn === 'PLAYER');
   let bottomData = null, topData = null;
@@ -1497,43 +1582,32 @@ function updateKifuModalLive() {
   const moveList = getMoveObjectsList();
   const metricList = getMoveMetricsList();
 
-  if (l && moveList.length > 0) {
-    const idx = moveList.length - 1;
+  if (l) {
+    // 既存の手を同期描画
     if (l.children.length < moveList.length) {
-      const m = moveList[idx];
-      const d = document.createElement('div');
-      d.className = 'kifu-row-item';
-      
-      const officialMoveTxt = formatOfficialKifuMove(m, idx, false);
-      const moveStr = `${idx + 1}手目：${officialMoveTxt}`;
-
-      const metric = metricList[idx] || { timeSec: '0.1', depth: 1 };
-      const metricHtml = `<span class="kifu-metric-pill">⏱ ${metric.timeSec}秒 ｜ 深さ${metric.depth}</span>`;
-
-      let badgeHtml = '';
-      if (m.isCap) {
-        badgeHtml = `<span class="kifu-badge-critical badge-tennozan">⚔ 敵駒討捕</span>`;
-      } else if (m.promote) {
-        badgeHtml = `<span class="kifu-badge-critical badge-shock">🔥 成駒覚醒！</span>`;
+      for (let idx = l.children.length; idx < moveList.length; idx++) {
+        const m = moveList[idx];
+        const metric = metricList[idx];
+        const rowEl = createKifuRowElement(m, idx, metric, () => {
+          playUiClickSound();
+          reviewingIndex = idx + 1;
+          updateReplayStepDisplay(reviewingIndex, true);
+          closeKifuModal();
+        });
+        l.appendChild(rowEl);
       }
-
-      d.innerHTML = `
-        <span class="kifu-move-txt">${moveStr}</span>
-        <div class="kifu-row-right-group">
-          ${badgeHtml}
-          ${metricHtml}
-        </div>
-      `;
-
-      d.onclick = () => {
-        playUiClickSound();
-        reviewingIndex = idx + 1;
-        updateReplayStepDisplay(reviewingIndex, true);
-        closeKifuModal();
-      };
-
-      l.appendChild(d);
       l.scrollTop = l.scrollHeight;
+    }
+
+    // 終局行（投了）の描画判定
+    const existingEndingRow = l.querySelector('.kifu-ending-row');
+    if (isGameOver && moveList.length > 0 && !existingEndingRow) {
+      const endStepNum = moveList.length + 1;
+      const endingEl = createKifuEndingRowElement(endStepNum, settledWinnerOwner);
+      l.appendChild(endingEl);
+      l.scrollTop = l.scrollHeight;
+    } else if (!isGameOver && existingEndingRow) {
+      existingEndingRow.remove();
     }
   }
 }
@@ -1555,38 +1629,22 @@ function openKifuModal() {
   if (l) {
     l.innerHTML = '';
     moveList.forEach((m, idx) => {
-      const d = document.createElement('div');
-      d.className = 'kifu-row-item';
-      
-      const officialMoveTxt = formatOfficialKifuMove(m, idx, false);
-      const moveStr = `${idx + 1}手目：${officialMoveTxt}`;
-
-      const metric = metricList[idx] || { timeSec: '0.1', depth: 1 };
-      const metricHtml = `<span class="kifu-metric-pill">⏱ ${metric.timeSec}秒 ｜ 深さ${metric.depth}</span>`;
-
-      let badgeHtml = '';
-      if (m.isCap) {
-        badgeHtml = `<span class="kifu-badge-critical badge-tennozan">⚔ 敵駒討捕</span>`;
-      } else if (m.promote) {
-        badgeHtml = `<span class="kifu-badge-critical badge-shock">🔥 成駒覚醒！</span>`;
-      }
-
-      d.innerHTML = `
-        <span class="kifu-move-txt">${moveStr}</span>
-        <div class="kifu-row-right-group">
-          ${badgeHtml}
-          ${metricHtml}
-        </div>
-      `;
-
-      d.onclick = () => {
+      const metric = metricList[idx];
+      const rowEl = createKifuRowElement(m, idx, metric, () => {
         playUiClickSound();
         reviewingIndex = idx + 1;
         updateReplayStepDisplay(reviewingIndex, true);
         closeKifuModal();
-      };
-      l.appendChild(d);
+      });
+      l.appendChild(rowEl);
     });
+
+    // 終局時（投了）は最終行を正規追加
+    if (isGameOver && moveList.length > 0) {
+      const endStepNum = moveList.length + 1;
+      const endingEl = createKifuEndingRowElement(endStepNum, settledWinnerOwner);
+      l.appendChild(endingEl);
+    }
     l.scrollTop = l.scrollHeight;
   }
 
@@ -1884,7 +1942,7 @@ function dismissResumeBattle() {
 function generateFullBackupObject() {
   const backup = {
     schemaVersion: 1,
-    appVersion: (typeof APP_VERSION_CONFIG !== 'undefined') ? APP_VERSION_CONFIG.version : '1.7.1',
+    appVersion: (typeof APP_VERSION_CONFIG !== 'undefined') ? APP_VERSION_CONFIG.version : '1.8.2',
     exportDate: new Date().toISOString(),
     data: {
       clearedProvinces: JSON.parse(localStorage.getItem('shogi_cleared_provinces') || '[]'),
