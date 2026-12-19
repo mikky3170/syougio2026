@@ -1,5 +1,4 @@
-
-// [稼働Ver 作業版 Rev.5] 軍議自動朗読全廃・ボタン操作トグル式（🔊朗読⇔⏹停止）＆マイク音響干渉ゼロ完全版
+// [稼働Ver 作業版 Rev.6] AI着手音声同期ゲート・二段階軍議ステート（サクッと助言➔軍議展開）・軍師/待った/投了武功記録完全版
 /* =========================================================
    将棋王 2026 〜 天下統一・戦国決戦 〜
    合戦対局・進行統括スクリプト (shogi_battle.js)
@@ -34,6 +33,10 @@ let battleStartTurn = 'PLAYER';
 let tacticsCandidates = [];
 let currentTacticIndex = 0;
 let isCurrentHintAwakened = false;
+
+/* 武功・軍師手・待った追跡フラグ */
+let lastHintRecommendedMove = null;
+let isJustUndone = false;
 
 let isExhibitionActive = false;
 let exhibitionTimer = null;
@@ -799,7 +802,7 @@ function recordTurnTime(side, customElapsedMs = null) {
 }
 
 /* =========================================================
-   【最下部コマンドバー・UIステータス制御】
+   【最下部コマンドバー・UIステータス制御（二段階軍議対応）】
    ========================================================= */
 function updateButtonStates() {
   const isPlayingBattle = !isGameOver && (typeof isReviewingPast === 'function' ? !isReviewingPast() : true) && !isExhibitionActive && (typeof isTsumeShogiActive === 'undefined' || !isTsumeShogiActive) && (typeof isTsumeEditorActive === 'undefined' || !isTsumeEditorActive) && (typeof isSenpoActive === 'undefined' || !isSenpoActive) && (typeof isKakoiActive === 'undefined' || !isKakoiActive) && (typeof isStoryActive === 'undefined' || !isStoryActive);
@@ -832,23 +835,50 @@ function updateButtonStates() {
   if (exhBtn) exhBtn.disabled = !isStandby;
 
   const hintBtn = document.getElementById('btn-master-hint');
+  const surrenderBtn = document.getElementById('btn-cmd-surrender');
+  const undoBtn = document.getElementById('btn-cmd-undo');
+
+  const hasActiveTactics = (tacticsCandidates && tacticsCandidates.length > 0);
+
   if (hintBtn) {
     if (isHintThinking) {
       hintBtn.disabled = true;
       hintBtn.textContent = '⏳ 策を思案中…';
+      hintBtn.classList.remove('awakened');
+      hintBtn.onclick = showMasterHint;
+    } else if (hasActiveTactics) {
+      // 第2段階：軍議展開用ボタンへの動的切り替え
+      hintBtn.disabled = false;
+      hintBtn.textContent = '🪭 陣中軍議へ';
+      hintBtn.classList.add('awakened');
+      hintBtn.onclick = () => openStrategistModalWithTactic(currentTacticIndex);
     } else {
       hintBtn.disabled = !(isPlayingBattle && turn === 'PLAYER' && !isAiThinking);
-      if (!hintBtn.classList.contains('awakened')) {
-        hintBtn.textContent = '💡 軍師進言';
-      }
+      hintBtn.textContent = '💡 軍師進言';
+      hintBtn.classList.remove('awakened');
+      hintBtn.onclick = showMasterHint;
     }
   }
 
-  const undoBtn = document.getElementById('btn-cmd-undo');
-  if (undoBtn) undoBtn.disabled = !(isPlayingBattle && turn === 'PLAYER' && getMoveCount() > 0 && !isAiThinking && !isHintThinking);
+  if (surrenderBtn) {
+    if (hasActiveTactics) {
+      // 助言解除用ボタンへの切り替え
+      surrenderBtn.textContent = '✕ 助言解除';
+      surrenderBtn.disabled = false;
+      surrenderBtn.onclick = () => {
+        playUiClickSound();
+        clearTacticsHint();
+      };
+    } else {
+      surrenderBtn.textContent = '🏳 投了';
+      surrenderBtn.disabled = (!isPlayingBattle || isHintThinking);
+      surrenderBtn.onclick = surrenderGame;
+    }
+  }
 
-  const surrenderBtn = document.getElementById('btn-cmd-surrender');
-  if (surrenderBtn) surrenderBtn.disabled = (!isPlayingBattle || isHintThinking);
+  if (undoBtn) {
+    undoBtn.disabled = !(isPlayingBattle && turn === 'PLAYER' && getMoveCount() > 0 && !isAiThinking && !isHintThinking);
+  }
 
   const enemyChangeBtn = document.getElementById('btn-enemy-change');
   const playerChangeBtn = document.getElementById('btn-player-change');
@@ -1157,13 +1187,18 @@ function clearTacticsHint() {
   hintSourceCell = null;
   hintTargetCell = null;
   tacticsCandidates = [];
+  lastHintRecommendedMove = null;
+
   const altBtn = document.getElementById('btn-alt-tactic');
   if (altBtn) altBtn.style.display = 'none';
 
+  updateButtonStates();
+
   if (!isHintThinking) {
     const hintBtn = document.getElementById('btn-master-hint');
-    if (hintBtn && !hintBtn.classList.contains('awakened')) {
+    if (hintBtn) {
       hintBtn.textContent = '💡 軍師進言';
+      hintBtn.classList.remove('awakened');
     }
   }
 
@@ -1251,6 +1286,8 @@ function startBattleAfterFurigoma(firstTurn) {
   if (typeof initBoardState === 'function') initBoardState();
   isGameOver = false;
   turn = firstTurn;
+  isJustUndone = false;
+  lastHintRecommendedMove = null;
 
   updateTurnLabels();
   updateTurnFocus(firstTurn);
@@ -1285,7 +1322,6 @@ function onCellClick(r, c) {
   if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking || pendingMove || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive) || (typeof isStoryActive !== 'undefined' && isStoryActive)) return;
   if (turn !== 'PLAYER') return;
 
-  clearTacticsHint();
   closeStrategistModal();
 
   if (selectedPos) {
@@ -1315,7 +1351,6 @@ function onHandPieceClick(owner, code) {
   if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isExhibitionActive || isPieceAnimating || isHintThinking || pendingMove || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive) || (typeof isStoryActive !== 'undefined' && isStoryActive)) return;
   if (turn !== owner || owner !== 'PLAYER') return;
 
-  clearTacticsHint();
   closeStrategistModal();
   playUiClickSound();
 
@@ -1391,12 +1426,37 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /* =========================================================
-   【指し手確定・適用（applyMove） ＆ 勝敗決着判定】
+   【指し手確定・適用（applyMove） ＆ 武功フラグ判定・勝敗決着】
    ========================================================= */
+function isMovesIdentical(m1, m2) {
+  if (!m1 || !m2) return false;
+  if (m1.type !== m2.type || m1.code !== m2.code) return false;
+  if (m1.to.r !== m2.to.r || m1.to.c !== m2.to.c) return false;
+  if (m1.type === 'move') {
+    if (m1.from.r !== m2.from.r || m1.from.c !== m2.from.c) return false;
+    if (!!m1.promote !== !!m2.promote) return false;
+  }
+  return true;
+}
+
 function applyMove(moveObj, moveMetrics = {}) {
   clearBoardSelection();
   clearAiHardTimeout();
   closeStrategistModal();
+
+  // 武功フラグ判定（軍師進言手の一致 ＆ 待った直後の指し直し）
+  if (moveObj.owner === 'PLAYER') {
+    if (lastHintRecommendedMove && isMovesIdentical(moveObj, lastHintRecommendedMove)) {
+      moveObj.isStrategistMove = true;
+    }
+    if (isJustUndone) {
+      moveObj.isUndoRecoveredMove = true;
+      isJustUndone = false;
+    }
+  }
+
+  // 指し手確定に伴い、助言・推奨手状態をクリーンアップ
+  clearTacticsHint();
 
   const spentSec = recordTurnTime(moveObj.owner, moveMetrics.timeSpentMs);
 
@@ -1587,6 +1647,9 @@ function undoMove() {
   hands = JSON.parse(JSON.stringify(lastSnap.hands));
   turn = 'PLAYER';
   lastMove = lastSnap.move || null;
+
+  // 待った直後フラグをセット（次回指し直し時に武功バッジ記録）
+  isJustUndone = true;
 
   lastSettledMoveInfo = { PLAYER: null, AI: null };
   const pLast = document.getElementById('player-last-move-disp');
@@ -1924,7 +1987,7 @@ function updateRivalryButton() {
 }
 
 /* =========================================================
-   【思考エンジン Worker ＆ AI着手進行】
+   【思考エンジン Worker ＆ AI着手進行（音声同期ゲート）】
    ========================================================= */
 function initAiWorker() {
   if (aiWorker) {
@@ -1999,9 +2062,10 @@ function onWorkerMessage(e) {
     const minWait = 1100;
     const remainWait = Math.max(0, minWait - elapsed);
 
+    // 棋譜読み上げ完了まで着手を待機（最大3.5秒で安全弁脱出）
     const safeKifuVoicePromise = Promise.race([
       currentKifuVoicePromise,
-      new Promise(res => setTimeout(res, 1800))
+      new Promise(res => setTimeout(res, 3500))
     ]);
 
     Promise.all([
@@ -2039,9 +2103,10 @@ function handleExternalWorkerMessage(e) {
   clearAiHardTimeout();
   if (!isExhibitionActive || isGameOver) return;
 
+  // 棋譜読み上げ完了まで着手を待機（最大3.5秒で安全弁脱出）
   const safeKifuVoicePromise = Promise.race([
     currentKifuVoicePromise,
-    new Promise(res => setTimeout(res, 1800))
+    new Promise(res => setTimeout(res, 3500))
   ]);
 
   safeKifuVoicePromise.then(() => {
@@ -2065,7 +2130,7 @@ function handleExternalWorkerMessage(e) {
 }
 
 /* =========================================================
-   【軍師進言（AIヒント） ＆ 陣中軍議シート ＆ 音声認識軍議】
+   【軍師進言（二段階UI：サクッと助言 ➔ じっくり軍議）】
    ========================================================= */
 function showMasterHint() {
   if (isGameOver || (typeof isReviewingPast === 'function' && isReviewingPast()) || isAiThinking || isHintThinking || turn !== 'PLAYER' || (typeof isTsumeShogiActive !== 'undefined' && isTsumeShogiActive) || (typeof isTsumeEditorActive !== 'undefined' && isTsumeEditorActive) || (typeof isSenpoActive !== 'undefined' && isSenpoActive) || (typeof isKakoiActive !== 'undefined' && isKakoiActive) || (typeof isStoryActive !== 'undefined' && isStoryActive)) return;
@@ -2076,11 +2141,6 @@ function showMasterHint() {
   isHintThinking = true;
   hintUsedCount++;
 
-  const hintBtn = document.getElementById('btn-master-hint');
-  if (hintBtn) {
-    hintBtn.disabled = true;
-    hintBtn.textContent = '⏳ 策を思案中…';
-  }
   updateButtonStates();
 
   const p = PLAYER_WARLORDS[currentMyWarlordId];
@@ -2109,21 +2169,30 @@ function showMasterHint() {
   }
 }
 
+/**
+ * 軍師進言の計算完了ハンドラ（第1段階：サクッと助言）
+ * ※軍議ゾーンは開かず、盤面光彩＋コマンドバー動的切り替えのみを行う
+ */
 function handleMasterHintDone(data) {
   isHintThinking = false;
-  updateButtonStates();
 
   if (!data.allScoredMoves || data.allScoredMoves.length === 0) {
+    updateButtonStates();
     setOrderMessage('進言できる妙手が見当たらぬご様子… 玉将の逃げ道を確保されよ！', false, 'alert');
     return;
   }
 
   tacticsCandidates = data.allScoredMoves.slice(0, 3);
   currentTacticIndex = 0;
+
+  // 第1候補手を武功判定用として保持
+  lastHintRecommendedMove = tacticsCandidates[0]?.move || null;
+
+  // 第1段階（盤面点滅＋1行助言）を表示
   displayTacticsHint(0);
 
-  // 盤面完全可視化・陣中軍議シートを展開
-  openStrategistModalWithTactic(0);
+  // コマンドバーを「🪭 陣中軍議へ」「✕ 助言解除」へ切り替え
+  updateButtonStates();
 }
 
 function displayTacticsHint(idx) {
@@ -2158,12 +2227,17 @@ function cycleNextTacticsHint() {
   playUiClickSound();
   if (tacticsCandidates.length <= 1) return;
   currentTacticIndex = (currentTacticIndex + 1) % tacticsCandidates.length;
+  lastHintRecommendedMove = tacticsCandidates[currentTacticIndex]?.move || null;
   displayTacticsHint(currentTacticIndex);
-  openStrategistModalWithTactic(currentTacticIndex);
+
+  const modal = document.getElementById('strategist-modal');
+  if (modal && modal.style.display === 'flex') {
+    openStrategistModalWithTactic(currentTacticIndex);
+  }
 }
 
 /**
- * 盤面完全可視化・陣中軍議シートの展開 ＆ Gemini深掘り解説生成
+ * 盤面完全可視化・陣中軍議シートの展開 ＆ Gemini深掘り解説生成（第2段階）
  * （※自動朗読は行わず、ユーザーが「🔊 朗読」を押した時のみ再生する仕様）
  */
 async function openStrategistModalWithTactic(idx) {
