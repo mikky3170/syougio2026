@@ -1,42 +1,43 @@
 @echo off
-REM [稼働Ver 作業版 Rev.3] 将棋王 2026 本丸用ローカルWebサーバー起動バッチ（Tailscale IP自動表示対応）
+REM [稼働Ver 作業版 Rev.13] Tailscale公式構文準拠・安定復帰版（Webサーバー標準起動）
 chcp 65001 > nul
-title 将棋王 2026 - 本丸ローカルWebサーバー [Port: 8005]
+title 将棋王 2026 - 本丸サーバー [Port: 8005]
 
 cd /d "%~dp0"
 
-:: Tailscale IPアドレスの自動取得
-set "TS_IP="
-for /f "tokens=*" %%a in ('tailscale ip -4 2^>nul') do (
-    set "TS_IP=%%a"
+echo Tailscale HTTPS プロキシを設定中...
+
+:: 古い設定を初期化
+tailscale serve reset > nul 2>&1
+
+:: ポート8005（将棋王Web本体）をルートに設定
+tailscale serve --bg 8005
+
+:: ポート50021（VOICEVOX）を /voicevox パスに設定
+tailscale serve --bg --set-path /voicevox 50021
+
+:: 反映待機後に HTTPS URL を取得
+ping -n 2 127.0.0.1 > nul
+set "TS_URL="
+for /f "tokens=1" %%u in ('tailscale serve status 2^>nul ^| findstr /i "https://"') do (
+    set "TS_URL=%%u"
 )
 
-echo ========================================================
-echo   将棋王 2026 〜 天下統一・戦国決戦 〜 本丸サーバー
-echo ========================================================
 echo.
-echo   【稼働ポート】: 8005
-echo   【自PC用 URL】: http://localhost:8005/index.html
-if defined TS_IP (
-    echo   【スマホ接続】: http://%TS_IP%:8005/index.html
+echo ========================================================
+echo   将棋王 2026 - 本丸Webサーバー
+echo ========================================================
+echo   【自PC用】  : http://localhost:8005/index.html
+if defined TS_URL (
+    echo   【スマホ】  : %TS_URL%/index.html
+    echo   【VOICEVOX】: %TS_URL%/voicevox/
 ) else (
-    echo   【スマホ接続】: Tailscale接続後に上記ポートでアクセス可能
+    echo   【注意】TailscaleのHTTPS取得に失敗しました。
+    echo   Tailscaleアプリが起動・接続中であるかご確認ください。
 )
-echo.
-echo   ブラウザにて将棋王 2026 を起動します...
-echo   （終了する際は、このウィンドウを閉じるか Ctrl+C を押してください）
-echo.
 echo ========================================================
 echo.
 
 start "" "http://localhost:8005/index.html"
 
 python -m http.server 8005
-
-if %ERRORLEVEL% neq 0 (
-    echo.
-    echo [エラー] Pythonサーバーの起動に失敗しました。
-    echo Pythonがインストールされているか、環境変数PATHが通っているかご確認ください。
-    echo.
-    pause
-)
