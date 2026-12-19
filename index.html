@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.32] 盤面可視化・陣中軍議シート＆音声認識軍議UI統合版 -->
+<!-- [稼働Ver 作業版 Rev.33] 自動最新同期スクリプトローダー換装・スマホキャッシュ事故物理根絶版 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#070301">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta name="description" content="安土桃山時代の戦国武将たちが繰り広げる本格将棋決戦。客分思考エンジン移植、国盗り天下統一、御前試合、VOICEVOX十傑朗読・Gemini兵法調律を搭載。">
 <meta property="og:title" content="将棋王 2026 〜 天下統一・戦国決戦 〜">
 <meta property="og:description" content="安土桃山時代の戦国武将たちが繰り広げる本格将棋決戦。客分思考エンジン移植、国盗り天下統一、御前試合、VOICEVOX十傑朗読・Gemini兵法調律を搭載。">
@@ -439,7 +442,7 @@
         </div>
       </div>
       <div class="exhibition-mode-desc-plaque" id="exhibition-mode-desc-plaque">
-        ※<b>通常本将棋</b>＝最大8.5秒考慮。高段位・軍師AI・将棋名人が本来の神算鬼謀と最強棋力を発揮します。<br>
+        ※<b>通常本将棋</b>＝最大8.5秒考慮。高段位・軍師AI・将棋名人が本来の神算鬼謀と最高峰の妙技を遺憾なく発揮します。<br>
         ※<b>早指し戦</b>＝思考時間が<b>2.5秒に制限</b>されるため、最強AIでも見落としが生じて即断即決の乱戦・波乱が起きやすくなります。<br>
         ※観戦中は高札内の［⏸ 一時停止］ボタンでいつでも進行を止め、じっくり局面を観察できます。
       </div>
@@ -851,7 +854,7 @@
           <div style="font-size:9.5px; line-height:1.55; color:#fcedcb; margin-bottom:8px;">
             ・<b class="kw-gold">真田の赤備え・原始棒銀</b>：歩と銀が2筋を一直線に電撃強襲！ 相手が角道を止めてじっくり組む時に最速突破。相性の良い囲いは素早く組める<b class="kw-blue">「カニ囲い」「舟囲い」</b>。<br>
             ・<b class="kw-gold">本多忠勝・早繰り銀</b>：銀を中央からジグザグと電光石火で繰り出す機動戦。相手が矢倉などを組む前に急襲。相性の良い囲いはバランス重視の<b class="kw-blue">「中住まい」「カニ囲い」</b>。<br>
-            ・<b class="kw-gold">伊達政宗・相掛かり</b>：互いに飛車先を突き合い歩を交換する激闘の空中戦。相手も居飛車の時に選ぶ。相性の良い囲いは玉を中央に据える<b class="kw-blue">「中住まい」</b>。
+            ・<b class="kw-gold">伊達政宗・相掛かり</b>：互いに飛車先を突き合い歩を交換する激闘の空中戦。相手も居飛車の時に選ぶ。相性の良い囲いは玉を中央に据える<b class="kw-blue">「中住まい」</b>。<br>
           </div>
 
           <div style="font-size:10px; font-weight:900; color:#ffd700; margin-bottom:4px; border-bottom:1px solid #73511f; padding-bottom:2px;">
@@ -1989,19 +1992,29 @@
   </div>
 </div>
 
-<!-- スクリプト群（version.js最優先・詰将棋データ・音響・VOICEVOX・AI思考エンジン・合戦対局・詰将棋道場・戦法絵巻・城郭囲い録・実戦合戦絵巻・システム統括） -->
-<script src="version.js"></script>
-<script src="warlords_data.js"></script>
-<script src="tsumeshogi_data.js"></script>
-<script src="audio_manager.js"></script>
-<script src="voicevox_manager.js"></script>
-<script src="shogi_worker.js"></script>
-<script src="external_ai.js"></script>
-<script src="shogi_battle.js"></script>
-<script src="tsume_shogi.js"></script>
-<script src="senpo_shogi.js"></script>
-<script src="kakoi_shogi.js"></script>
-<script src="story_shogi.js"></script>
-<script src="main.js"></script>
+<!-- 自動最新同期スクリプトローダー（キャッシュ事故物理根絶・順序厳格同期） -->
+<script>
+  (function() {
+    const _buster = Date.now();
+    const _scripts = [
+      'version.js',
+      'warlords_data.js',
+      'tsumeshogi_data.js',
+      'audio_manager.js',
+      'voicevox_manager.js',
+      'shogi_worker.js',
+      'external_ai.js',
+      'shogi_battle.js',
+      'tsume_shogi.js',
+      'senpo_shogi.js',
+      'kakoi_shogi.js',
+      'story_shogi.js',
+      'main.js'
+    ];
+    _scripts.forEach(function(src) {
+      document.write('<script src="' + src + '?t=' + _buster + '"><\/script>');
+    });
+  })();
+</script>
 </body>
 </html>
